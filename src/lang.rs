@@ -78,6 +78,32 @@ pub enum Kind {
     Hop(f64),
     /// Tremble around the rest position with this amplitude.
     Shake(f64),
+    /// A walk cycle: the node travels and bobs, its legs (and arms) swing in turn.
+    Walk(Walk),
+}
+
+/// `yürü`: a two-legged walk. The node is the figure's body; legs and arms are its parts.
+#[derive(Debug, Clone, PartialEq)]
+pub struct Walk {
+    /// Two legs (left, right) or none.
+    pub legs: Vec<String>,
+    /// Two arms (left, right) or none; each swings against the leg on its side.
+    pub arms: Vec<String>,
+    /// How far the body travels over the walk.
+    pub to: V3,
+    /// Seconds per full stride (one step with each leg).
+    pub stride: f64,
+    /// Leg swing each way, in degrees.
+    pub angle: f64,
+    /// Arm swing each way; `None` = same as the legs.
+    pub arm_angle: Option<f64>,
+    /// How far the body dips at each step; `None` = just enough to keep the feet on the ground.
+    pub bob: Option<f64>,
+    /// Facing for walking on the spot; `None` = the travel direction, or +X.
+    pub dir: Option<V3>,
+    /// Filled in when planning: body dip (file coordinates) and the number of strides.
+    pub sink: V3,
+    pub cycles: u32,
 }
 
 #[derive(Debug, Clone, PartialEq)]
@@ -343,9 +369,14 @@ fn parse_motion(line_no: usize, node: &str, body: &str) -> Result<Motion, String
             [from, to] => Kind::Scale(scale_value(from)?, scale_value(to)?),
             _ => return Err("ölçekle/scale takes a factor: ölçekle 2  or  ölçekle 1 2".into()),
         },
+        "yuru" | "walk" => match args {
+            [] => Kind::Walk(Walk::default_to([0.0; 3])),
+            [to] => Kind::Walk(Walk::default_to(vec3(to)?)),
+            _ => return Err("yürü/walk takes an optional distance: yürü (6,0,0), 0..4, bacaklar=sol_bacak sag_bacak".into()),
+        },
         other => {
             return Err(format!(
-                "unknown motion '{other}' (use git/move, döndür/rotate, ölçekle/scale)"
+                "unknown motion '{other}' (use git/move, döndür/rotate, ölçekle/scale, yürü/walk)"
             ))
         }
     };
@@ -366,7 +397,8 @@ fn parse_motion(line_no: usize, node: &str, body: &str) -> Result<Motion, String
         "salla" | "sallan" | "wobble" | "sway" => m.ease = Ease::Wave,
         _ => {}
     }
-    let preset = m.ease != Ease::Linear;
+    let walk = matches!(m.kind, Kind::Walk(_));
+    let preset = m.ease != Ease::Linear || walk;
     for opt in &parts[1..] {
         if opt.is_empty() {
             continue;
@@ -405,6 +437,10 @@ fn parse_motion(line_no: usize, node: &str, body: &str) -> Result<Motion, String
             ("yavasla" | "ease-out" | "out", None) => m.ease = Ease::Out,
             ("sek" | "sekme" | "bounce", None) => m.ease = Ease::Bounce,
             ("aniden" | "step", None) => m.ease = Ease::Step,
+            ("git-gel" | "gitgel" | "pingpong" | "yoyo" | "tekrar" | "repeat" | "loop" | "dongu", _) if walk => {
+                return Err(format!("'{opt}' does not apply to yürü/walk; it repeats its steps by itself over its time range"));
+            }
+            (k, v) if walk && walk_option(&mut m.kind, k, v)? => {}
             ("git-gel" | "gitgel" | "pingpong" | "yoyo", None) => m.pingpong = true,
             ("kapali" | "closed", None) => match &mut m.kind {
                 Kind::Path(p) => p.closed = true,
@@ -449,6 +485,72 @@ fn parse_motion(line_no: usize, node: &str, body: &str) -> Result<Motion, String
         }
     }
     Ok(m)
+}
+
+impl Walk {
+    fn default_to(to: V3) -> Walk {
+        Walk {
+            legs: Vec::new(),
+            arms: Vec::new(),
+            to,
+            stride: 1.0,
+            angle: 25.0,
+            arm_angle: None,
+            bob: None,
+            dir: None,
+            sink: [0.0; 3],
+            cycles: 1,
+        }
+    }
+}
+
+/// Options of `yürü`; returns false for keys it does not know.
+fn walk_option(kind: &mut Kind, key: &str, val: Option<&str>) -> Result<bool, String> {
+    let Kind::Walk(w) = kind else { return Ok(false) };
+    let Some(v) = val else { return Ok(false) };
+    let pair = |what: &str| -> Result<Vec<String>, String> {
+        let names: Vec<String> = v
+            .trim_start_matches(['(', '['])
+            .trim_end_matches([')', ']'])
+            .split(|c: char| c.is_whitespace() || c == ',')
+            .filter(|w| !w.is_empty())
+            .map(|w| w.trim_matches('"').to_string())
+            .collect();
+        if names.len() != 2 || names[0] == names[1] {
+            return Err(format!("{what} takes two parts, left then right: {what}=sol sag"));
+        }
+        Ok(names)
+    };
+    let angle = |v: &str| -> Result<f64, String> {
+        let a = num(v)?;
+        if !(0.0..=80.0).contains(&a.abs()) {
+            return Err(format!("swing angle '{v}' should be between 0 and 80 degrees"));
+        }
+        Ok(a)
+    };
+    match key {
+        "bacaklar" | "bacak" | "legs" => w.legs = pair("bacaklar")?,
+        "kollar" | "kol" | "arms" => w.arms = pair("kollar")?,
+        "adim" | "stride" => {
+            let s = num(v)?;
+            if !(0.05..=60.0).contains(&s) {
+                return Err(format!("adım/stride is seconds per stride, between 0.05 and 60; got '{v}'"));
+            }
+            w.stride = s;
+        }
+        "aci" | "angle" | "swing" => w.angle = angle(v)?,
+        "kol-aci" | "kolaci" | "arm-angle" => w.arm_angle = Some(angle(v)?),
+        "yaylan" | "bob" => {
+            let b = num(v)?;
+            if b < 0.0 {
+                return Err("yaylan/bob is how far the body dips; it cannot be negative".into());
+            }
+            w.bob = Some(b);
+        }
+        "yon" | "dir" | "direction" => w.dir = Some(axis(v)?),
+        _ => return Ok(false),
+    }
+    Ok(true)
 }
 
 pub fn parse(src: &str) -> Result<Script, String> {

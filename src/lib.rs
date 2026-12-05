@@ -73,6 +73,20 @@ pub fn animate(glb_bytes: &[u8], script_src: &str, opts: &Options) -> Result<Out
         let pi = anim::find_node(&nodes, parent).map_err(at)?;
         glb.reparent(ci, pi).map_err(at)?;
     }
+    // A walking body carries its legs and arms: loose parts are attached to it (as with bağla).
+    let walks = script.motions.iter().chain(script.clips.iter().flat_map(|(_, c)| c.motions.iter()));
+    for m in walks {
+        let lang::Kind::Walk(w) = &m.kind else { continue };
+        let at = |e: String| format!("line {}: {e}", m.line);
+        for part in w.legs.iter().chain(&w.arms) {
+            let nodes = glb.nodes()?;
+            let body = anim::find_node(&nodes, &m.node).map_err(at)?;
+            let pi = anim::find_node(&nodes, part).map_err(at)?;
+            if pi != body && nodes[pi].parent.is_none() && !script.attach.iter().any(|(_, c, _)| c == part) {
+                glb.reparent(pi, body).map_err(at)?;
+            }
+        }
+    }
     for (line, node, bones) in &script.skins {
         let at = |e: String| format!("line {line}: {e}");
         let nodes = glb.nodes()?;
@@ -151,6 +165,9 @@ for Forma files, else the file's own. Every motion is relative to the node's res
   <node>: ölçekle|scale [from] <k|(kx,ky,kz)>
 ready-made (one word, own shape; time range and tekrar still apply):
   zıpla|jump [h=1]   salla|wobble [axis=z] [deg=15]   titre|shake [amp=0.05]   nabız|pulse [k=0.15]
+  yürü|walk [(dx,dy,dz)], bacaklar=sol sag [, kollar=sol sag] [, adım=1s] [, açı=25] [, kol-açı=..]
+       [, yaylan=auto] [, yön=x]   body travels and dips each step; legs alternate, arms swing
+       against them; loose legs/arms are attached to the body automatically
 options after commas:  a..b (seconds; or just b = 0..b; default whole length)
   ease: doğrusal|linear  yumuşak|smooth  hızlan|ease-in  yavaşla|ease-out  sek|bounce  aniden|step
   tekrar|repeat (until the end) or tekrar=N    git-gel|pingpong (there and back)

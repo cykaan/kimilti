@@ -10,8 +10,9 @@
 - [x] Hazır hareketler: `zıpla`, `salla`, `titre`, `nabız`
 - [x] Birden fazla animasyon: `klip ad` bölümleri ayrı glTF animasyonları olur; `--clip` ile önizleme
 - [x] Esnek deri (skinning): `kemik` + `deri`; otomatik ağırlıklar, standart glTF deri (Blender/Unity/Godot okur)
+- [x] Yürüyüş döngüsü: `yürü` — iki bacak sırayla, kollar karşıt, gövde ayak yerde kalacak kadar iner kalkar
 - [x] İskelet zinciri: `bağla çocuk -> ebeveyn`; ölçekli parçalarda bükülme (shear) olmadan, menteşeler parçanın kendi şekline göre
 
 ## Sırada (fikirler)
-1. **Yürüyüş döngüsü** — iki bacaklı bir iskelet için hazır `yürü` kalıbı (bacaklar sırayla, gövde hafif iner kalkar).
-2. **Ses/zaman çizelgesi** — hareketleri bir müziğin vuruşlarına göre zamanlama.
+1. **Ses/zaman çizelgesi** — hareketleri bir müziğin vuruşlarına göre zamanlama.
+2. **Diz ve dirsek** — `yürü` için iki parçalı bacak/kol: diz adım atarken bükülür, kemikli (deri) bacaklarla da çalışır.

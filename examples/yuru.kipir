@@ -1,0 +1,14 @@
+zemin = box(9, 3, 0.1) | mat("zemin", color=(0.78, 0.78, 0.74)) | move(0, 0, -0.05)
+govde = box(0.32, 0.5, 0.7) | mat("turuncu", color=(0.95, 0.5, 0.1)) | move(-3, 0, 1.2)
+kafa = sphere(0.2) | mat("gri", color=(0.6, 0.62, 0.66)) | move(-3, 0, 1.78)
+sol_bacak = box(0.18, 0.18, 0.85) | mat("koyu", color=(0.2, 0.22, 0.26)) | move(-3, 0.14, 0.425)
+sag_bacak = box(0.18, 0.18, 0.85) | mat("koyu", color=(0.2, 0.22, 0.26)) | move(-3, -0.14, 0.425)
+sol_kol = box(0.13, 0.13, 0.65) | mat("turuncu", color=(0.95, 0.5, 0.1)) | move(-3, 0.33, 1.2)
+sag_kol = box(0.13, 0.13, 0.65) | mat("turuncu", color=(0.95, 0.5, 0.1)) | move(-3, -0.33, 1.2)
+
+--- hareket ---
+# Yürüyüş döngüsü: tek satır. Bacaklar sırayla adım atar, kollar karşı bacakla sallanır,
+# gövde her adımda biraz iner (ayaklar yerden kopmasın diye kendiliğinden hesaplanır).
+süre 4
+bağla kafa -> govde
+govde: yürü (6,0,0), 0..4, bacaklar=sol_bacak sag_bacak, kollar=sol_kol sag_kol, adım=1

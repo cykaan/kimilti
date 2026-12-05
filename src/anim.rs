@@ -1,7 +1,7 @@
 //! Turning a script into per-node timelines, evaluating them, and baking them into the `.glb`.
 
 use crate::glb::{Glb, Node};
-use crate::lang::{Ease, Kind, LookAt, Path, Pivot, Script};
+use crate::lang::{Ease, Kind, LookAt, Motion, Path, Pivot, Script, Walk};
 use std::sync::Arc;
 use crate::math::*;
 use serde_json::json;
@@ -270,7 +270,11 @@ pub fn plan(glb: &Glb, script: &Script, zup: bool) -> Result<(Plan, Vec<String>)
         .iter()
         .filter(|m| m.repeat != Some(None))
         .map(|m| {
-            let end = m.end.unwrap_or(script.duration.unwrap_or(1.0).max(m.start + 1e-3));
+            let one = match &m.kind {
+                Kind::Walk(w) => w.stride,
+                _ => 1.0,
+            };
+            let end = m.end.unwrap_or(script.duration.unwrap_or(one).max(m.start + 1e-3));
             let plays = match (m.repeat, m.pingpong) {
                 (Some(Some(n)), _) => n as f64,
                 (None, true) => 2.0,
@@ -287,8 +291,15 @@ pub fn plan(glb: &Glb, script: &Script, zup: bool) -> Result<(Plan, Vec<String>)
     };
     let fps = script.fps.unwrap_or(30.0);
 
-    let mut tracks: Vec<(usize, Track)> = Vec::new();
+    let mut motions: Vec<Motion> = Vec::new();
     for m in &script.motions {
+        match &m.kind {
+            Kind::Walk(w) => motions.extend(expand_walk(glb, &nodes, m, w, script, duration, zup)?),
+            _ => motions.push(m.clone()),
+        }
+    }
+    let mut tracks: Vec<(usize, Track)> = Vec::new();
+    for m in &motions {
         let at = |e: String| format!("line {}: {e}", m.line);
         let ni = find_node(&nodes, &m.node).map_err(at)?;
         let end = m.end.unwrap_or(if script.duration.is_some() { duration } else { m.start + 1.0 });
@@ -355,6 +366,7 @@ pub fn plan(glb: &Glb, script: &Script, zup: bool) -> Result<(Plan, Vec<String>)
             // Hop straight up the scene's up axis (Forma: +Z in script, glTF: +Y).
             Kind::Hop(h) => Kind::Move([0.0; 3], vc(if zup { [0.0, 0.0, *h] } else { [0.0, *h, 0.0] })),
             Kind::Shake(a) => Kind::Shake(*a),
+            Kind::Walk(w) => Kind::Walk(Walk { to: vc(w.to), sink: vc(w.sink), ..w.clone() }),
         };
         let aim = match &m.kind {
             Kind::Look(l) => {
@@ -400,6 +412,7 @@ pub fn plan(glb: &Glb, script: &Script, zup: bool) -> Result<(Plan, Vec<String>)
                     Kind::Look(l) => Kind::Look(l.clone()),
                     Kind::Hop(h) => Kind::Hop(*h),
                     Kind::Shake(a) => Kind::Shake(*a),
+                    Kind::Walk(w) => Kind::Walk(w.clone()),
                     Kind::Path(p) => {
                         let mut r = p.clone();
                         r.points.reverse();
@@ -419,7 +432,7 @@ pub fn plan(glb: &Glb, script: &Script, zup: bool) -> Result<(Plan, Vec<String>)
             };
             let seg = Seg { start: s, end: s + span, ease: m.ease, kind, pivot, curve, aim: aim.clone() };
             match seg.kind {
-                Kind::Move(..) | Kind::Path(..) | Kind::Shake(..) | Kind::Hop(..) => tr.moves.push(seg),
+                Kind::Move(..) | Kind::Path(..) | Kind::Shake(..) | Kind::Hop(..) | Kind::Walk(..) => tr.moves.push(seg),
                 Kind::Rotate(..) | Kind::Look(..) => tr.rots.push(seg),
                 Kind::Scale(..) => tr.scales.push(seg),
             }
@@ -450,6 +463,77 @@ pub fn plan(glb: &Glb, script: &Script, zup: bool) -> Result<(Plan, Vec<String>)
     Ok((Plan { nodes, duration, fps, tracks }, warnings))
 }
 
+/// Body offset of a walk `u` (0..1) of the way through: steady travel, and a dip at each step
+/// (the body is highest when the legs pass each other, lowest when they are spread).
+fn walk_offset(w: &Walk, u: f64) -> V3 {
+    let p = (u * 2.0 * w.cycles as f64).fract();
+    add(scale(w.to, u), scale(w.sink, 4.0 * p * (1.0 - p)))
+}
+
+/// Turns a `yürü` line into the body's walk plus a swing for each leg and arm (script coordinates).
+fn expand_walk(glb: &Glb, nodes: &[Node], m: &Motion, w: &Walk, script: &Script, duration: f64, zup: bool) -> Result<Vec<Motion>, String> {
+    let at = |e: String| format!("line {}: {e}", m.line);
+    let end = m.end.unwrap_or(if script.duration.is_some() { duration } else { m.start + w.stride });
+    let span = end - m.start;
+    if span <= 0.0 {
+        return Err(at(format!("yürü/walk starts at {}s, after the animation ends", m.start)));
+    }
+    let cycles = (span / w.stride).round().clamp(1.0, 100_000.0);
+    let stride = span / cycles;
+    let up = if zup { [0.0, 0.0, 1.0] } else { [0.0, 1.0, 0.0] };
+    let dir = w.dir.or(Some(w.to).filter(|t| len(*t) > 1e-9)).unwrap_or([1.0, 0.0, 0.0]);
+    let flat = sub(dir, scale(up, dot(dir, up)));
+    if len(flat) < 1e-9 {
+        return Err(at("yürü/walk cannot head straight up or down; give yön=(1,0,0) or a distance along the ground".into()));
+    }
+    // Turning about (forward × up) by a positive angle swings a foot forward.
+    let side = norm(cross(norm(flat), up));
+    let body = find_node(nodes, &m.node).map_err(at)?;
+    for part in w.legs.iter().chain(&w.arms) {
+        let i = find_node(nodes, part).map_err(at)?;
+        if i == body {
+            return Err(at(format!("'{part}' is the walking body itself; name its legs and arms")));
+        }
+    }
+    let bob = match w.bob {
+        Some(b) => b,
+        // Just enough dip that a fully swung leg still reaches the ground.
+        None => w
+            .legs
+            .iter()
+            .filter_map(|l| find_node(nodes, l).ok().and_then(|i| node_bounds(glb, nodes, i)))
+            .map(|(lo, hi)| (hi[1] - lo[1]) * (1.0 - w.angle.to_radians().cos()))
+            .fold(0.0, f64::max),
+    };
+    let mut out = vec![Motion {
+        kind: Kind::Walk(Walk { sink: scale(up, -bob), cycles: cycles as u32, ..w.clone() }),
+        end: Some(end),
+        ease: Ease::Linear,
+        repeat: None,
+        pingpong: false,
+        ..m.clone()
+    }];
+    let swing = |node: &str, angle: f64| Motion {
+        line: m.line,
+        node: node.to_string(),
+        kind: Kind::Rotate(side, 0.0, angle),
+        start: m.start,
+        end: Some(m.start + stride),
+        ease: Ease::Wave,
+        pivot: Pivot::Top,
+        repeat: Some(Some(cycles as u32)),
+        pingpong: false,
+    };
+    let arm = w.arm_angle.unwrap_or(w.angle);
+    for (k, leg) in w.legs.iter().enumerate() {
+        out.push(swing(leg, if k == 0 { w.angle } else { -w.angle }));
+    }
+    for (k, a) in w.arms.iter().enumerate() {
+        out.push(swing(a, if k == 0 { -arm } else { arm }));
+    }
+    Ok(out)
+}
+
 /// Segment in effect at `t` and how far along it is (0..1, eased).
 fn active(segs: &[Seg], t: f64) -> Option<(&Seg, f64)> {
     let first = segs.first()?;
@@ -473,6 +557,7 @@ impl Plan {
             match (&seg.kind, &seg.curve) {
                 (Kind::Move(p, q), _) => a = m_trs(lerp(*p, *q, u), QI, [1.0; 3]),
                 (Kind::Shake(amp), _) => a = m_trs(shake(*amp, t - seg.start, seg.end - seg.start), QI, [1.0; 3]),
+                (Kind::Walk(w), _) => a = m_trs(walk_offset(w, u), QI, [1.0; 3]),
                 (Kind::Path(_), Some(c)) => {
                     let (pos, dir) = c.at(u);
                     a = m_trs(pos, QI, [1.0; 3]);
@@ -519,6 +604,7 @@ impl Plan {
             Some((seg, u)) => match (&seg.kind, &seg.curve) {
                 (Kind::Move(p, q), _) => add(n.t, lerp(*p, *q, u)),
                 (Kind::Shake(a), _) => add(n.t, shake(*a, t - seg.start, seg.end - seg.start)),
+                (Kind::Walk(w), _) => add(n.t, walk_offset(w, u)),
                 (Kind::Path(_), Some(c)) => add(n.t, c.at(u).0),
                 _ => n.t,
             },
@@ -609,7 +695,11 @@ impl Plan {
             .iter()
             .map(|(ni, tr)| {
                 let name = &self.nodes[*ni].name;
-                let motions = script.motions.iter().filter(|m| find_node(&self.nodes, &m.node).ok() == Some(*ni)).count();
+                let moves = |m: &&crate::lang::Motion| {
+                    find_node(&self.nodes, &m.node).ok() == Some(*ni)
+                        || matches!(&m.kind, Kind::Walk(w) if w.legs.iter().chain(&w.arms).any(|p| find_node(&self.nodes, p).ok() == Some(*ni)))
+                };
+                let motions = script.motions.iter().filter(moves).count();
                 (name.clone(), motions, tr.moves.len() + tr.rots.len() + tr.scales.len())
             })
             .collect();

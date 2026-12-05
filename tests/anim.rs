@@ -525,3 +525,52 @@ fn build_runs_forma_when_available() {
     let err = kipir::build::run_forma(&forma, "x = box(1,1,1) | cut(box(3,3,3))", std::path::Path::new(".")).unwrap_err();
     assert!(err.starts_with("model (forma):") && err.contains("empty result"), "{err}");
 }
+
+#[test]
+fn walk_cycle_alternates_legs_and_keeps_feet_on_the_ground() {
+    // Y-up file: a body cube on top of two leg cubes (each 1 long), walking 4 along +X in 2 s.
+    let glb = cubes(&[("govde", [0.0, 1.0, 0.0]), ("sol", [0.0, 0.0, 0.0]), ("sag", [0.0, 0.0, 0.0]), ("zemin", [5.0, -1.0, 0.0])], false);
+    let script = "süre 2\ngovde: yürü (4,0,0), 0..2, bacaklar=sol sag, adım=1";
+    let foot = |names: &[String], w: &[M4], n: &str| m_point(&w[names.iter().position(|x| x == n).unwrap()], [0.5, 0.0, 0.5]);
+    let dip = 1.0 - 25f64.to_radians().cos();
+    // A quarter stride in: legs fully spread the first way, body at its lowest.
+    let (names, w) = world_after(&glb, script, 0.25);
+    let body = m_point(&w[names.iter().position(|x| x == "govde").unwrap()], [0.0; 3]);
+    assert!((body[0] - 0.5).abs() < 1e-6 && (body[1] - (1.0 - dip)).abs() < 1e-6, "{body:?}");
+    let (l, r) = (foot(&names, &w, "sol"), foot(&names, &w, "sag"));
+    assert!(l[0] > body[0] + 0.3 && r[0] < body[0] + 0.2, "left forward, right back: {l:?} {r:?}");
+    assert!(l[1].abs() < 1e-6 && r[1].abs() < 1e-6, "feet touch the ground: {l:?} {r:?}");
+    // Three quarters in: the other way round.
+    let (names, w) = world_after(&glb, script, 0.75);
+    let (l, r) = (foot(&names, &w, "sol"), foot(&names, &w, "sag"));
+    assert!(r[0] > l[0] + 0.3, "{l:?} {r:?}");
+    // Legs pass each other with the body at full height; the walk ends standing at the goal.
+    let (names, w) = world_after(&glb, script, 2.0);
+    let body = m_point(&w[names.iter().position(|x| x == "govde").unwrap()], [0.0; 3]);
+    assert!(close(body, [4.0, 1.0, 0.0]), "{body:?}");
+    // The floor is left alone.
+    let out = animate(&glb, script, &Options { frames: 0, ..Options::default() }).unwrap();
+    assert!(out.report.nodes.iter().all(|(n, _, _)| n != "zemin"));
+}
+
+#[test]
+fn walk_errors() {
+    let glb = cubes(&[("govde", [0.0, 1.0, 0.0]), ("sol", [0.0; 3]), ("sag", [0.0; 3])], false);
+    for (script, want) in [
+        ("govde: yürü, 0..2, bacaklar=sol", "two parts"),
+        ("govde: yürü, 0..2, bacaklar=sol sag, tekrar", "repeats its steps"),
+        ("govde: yürü, 0..2, yumuşak", "own"),
+        ("govde: yürü, 0..2, açı=120", "between 0 and 80"),
+        ("govde: yürü (0,0,0) (1,0,0)", "optional distance"),
+    ] {
+        let e = parse(script).unwrap_err();
+        assert!(e.contains(want), "{script}: {e}");
+    }
+    let opts = Options { frames: 0, ..Options::default() };
+    let e = animate(&glb, "govde: yürü, 0..2, bacaklar=sol yok", &opts).err().unwrap();
+    assert!(e.contains("no node named 'yok'"), "{e}");
+    let e = animate(&glb, "govde: yürü, 0..2, bacaklar=sol govde", &opts).err().unwrap();
+    assert!(e.contains("walking body itself"), "{e}");
+    let e = animate(&glb, "govde: yürü, 0..2, yön=y", &opts).err().unwrap();
+    assert!(e.contains("straight up"), "{e}");
+}
