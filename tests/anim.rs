@@ -477,3 +477,30 @@ fn attached_part_turns_about_its_joint_by_default() {
     let far = m_point(&w[b], [1.0, 0.0, 0.0]);
     assert!(close(far, [1.5, 1.5, 0.0]), "{far:?}");
 }
+
+#[test]
+fn ready_made_motions() {
+    let glb = cubes(&[("top", [0.0; 3])], false);
+    let at = |sc: &str, t: f64| local_at(&glb, sc, 0, t);
+    // zıpla: up the file's up axis (+Y for non-Forma files) and back down.
+    assert!(close(at("top: zıpla 2, 0..1", 0.5).0, [0.0, 2.0, 0.0]));
+    assert!(close(at("top: zıpla 2, 0..1", 1.0).0, [0.0; 3]));
+    let forma = cubes(&[("top", [0.0; 3])], true);
+    assert!(close(local_at(&forma, "top: jump 2, 0..1", 0, 0.5).0, [0.0, 2.0, 0.0]), "Forma +Z is glTF +Y");
+    // salla: +angle at a quarter, -angle at three quarters, back at the end.
+    let ang = |t: f64| {
+        let r = at("top: salla z 30, 0..1, menteşe=köken", t).1;
+        2.0 * r[2].atan2(r[3]).to_degrees()
+    };
+    assert!((ang(0.25) - 30.0).abs() < 1e-6 && (ang(0.75) + 30.0).abs() < 1e-6 && ang(1.0).abs() < 1e-6);
+    // nabız: 25% bigger halfway, normal again at the end.
+    assert!((at("top: nabız 0.25, 0..1", 0.5).2[0] - 1.25).abs() < 1e-9);
+    assert!((at("top: pulse 0.25, 0..1", 1.0).2[0] - 1.0).abs() < 1e-9);
+    // titre: moves a little, never more than the amplitude, rests at both ends.
+    let shake: Vec<V3> = (0..=20).map(|k| at("top: titre 0.1, 0..1", k as f64 / 20.0).0).collect();
+    assert!(close(shake[0], [0.0; 3]) && close(shake[20], [0.0; 3]));
+    assert!(shake.iter().any(|p| len(*p) > 0.02) && shake.iter().all(|p| p.iter().all(|c| c.abs() <= 0.1 + 1e-9)));
+    let e = |s: &str| animate(&glb, s, &Options::default()).err().unwrap();
+    assert!(e("top: zıpla 1, yumuşak").contains("has its own"));
+    assert!(e("top: salla q 10").contains("not an axis"));
+}

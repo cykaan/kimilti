@@ -19,6 +19,10 @@ pub enum Ease {
     Out,
     Bounce,
     Step,
+    /// Up and back down in one play (a hop): 4s(1-s), peaking halfway.
+    Hop,
+    /// One full swing each way: sin(2πs).
+    Wave,
 }
 
 impl Ease {
@@ -36,6 +40,8 @@ impl Ease {
                     1.0
                 }
             }
+            Ease::Hop => 4.0 * s * (1.0 - s),
+            Ease::Wave => (std::f64::consts::TAU * s).sin(),
             Ease::Bounce => {
                 // Standard "bounce out".
                 let (n, d) = (7.5625, 2.75);
@@ -68,6 +74,10 @@ pub enum Kind {
     Path(Path),
     /// Keep turning to face a point or another node (cameras, heads, turrets).
     Look(Look),
+    /// Hop straight up by this height and land again (up is the scene's up axis).
+    Hop(f64),
+    /// Tremble around the rest position with this amplitude.
+    Shake(f64),
 }
 
 #[derive(Debug, Clone, PartialEq)]
@@ -302,6 +312,32 @@ fn parse_motion(line_no: usize, node: &str, body: &str) -> Result<Motion, String
             [name] => Kind::Look(Look { at: LookAt::Node(name.trim_matches('"').to_string()), front: None }),
             _ => return Err("bak/look takes a point or a node name: bak (0,0,1)  or  bak araba".into()),
         },
+        // Ready-made motions: one word, sensible defaults.
+        "zipla" | "hopla" | "jump" | "hop" => match args {
+            [] => Kind::Hop(1.0),
+            [h] => Kind::Hop(num(h)?),
+            _ => return Err("zıpla/jump takes an optional height: zıpla 1.5".into()),
+        },
+        "salla" | "sallan" | "wobble" | "sway" => match args {
+            [] => Kind::Rotate([0.0, 0.0, 1.0], 0.0, 15.0),
+            [a] if is_vec(a) || a.chars().all(char::is_alphabetic) => Kind::Rotate(axis(a)?, 0.0, 15.0),
+            [a] => Kind::Rotate([0.0, 0.0, 1.0], 0.0, num(a)?),
+            [ax, a] => Kind::Rotate(axis(ax)?, 0.0, num(a)?),
+            _ => return Err("salla/wobble takes an optional axis and angle: salla 20  or  salla x 20".into()),
+        },
+        "titre" | "sars" | "shake" | "tremble" => match args {
+            [] => Kind::Shake(0.05),
+            [a] => Kind::Shake(num(a)?.abs()),
+            _ => return Err("titre/shake takes an optional amplitude: titre 0.05".into()),
+        },
+        "nabiz" | "atis" | "pulse" | "beat" => {
+            let k = match args {
+                [] => 0.15,
+                [k] => num(k)?,
+                _ => return Err("nabız/pulse takes an optional growth: nabız 0.2 (20% bigger)".into()),
+            };
+            Kind::Scale([1.0; 3], [1.0 + k; 3])
+        }
         "olcekle" | "buyut" | "scale" => match args {
             [to] => Kind::Scale([1.0; 3], scale_value(to)?),
             [from, to] => Kind::Scale(scale_value(from)?, scale_value(to)?),
@@ -324,6 +360,13 @@ fn parse_motion(line_no: usize, node: &str, body: &str) -> Result<Motion, String
         repeat: None,
         pingpong: false,
     };
+    // Presets carry their own shape of motion; a time range and tekrar still apply.
+    match fold(verb).as_str() {
+        "zipla" | "hopla" | "jump" | "hop" | "nabiz" | "atis" | "pulse" | "beat" => m.ease = Ease::Hop,
+        "salla" | "sallan" | "wobble" | "sway" => m.ease = Ease::Wave,
+        _ => {}
+    }
+    let preset = m.ease != Ease::Linear;
     for opt in &parts[1..] {
         if opt.is_empty() {
             continue;
@@ -350,6 +393,12 @@ fn parse_motion(line_no: usize, node: &str, body: &str) -> Result<Motion, String
             None => (fold(opt), None),
         };
         match (key.as_str(), val) {
+            ("dogrusal" | "linear" | "yumusak" | "smooth" | "ease" | "hizlan" | "ease-in" | "in" | "yavasla" | "ease-out" | "out"
+            | "sek" | "sekme" | "bounce" | "aniden" | "step", None)
+                if preset =>
+            {
+                return Err(format!("'{opt}' cannot change the shape of {verb}; it has its own"));
+            }
             ("dogrusal" | "linear", None) => m.ease = Ease::Linear,
             ("yumusak" | "smooth" | "ease", None) => m.ease = Ease::Smooth,
             ("hizlan" | "ease-in" | "in", None) => m.ease = Ease::In,

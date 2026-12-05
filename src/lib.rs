@@ -148,6 +148,8 @@ for Forma files, else the file's own. Every motion is relative to the node's res
   <node>: bak|look (x,y,z) | <other node>      keep facing a point or a (moving) node; cameras
           use their -Z front, other nodes +X, override with dön=axis
   <node>: ölçekle|scale [from] <k|(kx,ky,kz)>
+ready-made (one word, own shape; time range and tekrar still apply):
+  zıpla|jump [h=1]   salla|wobble [axis=z] [deg=15]   titre|shake [amp=0.05]   nabız|pulse [k=0.15]
 options after commas:  a..b (seconds; or just b = 0..b; default whole length)
   ease: doğrusal|linear  yumuşak|smooth  hızlan|ease-in  yavaşla|ease-out  sek|bounce  aniden|step
   tekrar|repeat (until the end) or tekrar=N    git-gel|pingpong (there and back)

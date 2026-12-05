@@ -94,6 +94,17 @@ impl Curve {
     }
 }
 
+/// A tremble: three unrelated wobbles (5-9 Hz) per axis, faded in and out over the play so it
+/// starts and ends at rest. Deterministic.
+fn shake(amp: f64, t: f64, span: f64) -> V3 {
+    if span <= 0.0 || !(0.0..=span).contains(&t) {
+        return [0.0; 3];
+    }
+    let env = (std::f64::consts::PI * t / span).sin().min((8.0 * t / span).min(1.0));
+    let w = |f1: f64, f2: f64, ph: f64| 0.6 * (std::f64::consts::TAU * f1 * t + ph).sin() + 0.4 * (std::f64::consts::TAU * f2 * t + 2.0 * ph).sin();
+    [amp * env * w(5.3, 8.9, 0.0), amp * env * w(6.1, 7.7, 1.3), amp * env * w(4.7, 9.4, 2.6)]
+}
+
 fn catmull_rom(p0: V3, p1: V3, p2: V3, p3: V3, t: f64) -> V3 {
     let (t2, t3) = (t * t, t * t * t);
     let mut o = [0.0; 3];
@@ -341,6 +352,9 @@ pub fn plan(glb: &Glb, script: &Script, zup: bool) -> Result<(Plan, Vec<String>)
                 face: p.face.map(|f| to_file(f, zup)),
             }),
             Kind::Look(l) => Kind::Look(l.clone()),
+            // Hop straight up the scene's up axis (Forma: +Z in script, glTF: +Y).
+            Kind::Hop(h) => Kind::Move([0.0; 3], vc(if zup { [0.0, 0.0, *h] } else { [0.0, *h, 0.0] })),
+            Kind::Shake(a) => Kind::Shake(*a),
         };
         let aim = match &m.kind {
             Kind::Look(l) => {
@@ -384,6 +398,8 @@ pub fn plan(glb: &Glb, script: &Script, zup: bool) -> Result<(Plan, Vec<String>)
                     Kind::Rotate(ax, a, b) => Kind::Rotate(*ax, *b, *a),
                     Kind::Scale(a, b) => Kind::Scale(*b, *a),
                     Kind::Look(l) => Kind::Look(l.clone()),
+                    Kind::Hop(h) => Kind::Hop(*h),
+                    Kind::Shake(a) => Kind::Shake(*a),
                     Kind::Path(p) => {
                         let mut r = p.clone();
                         r.points.reverse();
@@ -403,7 +419,7 @@ pub fn plan(glb: &Glb, script: &Script, zup: bool) -> Result<(Plan, Vec<String>)
             };
             let seg = Seg { start: s, end: s + span, ease: m.ease, kind, pivot, curve, aim: aim.clone() };
             match seg.kind {
-                Kind::Move(..) | Kind::Path(..) => tr.moves.push(seg),
+                Kind::Move(..) | Kind::Path(..) | Kind::Shake(..) | Kind::Hop(..) => tr.moves.push(seg),
                 Kind::Rotate(..) | Kind::Look(..) => tr.rots.push(seg),
                 Kind::Scale(..) => tr.scales.push(seg),
             }
@@ -456,6 +472,7 @@ impl Plan {
         if let Some((seg, u)) = active(&tr.moves, t) {
             match (&seg.kind, &seg.curve) {
                 (Kind::Move(p, q), _) => a = m_trs(lerp(*p, *q, u), QI, [1.0; 3]),
+                (Kind::Shake(amp), _) => a = m_trs(shake(*amp, t - seg.start, seg.end - seg.start), QI, [1.0; 3]),
                 (Kind::Path(_), Some(c)) => {
                     let (pos, dir) = c.at(u);
                     a = m_trs(pos, QI, [1.0; 3]);
@@ -501,6 +518,7 @@ impl Plan {
         match active(&tr.moves, t) {
             Some((seg, u)) => match (&seg.kind, &seg.curve) {
                 (Kind::Move(p, q), _) => add(n.t, lerp(*p, *q, u)),
+                (Kind::Shake(a), _) => add(n.t, shake(*a, t - seg.start, seg.end - seg.start)),
                 (Kind::Path(_), Some(c)) => add(n.t, c.at(u).0),
                 _ => n.t,
             },

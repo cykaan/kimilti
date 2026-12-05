@@ -1,0 +1,6 @@
+# Hazır hareketler: tek kelimeyle zıplama, sallanma, titreme ve nabız.
+süre 2
+top: zıpla 1.2, 0..1, tekrar
+tabela: salla x 25, 0..2, menteşe=alt
+kutu: titre 0.06, 0..2
+kalp: nabız 0.25, 0..0.5, tekrar
