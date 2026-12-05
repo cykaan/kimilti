@@ -1,0 +1,7 @@
+# Oda: kapı açılıp kapanır, pervane döner, top zıplar, masa hafifçe büyür.
+süre 4
+fps 30
+kapi2: döndür z 0 -100, 0.5..2, yumuşak, git-gel, menteşe=(1.05, 2.9, 0)
+pervane: döndür z 360, 0..1, tekrar
+top: git (0,0,0) (0,0,1.2), 0..0.5, yavaşla, git-gel, tekrar
+masa: ölçekle 1 1.15, 3..4, sek, menteşe=alt

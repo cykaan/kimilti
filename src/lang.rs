@@ -1,0 +1,364 @@
+//! The motion script. One line per motion, Turkish or English keywords:
+//!
+//! ```text
+//! süre 4                      # duration in seconds (default: end of the last motion)
+//! fps 24                      # sample rate of the baked animation (default 30)
+//! kapi: döndür z 0 90, 0..1.5, yumuşak, menteşe=(1,0,0)
+//! araba: git (0,0,0) (10,0,0), 0..4
+//! pervane: döndür z 360, 0..1, tekrar
+//! lamba: ölçekle 1 1.3, 0..0.5, git-gel, tekrar=4
+//! ```
+
+use crate::math::V3;
+
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub enum Ease {
+    Linear,
+    Smooth,
+    In,
+    Out,
+    Bounce,
+    Step,
+}
+
+impl Ease {
+    pub fn apply(self, s: f64) -> f64 {
+        let s = s.clamp(0.0, 1.0);
+        match self {
+            Ease::Linear => s,
+            Ease::Smooth => s * s * (3.0 - 2.0 * s),
+            Ease::In => s * s,
+            Ease::Out => 1.0 - (1.0 - s) * (1.0 - s),
+            Ease::Step => {
+                if s < 1.0 {
+                    0.0
+                } else {
+                    1.0
+                }
+            }
+            Ease::Bounce => {
+                // Standard "bounce out".
+                let (n, d) = (7.5625, 2.75);
+                if s < 1.0 / d {
+                    n * s * s
+                } else if s < 2.0 / d {
+                    let s = s - 1.5 / d;
+                    n * s * s + 0.75
+                } else if s < 2.5 / d {
+                    let s = s - 2.25 / d;
+                    n * s * s + 0.9375
+                } else {
+                    let s = s - 2.625 / d;
+                    n * s * s + 0.984375
+                }
+            }
+        }
+    }
+}
+
+#[derive(Debug, Clone, PartialEq)]
+pub enum Kind {
+    /// Offset from the rest position, from -> to.
+    Move(V3, V3),
+    /// Rotation about an axis, angle from -> to in degrees.
+    Rotate(V3, f64, f64),
+    /// Scale factor (per axis), from -> to.
+    Scale(V3, V3),
+}
+
+#[derive(Debug, Clone, PartialEq)]
+pub enum Pivot {
+    /// Centre of the node's own geometry (default).
+    Center,
+    Bottom,
+    Top,
+    /// The node's own origin.
+    Origin,
+    Point(V3),
+}
+
+#[derive(Debug, Clone)]
+pub struct Motion {
+    pub line: usize,
+    pub node: String,
+    pub kind: Kind,
+    pub start: f64,
+    pub end: Option<f64>,
+    pub ease: Ease,
+    pub pivot: Pivot,
+    /// `None`: play once; `Some(None)`: repeat until the end; `Some(Some(n))`: play n times.
+    pub repeat: Option<Option<u32>>,
+    pub pingpong: bool,
+}
+
+#[derive(Debug, Clone, Default)]
+pub struct Script {
+    pub duration: Option<f64>,
+    pub fps: Option<f64>,
+    pub motions: Vec<Motion>,
+}
+
+/// Lower-case and fold Turkish letters so `Döndür`, `dondur` and `DÖNDÜR` all match.
+pub fn fold(s: &str) -> String {
+    s.chars()
+        .flat_map(char::to_lowercase)
+        .map(|c| match c {
+            'ç' => 'c',
+            'ğ' => 'g',
+            'ı' | 'i' | '\u{307}' => 'i',
+            'ö' => 'o',
+            'ş' => 's',
+            'ü' => 'u',
+            c => c,
+        })
+        .filter(|&c| c != '\u{307}')
+        .collect()
+}
+
+/// Split at top-level commas (not inside parentheses).
+fn split_top(s: &str) -> Vec<&str> {
+    let mut out = Vec::new();
+    let (mut depth, mut start) = (0i32, 0);
+    for (i, c) in s.char_indices() {
+        match c {
+            '(' | '[' => depth += 1,
+            ')' | ']' => depth -= 1,
+            ',' if depth == 0 => {
+                out.push(s[start..i].trim());
+                start = i + 1;
+            }
+            _ => {}
+        }
+    }
+    out.push(s[start..].trim());
+    out
+}
+
+/// Split a motion head into words, keeping `( ... )` groups whole.
+fn words(s: &str) -> Vec<String> {
+    let mut out = Vec::new();
+    let mut cur = String::new();
+    let mut depth = 0;
+    for c in s.chars() {
+        match c {
+            '(' | '[' => {
+                if depth == 0 && !cur.trim().is_empty() {
+                    out.push(cur.trim().to_string());
+                    cur.clear();
+                }
+                depth += 1;
+                cur.push(c);
+            }
+            ')' | ']' => {
+                depth -= 1;
+                cur.push(c);
+                if depth == 0 {
+                    out.push(cur.trim().to_string());
+                    cur.clear();
+                }
+            }
+            c if depth == 0 && (c.is_whitespace() || c == '→') => {
+                if !cur.trim().is_empty() {
+                    out.push(cur.trim().to_string());
+                }
+                cur.clear();
+            }
+            c => cur.push(c),
+        }
+    }
+    if !cur.trim().is_empty() {
+        out.push(cur.trim().to_string());
+    }
+    out.retain(|w| w != "->" && w != "=>");
+    out
+}
+
+fn num(w: &str) -> Result<f64, String> {
+    let t = w.trim().trim_end_matches(['s', 'S', '°']);
+    t.parse::<f64>()
+        .ok()
+        .filter(|v| v.is_finite())
+        .ok_or_else(|| format!("'{w}' is not a number"))
+}
+
+fn vec3(w: &str) -> Result<V3, String> {
+    let inner = w.trim().trim_start_matches(['(', '[']).trim_end_matches([')', ']']);
+    let parts: Vec<&str> = inner.split(',').map(str::trim).collect();
+    if parts.len() != 3 {
+        return Err(format!("'{w}' should be a point like (x, y, z)"));
+    }
+    Ok([num(parts[0])?, num(parts[1])?, num(parts[2])?])
+}
+
+fn is_vec(w: &str) -> bool {
+    w.starts_with('(') || w.starts_with('[')
+}
+
+fn axis(w: &str) -> Result<V3, String> {
+    if is_vec(w) {
+        let a = vec3(w)?;
+        if crate::math::len(a) < 1e-12 {
+            return Err("rotation axis cannot be (0, 0, 0)".into());
+        }
+        return Ok(a);
+    }
+    match fold(w).as_str() {
+        "x" => Ok([1.0, 0.0, 0.0]),
+        "y" => Ok([0.0, 1.0, 0.0]),
+        "z" => Ok([0.0, 0.0, 1.0]),
+        _ => Err(format!("'{w}' is not an axis (use x, y, z or (x, y, z))")),
+    }
+}
+
+fn scale_value(w: &str) -> Result<V3, String> {
+    if is_vec(w) {
+        vec3(w)
+    } else {
+        let s = num(w)?;
+        Ok([s, s, s])
+    }
+}
+
+fn parse_motion(line_no: usize, node: &str, body: &str) -> Result<Motion, String> {
+    let parts = split_top(body);
+    let head = words(parts[0]);
+    let Some(verb) = head.first() else {
+        return Err("missing motion after ':' (git/move, döndür/rotate, ölçekle/scale)".into());
+    };
+    let args = &head[1..];
+    let kind = match fold(verb).as_str() {
+        "git" | "tasi" | "move" => match args {
+            [to] => Kind::Move([0.0; 3], vec3(to)?),
+            [from, to] => Kind::Move(vec3(from)?, vec3(to)?),
+            _ => return Err("git/move takes (x,y,z) or (from) (to)".into()),
+        },
+        "dondur" | "cevir" | "rotate" | "turn" => match args {
+            [ax, to] => Kind::Rotate(axis(ax)?, 0.0, num(to)?),
+            [ax, from, to] => Kind::Rotate(axis(ax)?, num(from)?, num(to)?),
+            _ => return Err("döndür/rotate takes an axis and an angle: döndür z 90  or  döndür z 0 90".into()),
+        },
+        "olcekle" | "buyut" | "scale" => match args {
+            [to] => Kind::Scale([1.0; 3], scale_value(to)?),
+            [from, to] => Kind::Scale(scale_value(from)?, scale_value(to)?),
+            _ => return Err("ölçekle/scale takes a factor: ölçekle 2  or  ölçekle 1 2".into()),
+        },
+        other => {
+            return Err(format!(
+                "unknown motion '{other}' (use git/move, döndür/rotate, ölçekle/scale)"
+            ))
+        }
+    };
+    let mut m = Motion {
+        line: line_no,
+        node: node.to_string(),
+        kind,
+        start: 0.0,
+        end: None,
+        ease: Ease::Linear,
+        pivot: Pivot::Center,
+        repeat: None,
+        pingpong: false,
+    };
+    for opt in &parts[1..] {
+        if opt.is_empty() {
+            continue;
+        }
+        if let Some((a, b)) = opt.split_once("..") {
+            m.start = num(a)?;
+            let e = num(b)?;
+            if e <= m.start {
+                return Err(format!("time range '{opt}' must end after it starts"));
+            }
+            m.end = Some(e);
+            continue;
+        }
+        if opt.parse::<f64>().is_ok() || num(opt).is_ok() && opt.ends_with('s') {
+            let e = num(opt)?;
+            if e <= 0.0 {
+                return Err(format!("length '{opt}' must be positive"));
+            }
+            m.end = Some(e);
+            continue;
+        }
+        let (key, val) = match opt.split_once('=') {
+            Some((k, v)) => (fold(k.trim()), Some(v.trim())),
+            None => (fold(opt), None),
+        };
+        match (key.as_str(), val) {
+            ("dogrusal" | "linear", None) => m.ease = Ease::Linear,
+            ("yumusak" | "smooth" | "ease", None) => m.ease = Ease::Smooth,
+            ("hizlan" | "ease-in" | "in", None) => m.ease = Ease::In,
+            ("yavasla" | "ease-out" | "out", None) => m.ease = Ease::Out,
+            ("sek" | "sekme" | "bounce", None) => m.ease = Ease::Bounce,
+            ("aniden" | "step", None) => m.ease = Ease::Step,
+            ("git-gel" | "gitgel" | "pingpong" | "yoyo", None) => m.pingpong = true,
+            ("tekrar" | "repeat" | "loop" | "dongu", None) => m.repeat = Some(None),
+            ("tekrar" | "repeat", Some(v)) => {
+                let n = num(v)?;
+                if n < 1.0 || n.fract() != 0.0 || n > 10_000.0 {
+                    return Err(format!("tekrar/repeat must be a whole number from 1 to 10000, got '{v}'"));
+                }
+                m.repeat = Some(Some(n as u32));
+            }
+            ("mentese" | "pivot" | "eksen", Some(v)) => {
+                m.pivot = if is_vec(v) {
+                    Pivot::Point(vec3(v)?)
+                } else {
+                    match fold(v).as_str() {
+                        "merkez" | "orta" | "center" => Pivot::Center,
+                        "alt" | "taban" | "bottom" => Pivot::Bottom,
+                        "ust" | "tepe" | "top" => Pivot::Top,
+                        "koken" | "origin" => Pivot::Origin,
+                        _ => return Err(format!("menteşe/pivot '{v}' should be (x,y,z), merkez/center, alt/bottom, üst/top or köken/origin")),
+                    }
+                };
+            }
+            _ => return Err(format!("unknown option '{opt}'")),
+        }
+    }
+    Ok(m)
+}
+
+pub fn parse(src: &str) -> Result<Script, String> {
+    let mut sc = Script::default();
+    for (i, raw) in src.lines().enumerate() {
+        let n = i + 1;
+        let line = raw.split('#').next().unwrap_or("").trim();
+        if line.is_empty() {
+            continue;
+        }
+        let err = |e: String| format!("line {n}: {e}");
+        let first = fold(line.split_whitespace().next().unwrap_or(""));
+        if !line.contains(':') {
+            let val = line.split_whitespace().nth(1).ok_or_else(|| err(format!("'{line}' needs a value")))?;
+            match first.as_str() {
+                "sure" | "duration" => {
+                    let d = num(val).map_err(err)?;
+                    if d <= 0.0 || d > 3600.0 {
+                        return Err(err("süre/duration must be between 0 and 3600 seconds".into()));
+                    }
+                    sc.duration = Some(d);
+                }
+                "fps" | "kare" => {
+                    let f = num(val).map_err(err)?;
+                    if !(1.0..=240.0).contains(&f) {
+                        return Err(err("fps must be between 1 and 240".into()));
+                    }
+                    sc.fps = Some(f);
+                }
+                _ => return Err(err(format!("expected 'node: motion' or süre/fps, got '{line}'"))),
+            }
+            continue;
+        }
+        let (node, body) = line.split_once(':').expect("checked");
+        let node = node.trim().trim_matches('"');
+        if node.is_empty() {
+            return Err(err("missing node name before ':'".into()));
+        }
+        sc.motions.push(parse_motion(n, node, body).map_err(err)?);
+    }
+    if sc.motions.is_empty() {
+        return Err("script has no motions (write lines like  kapi: döndür z 90, 0..1)".into());
+    }
+    Ok(sc)
+}

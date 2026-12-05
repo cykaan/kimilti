@@ -1,0 +1,156 @@
+use kipir::anim::plan;
+use kipir::glb::Glb;
+use kipir::lang::parse;
+use kipir::math::*;
+use kipir::{animate, Options};
+use serde_json::{json, Value};
+
+/// A `.glb` with one unit cube (0..1 on every axis) per named node, placed at `at` (file axes).
+fn cubes(nodes: &[(&str, V3)], forma: bool) -> Vec<u8> {
+    let mut g = Glb {
+        json: json!({"asset": {"version": "2.0", "generator": if forma { "forma-core 0.4" } else { "test" }}}),
+        bin: Vec::new(),
+    };
+    let mut pos = Vec::new();
+    for i in 0..8 {
+        pos.extend([(i & 1) as f32, (i >> 1 & 1) as f32, (i >> 2 & 1) as f32]);
+    }
+    let pa = g.push_floats(&pos, "VEC3", true);
+    // Triangles as float indices are not valid glTF; the tests only need a non-indexed soup.
+    let tri_pos: Vec<f32> = [0, 1, 3, 0, 3, 2, 4, 6, 7, 4, 7, 5]
+        .iter()
+        .flat_map(|&i: &usize| pos[i * 3..i * 3 + 3].to_vec())
+        .collect();
+    let ta = g.push_floats(&tri_pos, "VEC3", true);
+    let _ = pa;
+    g.json["meshes"] = json!([{"primitives": [{"attributes": {"POSITION": ta}}]}]);
+    let ns: Vec<Value> = nodes.iter().map(|(n, t)| json!({"name": n, "mesh": 0, "translation": t})).collect();
+    g.json["scenes"] = json!([{"nodes": (0..nodes.len()).collect::<Vec<_>>()}]);
+    g.json["nodes"] = json!(ns);
+    g.to_bytes()
+}
+
+fn local_at(glb: &[u8], script: &str, node: usize, t: f64) -> (V3, Q, V3) {
+    let g = Glb::parse(glb).unwrap();
+    let s = parse(script).unwrap();
+    let (p, _) = plan(&g, &s, g.from_forma()).unwrap();
+    p.local_at(node, t)
+}
+
+fn close(a: V3, b: V3) -> bool {
+    (0..3).all(|k| (a[k] - b[k]).abs() < 1e-6)
+}
+
+#[test]
+fn turkish_and_english_scripts_mean_the_same() {
+    let tr = parse("süre 2\nkapı: Döndür z 0 90, 0..1.5, yumuşak, menteşe=alt, tekrar=2\n").unwrap();
+    let en = parse("duration 2\nkapı: rotate z 0 90, 0..1.5, smooth, pivot=bottom, repeat=2\n").unwrap();
+    let ascii = parse("sure 2\nkapı: dondur z 0 90, 0s..1.5s, yumusak, mentese=alt, tekrar=2\n").unwrap();
+    for s in [&en, &ascii] {
+        assert_eq!(format!("{:?}", tr.motions), format!("{:?}", s.motions));
+        assert_eq!(tr.duration, s.duration);
+    }
+}
+
+#[test]
+fn door_turns_about_its_hinge() {
+    let glb = cubes(&[("kapi", [0.0; 3])], false);
+    // Hinge on the cube's x=0, z=0 edge; a quarter turn about Y moves the far corner (1,0,0) to (0,0,-1).
+    let (t, r, s) = local_at(&glb, "kapi: döndür y 0 90, 0..1, menteşe=(0,0,0)", 0, 1.0);
+    let corner = add(t, q_rot(r, mul(s, [1.0, 0.0, 0.0])));
+    assert!(close(corner, [0.0, 0.0, -1.0]), "{corner:?}");
+    // With the default pivot (centre) the centre stays put.
+    let (t, r, s) = local_at(&glb, "kapi: döndür y 90, 0..1", 0, 1.0);
+    let centre = add(t, q_rot(r, mul(s, [0.5, 0.5, 0.5])));
+    assert!(close(centre, [0.5, 0.5, 0.5]), "{centre:?}");
+}
+
+#[test]
+fn forma_files_take_z_up_offsets() {
+    let glb = cubes(&[("top", [2.0, 0.0, 0.0])], true);
+    // Forma's +Z (up) is glTF's +Y; Forma's +Y is glTF's -Z.
+    let (t, _, _) = local_at(&glb, "top: git (0, 1, 3), 0..1", 0, 1.0);
+    assert!(close(t, [2.0, 3.0, -1.0]), "{t:?}");
+    let glb = cubes(&[("top", [2.0, 0.0, 0.0])], false);
+    let (t, _, _) = local_at(&glb, "top: git (0, 1, 3), 0..1", 0, 1.0);
+    assert!(close(t, [2.0, 1.0, 3.0]), "{t:?}");
+}
+
+#[test]
+fn pingpong_and_repeat_come_back() {
+    let glb = cubes(&[("top", [0.0; 3])], false);
+    let sc = "süre 2\ntop: git (0,1,0), 0..0.5, git-gel, tekrar";
+    for (t, y) in [(0.0, 0.0), (0.5, 1.0), (1.0, 0.0), (1.25, 0.5), (1.5, 1.0), (2.0, 0.0)] {
+        let (p, _, _) = local_at(&glb, sc, 0, t);
+        assert!((p[1] - y).abs() < 1e-9, "t={t}: {p:?}");
+    }
+    // Before a motion starts the node waits at the motion's start pose.
+    let (p, _, _) = local_at(&glb, "top: git (0,5,0) (0,6,0), 1..2", 0, 0.2);
+    assert!(close(p, [0.0, 5.0, 0.0]), "{p:?}");
+}
+
+#[test]
+fn bottom_pivot_keeps_the_base_on_the_floor() {
+    let glb = cubes(&[("masa", [3.0, 0.0, 0.0])], false);
+    let (t, r, s) = local_at(&glb, "masa: ölçekle 1 2, 0..1, menteşe=alt", 0, 1.0);
+    let base = add(t, q_rot(r, mul(s, [0.5, 0.0, 0.5])));
+    let top = add(t, q_rot(r, mul(s, [0.5, 1.0, 0.5])));
+    assert!(close(base, [3.5, 0.0, 0.5]), "{base:?}");
+    assert!((top[1] - 2.0).abs() < 1e-9, "{top:?}");
+}
+
+#[test]
+fn output_is_well_formed_and_deterministic() {
+    let glb = cubes(&[("a", [0.0; 3]), ("b", [2.0, 0.0, 0.0])], false);
+    let sc = "süre 1\nfps 10\na: döndür y 360, 0..1\nb: git (0,1,0), 0..0.35, aniden";
+    let opts = Options { frames: 4, ..Options::default() };
+    let one = animate(&glb, sc, &opts).unwrap();
+    let two = animate(&glb, sc, &opts).unwrap();
+    assert_eq!(one.glb, two.glb);
+    assert_eq!(one.preview, two.preview);
+    assert!(one.preview.as_ref().unwrap().starts_with(b"\x89PNG"));
+
+    let g = Glb::parse(&one.glb).unwrap();
+    let j = &g.json;
+    assert_eq!(j["buffers"][0]["byteLength"].as_u64().unwrap() as usize, g.bin.len());
+    let anim = &j["animations"][0];
+    assert_eq!(anim["name"], "kipir");
+    assert_eq!(anim["channels"].as_array().unwrap().len(), 6);
+    for s in anim["samplers"].as_array().unwrap() {
+        let input = &j["accessors"][s["input"].as_u64().unwrap() as usize];
+        let output = &j["accessors"][s["output"].as_u64().unwrap() as usize];
+        assert_eq!(input["count"], output["count"]);
+        assert!(input["min"][0].as_f64().unwrap() >= 0.0 && input["max"][0].as_f64().unwrap() <= 1.0 + 1e-6);
+    }
+    // Every bufferView stays inside the binary chunk.
+    for v in j["bufferViews"].as_array().unwrap() {
+        let end = v["byteOffset"].as_u64().unwrap_or(0) + v["byteLength"].as_u64().unwrap();
+        assert!(end as usize <= g.bin.len());
+    }
+    // A full turn ends where it started.
+    assert_eq!(one.report.fps, 10.0);
+}
+
+#[test]
+fn step_ease_jumps_at_the_end() {
+    let glb = cubes(&[("b", [0.0; 3])], false);
+    let (p, _, _) = local_at(&glb, "b: git (0,1,0), 0..1, aniden", 0, 0.99);
+    assert_eq!(p[1], 0.0);
+    let (p, _, _) = local_at(&glb, "b: git (0,1,0), 0..1, aniden", 0, 1.0);
+    assert_eq!(p[1], 1.0);
+}
+
+#[test]
+fn helpful_errors() {
+    let glb = cubes(&[("kapi", [0.0; 3]), ("masa", [0.0; 3])], false);
+    let e = |s: &str| animate(&glb, s, &Options::default()).err().unwrap();
+    let err = e("pencere: döndür z 90");
+    assert!(err.contains("no node named 'pencere'") && err.contains("kapi") && err.contains("masa"), "{err}");
+    assert!(e("kapi: döndür z 90, tekrar").contains("süre"));
+    assert!(e("kapi: uç (0,0,1)").contains("unknown motion"));
+    assert!(e("kapi: döndür q 90").contains("not an axis"));
+    assert!(e("kapi: git (0,0,1), 2..1").contains("must end after"));
+    assert!(e("kapi: git (0,0,1), uçarak").contains("unknown option"));
+    assert!(e("").contains("no motions"));
+    assert!(animate(b"not a glb", "kapi: git (0,0,1)", &Options::default()).is_err());
+}

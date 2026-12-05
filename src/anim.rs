@@ -1,0 +1,349 @@
+//! Turning a script into per-node timelines, evaluating them, and baking them into the `.glb`.
+
+use crate::glb::{Glb, Node};
+use crate::lang::{Ease, Kind, Pivot, Script};
+use crate::math::*;
+use serde_json::json;
+
+/// One play of a motion on the timeline.
+#[derive(Debug, Clone)]
+struct Seg {
+    start: f64,
+    end: f64,
+    ease: Ease,
+    kind: Kind,
+    pivot: V3,
+}
+
+#[derive(Debug, Clone, Default)]
+struct Track {
+    moves: Vec<Seg>,
+    rots: Vec<Seg>,
+    scales: Vec<Seg>,
+}
+
+pub struct Plan {
+    pub nodes: Vec<Node>,
+    pub duration: f64,
+    pub fps: f64,
+    tracks: Vec<(usize, Track)>,
+}
+
+/// What the run did, for people and agents.
+#[derive(Debug, Clone)]
+pub struct Report {
+    pub duration: f64,
+    pub fps: f64,
+    pub keys: usize,
+    /// (node name, motions on it, number of plays)
+    pub nodes: Vec<(String, usize, usize)>,
+    pub warnings: Vec<String>,
+}
+
+/// Script coordinates -> file coordinates. Forma scripts are Z-up; glTF files are Y-up.
+fn to_file(v: V3, zup: bool) -> V3 {
+    if zup {
+        [v[0], v[2], -v[1]]
+    } else {
+        v
+    }
+}
+fn scale_to_file(v: V3, zup: bool) -> V3 {
+    if zup {
+        [v[0], v[2], v[1]]
+    } else {
+        v
+    }
+}
+
+fn local_matrix(n: &Node) -> M4 {
+    m_trs(n.t, n.r, n.s)
+}
+
+/// Bounds of a node's own geometry in its parent's space.
+fn node_bounds(glb: &Glb, n: &Node) -> Option<(V3, V3)> {
+    let (lo, hi) = glb.mesh_bounds(n.mesh?)?;
+    let m = local_matrix(n);
+    let mut a = [f64::INFINITY; 3];
+    let mut b = [f64::NEG_INFINITY; 3];
+    for i in 0..8 {
+        let c = [
+            if i & 1 == 0 { lo[0] } else { hi[0] },
+            if i & 2 == 0 { lo[1] } else { hi[1] },
+            if i & 4 == 0 { lo[2] } else { hi[2] },
+        ];
+        let p = m_point(&m, c);
+        for k in 0..3 {
+            a[k] = a[k].min(p[k]);
+            b[k] = b[k].max(p[k]);
+        }
+    }
+    Some((a, b))
+}
+
+fn find_node(nodes: &[Node], name: &str) -> Result<usize, String> {
+    let hits: Vec<usize> = nodes.iter().enumerate().filter(|(_, n)| n.name == name).map(|(i, _)| i).collect();
+    match hits.as_slice() {
+        [i] => Ok(*i),
+        [] => {
+            if let Some(i) = name.strip_prefix('#').and_then(|s| s.parse::<usize>().ok()).filter(|&i| i < nodes.len()) {
+                return Ok(i);
+            }
+            let mut names: Vec<&str> = nodes.iter().map(|n| n.name.as_str()).take(40).collect();
+            if nodes.len() > 40 {
+                names.push("...");
+            }
+            Err(format!("no node named '{name}' (nodes: {})", names.join(", ")))
+        }
+        _ => Err(format!("{} nodes are named '{name}'; use #index instead ({})", hits.len(), hits.iter().map(|i| format!("#{i}")).collect::<Vec<_>>().join(", "))),
+    }
+}
+
+pub fn plan(glb: &Glb, script: &Script, zup: bool) -> Result<(Plan, Vec<String>), String> {
+    let nodes = glb.nodes()?;
+    let mut warnings = Vec::new();
+    // Length of the whole animation: given, or the end of the last finite motion.
+    let finite_end = script
+        .motions
+        .iter()
+        .filter(|m| m.repeat != Some(None))
+        .map(|m| {
+            let end = m.end.unwrap_or(script.duration.unwrap_or(1.0).max(m.start + 1e-3));
+            let plays = match (m.repeat, m.pingpong) {
+                (Some(Some(n)), _) => n as f64,
+                (None, true) => 2.0,
+                _ => 1.0,
+            };
+            m.start + (end - m.start) * plays
+        })
+        .fold(0.0f64, f64::max);
+    let duration = match script.duration {
+        Some(d) => d,
+        None if finite_end > 0.0 => finite_end,
+        None => return Err("tekrar/repeat without a count needs a length: add a line like  süre 4".into()),
+    };
+    let fps = script.fps.unwrap_or(30.0);
+
+    let mut tracks: Vec<(usize, Track)> = Vec::new();
+    for m in &script.motions {
+        let at = |e: String| format!("line {}: {e}", m.line);
+        let ni = find_node(&nodes, &m.node).map_err(at)?;
+        let end = m.end.unwrap_or(if script.duration.is_some() { duration } else { m.start + 1.0 });
+        if end <= m.start {
+            return Err(at(format!("motion starts at {}s, after the animation ends", m.start)));
+        }
+        if m.start >= duration {
+            warnings.push(format!("line {}: starts at {}s, after the animation ends at {duration}s", m.line, m.start));
+        }
+        let span = end - m.start;
+        let plays = match (m.repeat, m.pingpong) {
+            (Some(Some(n)), _) => n as usize,
+            (Some(None), _) => (((duration - m.start) / span).ceil().max(1.0) as usize).min(100_000),
+            (None, true) => 2,
+            (None, false) => 1,
+        };
+        let pivot = match &m.pivot {
+            Pivot::Point(p) => to_file(*p, zup),
+            Pivot::Origin => nodes[ni].t,
+            other => match node_bounds(glb, &nodes[ni]) {
+                Some((lo, hi)) => {
+                    let mut c = scale(add(lo, hi), 0.5);
+                    match other {
+                        Pivot::Bottom => c[1] = lo[1],
+                        Pivot::Top => c[1] = hi[1],
+                        _ => {}
+                    }
+                    c
+                }
+                None => nodes[ni].t,
+            },
+        };
+        let kind = match &m.kind {
+            Kind::Move(a, b) => Kind::Move(to_file(*a, zup), to_file(*b, zup)),
+            Kind::Rotate(ax, a, b) => Kind::Rotate(to_file(*ax, zup), *a, *b),
+            Kind::Scale(a, b) => Kind::Scale(scale_to_file(*a, zup), scale_to_file(*b, zup)),
+        };
+        let ti = match tracks.iter().position(|(i, _)| *i == ni) {
+            Some(p) => p,
+            None => {
+                tracks.push((ni, Track::default()));
+                tracks.len() - 1
+            }
+        };
+        let tr = &mut tracks[ti].1;
+        for k in 0..plays {
+            let s = m.start + span * k as f64;
+            let back = m.pingpong && k % 2 == 1;
+            let kind = if back {
+                match &kind {
+                    Kind::Move(a, b) => Kind::Move(*b, *a),
+                    Kind::Rotate(ax, a, b) => Kind::Rotate(*ax, *b, *a),
+                    Kind::Scale(a, b) => Kind::Scale(*b, *a),
+                }
+            } else {
+                kind.clone()
+            };
+            let seg = Seg { start: s, end: s + span, ease: m.ease, kind, pivot };
+            match seg.kind {
+                Kind::Move(..) => tr.moves.push(seg),
+                Kind::Rotate(..) => tr.rots.push(seg),
+                Kind::Scale(..) => tr.scales.push(seg),
+            }
+        }
+    }
+    for (_, tr) in &mut tracks {
+        for v in [&mut tr.moves, &mut tr.rots, &mut tr.scales] {
+            v.sort_by(|a, b| a.start.total_cmp(&b.start));
+            for w in v.windows(2) {
+                if w[1].start < w[0].end - 1e-9 {
+                    warnings.push(format!(
+                        "overlapping motions of the same kind at {:.2}s: the later one takes over",
+                        w[1].start
+                    ));
+                    break;
+                }
+            }
+        }
+    }
+    warnings.dedup();
+    let samples = (duration * fps).ceil() as usize + 1;
+    if samples.saturating_mul(tracks.len()) > 5_000_000 {
+        return Err(format!(
+            "{} nodes x {samples} keyframes is too much; lower fps or süre/duration",
+            tracks.len()
+        ));
+    }
+    Ok((Plan { nodes, duration, fps, tracks }, warnings))
+}
+
+/// Segment in effect at `t` and how far along it is (0..1, eased).
+fn active(segs: &[Seg], t: f64) -> Option<(&Seg, f64)> {
+    let first = segs.first()?;
+    if t < first.start {
+        return Some((first, 0.0));
+    }
+    let s = segs.iter().rev().find(|s| s.start <= t)?;
+    let u = ((t - s.start) / (s.end - s.start)).clamp(0.0, 1.0);
+    Some((s, s.ease.apply(u)))
+}
+
+impl Plan {
+    /// Local transform of node `ni` at time `t` (rest transform for unanimated nodes).
+    pub fn local_at(&self, ni: usize, t: f64) -> (V3, Q, V3) {
+        let n = &self.nodes[ni];
+        let Some((_, tr)) = self.tracks.iter().find(|(i, _)| *i == ni) else {
+            return (n.t, n.r, n.s);
+        };
+        let mut a = M_ID;
+        if let Some((seg, u)) = active(&tr.moves, t) {
+            if let Kind::Move(p, q) = seg.kind {
+                a = m_trs(lerp(p, q, u), QI, [1.0; 3]);
+            }
+        }
+        if let Some((seg, u)) = active(&tr.rots, t) {
+            if let Kind::Rotate(ax, x, y) = seg.kind {
+                let r = m_trs([0.0; 3], q_axis_angle(ax, x + (y - x) * u), [1.0; 3]);
+                a = m_mul(&a, &about(seg.pivot, &r));
+            }
+        }
+        if let Some((seg, u)) = active(&tr.scales, t) {
+            if let Kind::Scale(p, q) = seg.kind {
+                let s = m_trs([0.0; 3], QI, lerp(p, q, u));
+                a = m_mul(&a, &about(seg.pivot, &s));
+            }
+        }
+        m_decompose(&m_mul(&a, &local_matrix(n)))
+    }
+
+    /// World matrices of every node at time `t`.
+    pub fn world_at(&self, t: f64) -> Vec<M4> {
+        let n = self.nodes.len();
+        let mut world: Vec<Option<M4>> = vec![None; n];
+        fn get(p: &Plan, i: usize, t: f64, w: &mut Vec<Option<M4>>) -> M4 {
+            if let Some(m) = w[i] {
+                return m;
+            }
+            let (tt, r, s) = p.local_at(i, t);
+            let local = m_trs(tt, r, s);
+            let m = match p.nodes[i].parent {
+                Some(par) => m_mul(&get(p, par, t, w), &local),
+                None => local,
+            };
+            w[i] = Some(m);
+            m
+        }
+        (0..n).map(|i| get(self, i, t, &mut world)).collect()
+    }
+
+    fn sample_times(&self, tr: &Track) -> Vec<f64> {
+        let frames = (self.duration * self.fps).round().max(1.0) as usize;
+        let mut ts: Vec<f64> = (0..=frames).map(|k| (k as f64 / self.fps).min(self.duration)).collect();
+        for s in tr.moves.iter().chain(&tr.rots).chain(&tr.scales) {
+            for b in [s.start, s.end] {
+                if b <= self.duration {
+                    ts.push(b);
+                }
+            }
+            if s.ease == Ease::Step && s.end - 1e-3 > s.start && s.end <= self.duration {
+                ts.push(s.end - 1e-3);
+            }
+        }
+        ts.push(self.duration);
+        ts.sort_by(f64::total_cmp);
+        ts.dedup_by(|a, b| (*a - *b).abs() < 1e-6);
+        ts
+    }
+
+    /// Add the animation to `glb` as `name`; returns the number of keyframes written.
+    pub fn bake(&self, glb: &mut Glb, name: &str) -> usize {
+        let mut channels = Vec::new();
+        let mut samplers = Vec::new();
+        let mut keys = 0;
+        for (ni, tr) in &self.tracks {
+            let ts = self.sample_times(tr);
+            let input: Vec<f32> = ts.iter().map(|&t| t as f32).collect();
+            let in_acc = glb.push_floats(&input, "SCALAR", true);
+            let (mut tv, mut rv, mut sv) = (Vec::new(), Vec::new(), Vec::new());
+            let mut prev: Q = QI;
+            for (k, &t) in ts.iter().enumerate() {
+                let (tt, mut r, s) = self.local_at(*ni, t);
+                // Keep quaternions on one hemisphere so interpolation takes the short way.
+                if k > 0 && r[0] * prev[0] + r[1] * prev[1] + r[2] * prev[2] + r[3] * prev[3] < 0.0 {
+                    r = [-r[0], -r[1], -r[2], -r[3]];
+                }
+                prev = r;
+                tv.extend(tt.iter().map(|&v| v as f32));
+                rv.extend(r.iter().map(|&v| v as f32));
+                sv.extend(s.iter().map(|&v| v as f32));
+            }
+            keys += ts.len();
+            for (path, data, kind) in [("translation", &tv, "VEC3"), ("rotation", &rv, "VEC4"), ("scale", &sv, "VEC3")] {
+                let out_acc = glb.push_floats(data, kind, false);
+                samplers.push(json!({"input": in_acc, "output": out_acc, "interpolation": "LINEAR"}));
+                channels.push(json!({"sampler": samplers.len() - 1, "target": {"node": ni, "path": path}}));
+            }
+        }
+        let obj = glb.json.as_object_mut().expect("object");
+        let anims = obj.entry("animations").or_insert_with(|| json!([])).as_array_mut().expect("array");
+        anims.push(json!({"name": name, "channels": channels, "samplers": samplers}));
+        keys
+    }
+
+    pub fn report(&self, keys: usize, warnings: Vec<String>, script: &Script) -> Report {
+        let nodes = self
+            .tracks
+            .iter()
+            .map(|(ni, tr)| {
+                let name = &self.nodes[*ni].name;
+                let motions = script.motions.iter().filter(|m| find_node(&self.nodes, &m.node).ok() == Some(*ni)).count();
+                (name.clone(), motions, tr.moves.len() + tr.rots.len() + tr.scales.len())
+            })
+            .collect();
+        Report { duration: self.duration, fps: self.fps, keys, nodes, warnings }
+    }
+}
+
+/// `m` applied about point `p`: T(p) * m * T(-p).
+fn about(p: V3, m: &M4) -> M4 {
+    m_mul(&m_mul(&m_trs(p, QI, [1.0; 3]), m), &m_trs(scale(p, -1.0), QI, [1.0; 3]))
+}

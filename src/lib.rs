@@ -1,0 +1,76 @@
+//! kipir: adds keyframe motion to `.glb` scenes from a short text script, headless and fast.
+//! Made as a companion to Forma-TR (github.com/cykaan/forma-tr): it reads the `.glb` files Forma
+//! exports and talks to Forma only through those files.
+
+pub mod anim;
+pub mod glb;
+pub mod lang;
+pub mod math;
+pub mod render;
+
+pub use anim::Report;
+
+/// Default camera direction for previews (Forma's iso view, in glTF's Y-up axes).
+pub const ISO_VIEW: math::V3 = [-1.0, -0.78, -1.0];
+
+/// Everything one run produces.
+pub struct Output {
+    pub glb: Vec<u8>,
+    pub preview: Option<Vec<u8>>,
+    pub report: Report,
+}
+
+pub struct Options {
+    /// Script coordinates are Z-up like Forma (default for Forma files) instead of the file's Y-up.
+    pub zup: Option<bool>,
+    /// Frames in the preview grid; 0 skips the preview.
+    pub frames: usize,
+    pub cell: usize,
+    pub name: String,
+}
+
+impl Default for Options {
+    fn default() -> Self {
+        Options { zup: None, frames: 8, cell: 256, name: "kipir".into() }
+    }
+}
+
+pub fn animate(glb_bytes: &[u8], script_src: &str, opts: &Options) -> Result<Output, String> {
+    let script = lang::parse(script_src)?;
+    let mut glb = glb::Glb::parse(glb_bytes)?;
+    let zup = opts.zup.unwrap_or_else(|| glb.from_forma());
+    let (plan, warnings) = anim::plan(&glb, &script, zup)?;
+    let keys = plan.bake(&mut glb, &opts.name);
+    let preview = if opts.frames > 0 {
+        Some(render::contact_sheet(&glb, &plan, opts.frames, opts.cell, ISO_VIEW)?)
+    } else {
+        None
+    };
+    let report = plan.report(keys, warnings, &script);
+    Ok(Output { glb: glb.to_bytes(), preview, report })
+}
+
+/// Node names of a `.glb`, the names a script can move.
+pub fn node_names(glb_bytes: &[u8]) -> Result<Vec<String>, String> {
+    Ok(glb::Glb::parse(glb_bytes)?.nodes()?.into_iter().map(|n| n.name).collect())
+}
+
+/// The script language, short enough for an agent's context.
+pub const SPEC: &str = "\
+kipir script: one motion per line, Turkish or English keywords. Coordinates are Forma's (Z-up, metres)
+for Forma files, else the file's own. Every motion is relative to the node's rest pose.
+  süre|duration <s>            length of the animation (default: end of the last motion)
+  fps <n>                      keyframes per second when baking (default 30)
+  <node>: git|move [(from)] (to)          offset, default from (0,0,0)
+  <node>: döndür|rotate <x|y|z|(ax)> [from] <deg>
+  <node>: ölçekle|scale [from] <k|(kx,ky,kz)>
+options after commas:  a..b (seconds; or just b = 0..b; default whole length)
+  ease: doğrusal|linear  yumuşak|smooth  hızlan|ease-in  yavaşla|ease-out  sek|bounce  aniden|step
+  tekrar|repeat (until the end) or tekrar=N    git-gel|pingpong (there and back)
+  menteşe|pivot=(x,y,z) | merkez|center (default) | alt|bottom | üst|top | köken|origin
+Later motions of the same kind on a node take over from earlier ones; # starts a comment.
+Example:
+  süre 3
+  kapi: döndür z 0 90, 0..1.5, yumuşak, menteşe=(1,0,0)
+  pervane: döndür y 360, 0..0.5, tekrar
+  top: git (0,0,2), 0..0.6, yavaşla, git-gel, tekrar";

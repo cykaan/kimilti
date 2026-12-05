@@ -1,0 +1,26 @@
+[package]
+name = "kipir"
+version = "0.1.0"
+edition = "2021"
+description = "Tiny headless animation tool for AI agents: adds keyframe motion to .glb scenes (made for Forma-TR) from a short text script"
+license = "MIT OR Apache-2.0"
+readme = "README.md"
+
+[lib]
+name = "kipir"
+path = "src/lib.rs"
+
+[[bin]]
+name = "kipir"
+path = "src/main.rs"
+
+[dependencies]
+serde_json = "1"
+miniz_oxide = "0.8"
+
+[profile.release]
+opt-level = "s"
+lto = "fat"
+codegen-units = 1
+strip = true
+panic = "abort"

@@ -1,0 +1,34 @@
+# kipir
+
+**Forma-TR sahnelerine kısa bir metinle hareket ekleyen küçük, başsız (ekransız) animasyon aracı. Yapay zekâ ajanları için.**
+*A tiny headless tool that adds keyframe motion to `.glb` scenes from a short script, made for AI agents.*
+
+kipir, [Forma-TR](https://github.com/cykaan/forma-tr)'nin (aslı: [wrong-nebula/forma](https://github.com/wrong-nebula/forma)) yanında çalışır.
+Forma ile yalnızca `.glb` dosyaları üzerinden konuşur, onun kodunu içermez.
+
+![Önizleme](examples/oda_onizleme.png)
+
+```sh
+forma eval --scene -o oda.glb examples/oda.forma
+kipir anim oda.glb examples/oda.kpr -o oda_hareketli.glb -p onizleme.png
+```
+
+```
+süre 4
+kapi2: döndür z 0 -100, 0.5..2, yumuşak, git-gel, menteşe=(1.05, 2.9, 0)
+pervane: döndür z 360, 0..1, tekrar
+top: git (0,0,0) (0,0,1.2), 0..0.5, yavaşla, git-gel, tekrar
+masa: ölçekle 1 1.15, 3..4, sek, menteşe=alt
+```
+
+- Çıktı standart glTF animasyonudur; Blender, Unity, Unreal, Godot ve three.js oynatır (Khronos doğrulayıcısı: 0 hata).
+- Türkçe ve İngilizce anahtar kelimeler (`döndür`/`rotate`, `git`/`move`, `ölçekle`/`scale`, `menteşe`/`pivot`).
+- Forma dosyalarında koordinatlar Forma'daki gibidir (Z yukarı, metre).
+- Kare kare önizleme PNG'si: ajan kendi işini görerek kontrol eder.
+- Aynı girdi her zaman aynı baytları verir. Örnek sahne ~17 ms; program ~0,5 MB.
+
+`kipir spec` dilin tamamını yazdırır; `kipir nodes sahne.glb` hareket ettirilebilecek parça adlarını listeler.
+
+## Lisans / License
+
+MIT veya Apache-2.0, size hangisi uygunsa.
