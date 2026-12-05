@@ -3,6 +3,7 @@
 //! exports and talks to Forma only through those files.
 
 pub mod anim;
+pub mod build;
 pub mod gif;
 pub mod glb;
 pub mod lang;

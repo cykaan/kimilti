@@ -504,3 +504,24 @@ fn ready_made_motions() {
     assert!(e("top: zıpla 1, yumuşak").contains("has its own"));
     assert!(e("top: salla q 10").contains("not an axis"));
 }
+
+#[test]
+fn combined_file_splits_at_the_motion_line() {
+    use kipir::build::split_combined;
+    let (m, k) = split_combined("a = box(1,1,1)\n--- Hareket ---\na: zıpla\n").unwrap();
+    assert_eq!((m.as_str(), k.as_str()), ("a = box(1,1,1)\n", "a: zıpla"));
+    assert!(split_combined("a = box(1,1,1)\n---motion---\n").is_some());
+    assert!(split_combined("a = box(1,1,1)\na: zıpla\n").is_none());
+    assert!(split_combined("--- other ---\n").is_none());
+}
+
+#[test]
+fn build_runs_forma_when_available() {
+    // Only where Forma-TR is installed (CI may not have it).
+    let Ok(forma) = kipir::build::find_forma(None) else { return };
+    let glb = kipir::build::run_forma(&forma, "a = box(1, 1, 1)\nb = sphere(0.5) | move(2, 0, 0)\n", std::path::Path::new(".")).unwrap();
+    let out = animate(&glb, "b: zıpla 1, 0..1", &Options { frames: 0, ..Options::default() }).unwrap();
+    assert_eq!(out.report.nodes.len(), 1);
+    let err = kipir::build::run_forma(&forma, "x = box(1,1,1) | cut(box(3,3,3))", std::path::Path::new(".")).unwrap_err();
+    assert!(err.starts_with("model (forma):") && err.contains("empty result"), "{err}");
+}

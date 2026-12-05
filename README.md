@@ -8,6 +8,17 @@ Forma ile yalnızca `.glb` dosyaları üzerinden konuşur, onun kodunu içermez.
 
 ![Önizleme](examples/oda_onizleme.png)
 
+Tek adımda (model + hareket; `forma` programı PATH'te olmalı ya da `--forma` ile verilmeli):
+
+```sh
+kipir build examples/hazir.kipir -o hazir.glb --gif hazir.gif        # tek dosya: model, '--- hareket ---', hareket
+kipir build examples/robot.forma examples/robot_klipler.kpr -o robot.glb
+```
+
+kipir, Forma'yı ayrı bir program olarak çalıştırır ve yalnızca onun yazdığı `.glb` dosyasını okur; iki proje birbirinin koduna bağlı değildir.
+
+İki adımda:
+
 ```sh
 forma eval --scene -o oda.glb examples/oda.forma
 kipir anim oda.glb examples/oda.kpr -o oda_hareketli.glb -p onizleme.png --gif onizleme.gif

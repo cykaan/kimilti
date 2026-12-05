@@ -8,6 +8,9 @@ USAGE:
   kipir anim <scene.glb> <script.kpr|-> -o <out.glb> [-p preview.png] [--frames 8] [--cell 256]
              [--gif preview.gif] [--gif-fps 15] [--gif-size 320] [--camera <node>] [--clip <name>]
              [--zup|--yup] [--name kipir] [--json]
+  kipir build <model.forma> <motion.kpr> -o <out.glb> [same options as anim] [--forma <path>]
+  kipir build <model+motion.kipir> -o <out.glb> ...   one file: Forma model, then a line
+                                       '--- hareket ---', then the motion script
   kipir nodes <scene.glb> [--json]     list the node names a script can move
   kipir spec                           print the script language
   kipir --version
@@ -68,7 +71,9 @@ fn run(args: &[String]) -> Result<(), Fail> {
             }
             Ok(())
         }
-        Some("anim") => {
+        Some(cmd @ ("anim" | "build")) => {
+            let build = cmd == "build";
+            let mut forma_path: Option<String> = None;
             let mut opts = kipir::Options::default();
             let (mut out, mut preview, mut gif_path) = (None, None, None);
             let (mut gif_fps, mut gif_size) = (15.0, 320usize);
@@ -85,6 +90,7 @@ fn run(args: &[String]) -> Result<(), Fail> {
                     "-g" | "--gif" => gif_path = Some(val(a)?),
                     "-c" | "--camera" | "--kamera" => opts.camera = Some(val(a)?),
                     "--clip" | "--klip" => opts.clip = Some(val(a)?),
+                    "--forma" if build => forma_path = Some(val(a)?),
                     "--gif-fps" => gif_fps = val(a)?.parse().map_err(|_| usage("--gif-fps needs a number".into()))?,
                     "--gif-size" => gif_size = val(a)?.parse().map_err(|_| usage("--gif-size needs a whole number".into()))?,
                     "--zup" => opts.zup = Some(true),
@@ -94,8 +100,31 @@ fn run(args: &[String]) -> Result<(), Fail> {
                     s => pos.push(s.to_string()),
                 }
             }
-            let [scene, script] = pos.as_slice() else {
-                return Err(usage("anim needs <scene.glb> <script> (use - to read the script from stdin)".into()));
+            let (glb, src) = if build {
+                let (model, motion, dir) = match pos.as_slice() {
+                    [one] => {
+                        let text = String::from_utf8(read_input(one).map_err(fail)?).map_err(|_| fail("file is not UTF-8 text".into()))?;
+                        let (m, k) = kipir::build::split_combined(&text)
+                            .ok_or_else(|| fail(format!("{one}: no '--- hareket ---' line between the model and the motion")))?;
+                        (m, k, std::path::Path::new(one).parent().map(|p| p.to_path_buf()))
+                    }
+                    [m, k] => (
+                        String::from_utf8(read_input(m).map_err(fail)?).map_err(|_| fail("model is not UTF-8 text".into()))?,
+                        String::from_utf8(read_input(k).map_err(fail)?).map_err(|_| fail("motion script is not UTF-8 text".into()))?,
+                        std::path::Path::new(m).parent().map(|p| p.to_path_buf()),
+                    ),
+                    _ => return Err(usage("build needs <model.forma> <motion.kpr>, or one combined file".into())),
+                };
+                let dir = dir.filter(|d| !d.as_os_str().is_empty()).unwrap_or_else(|| ".".into());
+                let forma = kipir::build::find_forma(forma_path.as_deref()).map_err(fail)?;
+                (kipir::build::run_forma(&forma, &model, &dir).map_err(fail)?, motion)
+            } else {
+                let [scene, script] = pos.as_slice() else {
+                    return Err(usage("anim needs <scene.glb> <script> (use - to read the script from stdin)".into()));
+                };
+                let glb = read_input(scene).map_err(fail)?;
+                let src = String::from_utf8(read_input(script).map_err(fail)?).map_err(|_| fail("script is not UTF-8 text".into()))?;
+                (glb, src)
             };
             let out = out.ok_or_else(|| usage("anim needs -o <out.glb>".into()))?;
             if preview.is_none() {
@@ -105,8 +134,6 @@ fn run(args: &[String]) -> Result<(), Fail> {
                 opts.gif = Some((gif_fps, gif_size));
             }
             let t0 = std::time::Instant::now();
-            let glb = read_input(scene).map_err(fail)?;
-            let src = String::from_utf8(read_input(script).map_err(fail)?).map_err(|_| fail("script is not UTF-8 text".into()))?;
             let res = kipir::animate(&glb, &src, &opts).map_err(fail)?;
             std::fs::write(&out, &res.glb).map_err(|e| fail(format!("cannot write {out}: {e}")))?;
             for (path, bytes) in [(&preview, &res.preview), (&gif_path, &res.gif)] {
