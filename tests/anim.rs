@@ -201,3 +201,105 @@ fn path_pingpong_and_errors() {
     assert!(e("top: git (0,0,1), kapalı").contains("only applies to yol"));
     assert!(e("top: yol (0,0,0) (1,0,0), dön=q").contains("forward axis"));
 }
+
+/// Walk a GIF and LZW-decode every frame; returns (width, height, frames, delay_cs).
+fn decode_gif(b: &[u8]) -> (usize, usize, Vec<Vec<u8>>, u16) {
+    assert_eq!(&b[..6], b"GIF89a");
+    let w = u16::from_le_bytes([b[6], b[7]]) as usize;
+    let h = u16::from_le_bytes([b[8], b[9]]) as usize;
+    let mut i = 13 + 3 * 256;
+    let (mut frames, mut delay) = (Vec::new(), 0);
+    loop {
+        match b[i] {
+            0x21 => {
+                if b[i + 1] == 0xF9 {
+                    delay = u16::from_le_bytes([b[i + 4], b[i + 5]]);
+                }
+                i += 2;
+                while b[i] != 0 {
+                    i += b[i] as usize + 1;
+                }
+                i += 1;
+            }
+            0x2C => {
+                i += 10;
+                let min = b[i] as u32;
+                i += 1;
+                let mut data = Vec::new();
+                while b[i] != 0 {
+                    data.extend_from_slice(&b[i + 1..i + 1 + b[i] as usize]);
+                    i += b[i] as usize + 1;
+                }
+                i += 1;
+                frames.push(lzw_decode(&data, min, w * h));
+            }
+            0x3B => break,
+            x => panic!("unexpected GIF block {x:#x}"),
+        }
+    }
+    (w, h, frames, delay)
+}
+
+fn lzw_decode(data: &[u8], min: u32, n: usize) -> Vec<u8> {
+    let clear = 1u32 << min;
+    let end = clear + 1;
+    let mut dict: Vec<Vec<u8>> = (0..clear).map(|c| vec![c as u8]).collect();
+    dict.push(vec![]);
+    dict.push(vec![]);
+    let (mut width, mut pos) = (min + 1, 0usize);
+    let read = |pos: &mut usize, width: u32| -> u32 {
+        let mut v = 0;
+        for k in 0..width {
+            let bit = (data[(*pos + k as usize) / 8] >> ((*pos + k as usize) % 8)) & 1;
+            v |= (bit as u32) << k;
+        }
+        *pos += width as usize;
+        v
+    };
+    let mut out = Vec::new();
+    let mut prev: Option<Vec<u8>> = None;
+    loop {
+        let code = read(&mut pos, width);
+        if code == clear {
+            dict.truncate(end as usize + 1);
+            width = min + 1;
+            prev = None;
+            continue;
+        }
+        if code == end {
+            break;
+        }
+        let entry = if (code as usize) < dict.len() {
+            dict[code as usize].clone()
+        } else {
+            let p = prev.clone().expect("code before data");
+            let mut e = p.clone();
+            e.push(p[0]);
+            e
+        };
+        out.extend_from_slice(&entry);
+        if let Some(p) = prev {
+            let mut e = p;
+            e.push(entry[0]);
+            dict.push(e);
+            if dict.len() == (1 << width) && width < 12 {
+                width += 1;
+            }
+        }
+        prev = Some(entry);
+    }
+    assert_eq!(out.len(), n, "decoded pixel count");
+    out
+}
+
+#[test]
+fn animated_gif_decodes_and_moves() {
+    let glb = cubes(&[("top", [0.0; 3]), ("zemin", [3.0, -1.0, 0.0])], false);
+    let opts = Options { frames: 0, gif: Some((10.0, 96)), ..Options::default() };
+    let out = animate(&glb, "süre 2\ntop: yol (0,0,0) (2,1,0) (4,0,0), 0..2, dön", &opts).unwrap();
+    let (w, h, frames, delay) = decode_gif(out.gif.as_ref().unwrap());
+    assert_eq!((w, h, delay), (96, 96, 10));
+    assert_eq!(frames.len(), 20, "2 s at 10 fps");
+    assert_ne!(frames[0], frames[10], "the picture should change as the node moves");
+    assert!(out.preview.is_none());
+}

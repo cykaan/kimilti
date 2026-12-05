@@ -6,7 +6,7 @@ kipir — add motion to .glb scenes from a short script (companion to Forma-TR)
 
 USAGE:
   kipir anim <scene.glb> <script.kpr|-> -o <out.glb> [-p preview.png] [--frames 8] [--cell 256]
-             [--zup|--yup] [--name kipir] [--json]
+             [--gif preview.gif] [--gif-fps 15] [--gif-size 320] [--zup|--yup] [--name kipir] [--json]
   kipir nodes <scene.glb> [--json]     list the node names a script can move
   kipir spec                           print the script language
   kipir --version
@@ -69,7 +69,8 @@ fn run(args: &[String]) -> Result<(), Fail> {
         }
         Some("anim") => {
             let mut opts = kipir::Options::default();
-            let (mut out, mut preview) = (None, None);
+            let (mut out, mut preview, mut gif_path) = (None, None, None);
+            let (mut gif_fps, mut gif_size) = (15.0, 320usize);
             let mut pos = Vec::new();
             let mut it = args[1..].iter();
             while let Some(a) = it.next() {
@@ -80,6 +81,9 @@ fn run(args: &[String]) -> Result<(), Fail> {
                     "--frames" => opts.frames = val(a)?.parse().map_err(|_| usage("--frames needs a whole number".into()))?,
                     "--cell" => opts.cell = val(a)?.parse().map_err(|_| usage("--cell needs a whole number".into()))?,
                     "--name" => opts.name = val(a)?,
+                    "-g" | "--gif" => gif_path = Some(val(a)?),
+                    "--gif-fps" => gif_fps = val(a)?.parse().map_err(|_| usage("--gif-fps needs a number".into()))?,
+                    "--gif-size" => gif_size = val(a)?.parse().map_err(|_| usage("--gif-size needs a whole number".into()))?,
                     "--zup" => opts.zup = Some(true),
                     "--yup" => opts.zup = Some(false),
                     "--json" => {}
@@ -94,15 +98,19 @@ fn run(args: &[String]) -> Result<(), Fail> {
             if preview.is_none() {
                 opts.frames = 0;
             }
+            if gif_path.is_some() {
+                opts.gif = Some((gif_fps, gif_size));
+            }
             let t0 = std::time::Instant::now();
             let glb = read_input(scene).map_err(fail)?;
             let src = String::from_utf8(read_input(script).map_err(fail)?).map_err(|_| fail("script is not UTF-8 text".into()))?;
             let res = kipir::animate(&glb, &src, &opts).map_err(fail)?;
             std::fs::write(&out, &res.glb).map_err(|e| fail(format!("cannot write {out}: {e}")))?;
-            if let (Some(p), Some(png)) = (&preview, &res.preview) {
-                if let Err(e) = std::fs::write(p, png) {
-                    let _ = std::fs::remove_file(&out);
-                    return Err(fail(format!("cannot write {p}: {e}")));
+            for (path, bytes) in [(&preview, &res.preview), (&gif_path, &res.gif)] {
+                if let (Some(p), Some(b)) = (path, bytes) {
+                    if let Err(e) = std::fs::write(p, b) {
+                        return Err(fail(format!("cannot write {p}: {e}")));
+                    }
                 }
             }
             let ms = t0.elapsed().as_secs_f64() * 1000.0;
@@ -112,7 +120,7 @@ fn run(args: &[String]) -> Result<(), Fail> {
                 println!(
                     "{}",
                     serde_json::json!({"ok": true, "ms": ms, "duration": r.duration, "fps": r.fps, "keyframes": r.keys,
-                        "nodes": nodes, "warnings": r.warnings, "out": out, "preview": preview})
+                        "nodes": nodes, "warnings": r.warnings, "out": out, "preview": preview, "gif": gif_path})
                 );
             } else {
                 println!(

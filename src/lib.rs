@@ -3,6 +3,7 @@
 //! exports and talks to Forma only through those files.
 
 pub mod anim;
+pub mod gif;
 pub mod glb;
 pub mod lang;
 pub mod math;
@@ -17,6 +18,8 @@ pub const ISO_VIEW: math::V3 = [-1.0, -0.78, -1.0];
 pub struct Output {
     pub glb: Vec<u8>,
     pub preview: Option<Vec<u8>>,
+    /// Looping animated GIF of the motion, when asked for.
+    pub gif: Option<Vec<u8>>,
     pub report: Report,
 }
 
@@ -27,11 +30,13 @@ pub struct Options {
     pub frames: usize,
     pub cell: usize,
     pub name: String,
+    /// Animated GIF preview: frames per second and size in pixels (`None` skips it).
+    pub gif: Option<(f64, usize)>,
 }
 
 impl Default for Options {
     fn default() -> Self {
-        Options { zup: None, frames: 8, cell: 256, name: "kipir".into() }
+        Options { zup: None, frames: 8, cell: 256, name: "kipir".into(), gif: None }
     }
 }
 
@@ -46,8 +51,12 @@ pub fn animate(glb_bytes: &[u8], script_src: &str, opts: &Options) -> Result<Out
     } else {
         None
     };
+    let gif = match opts.gif {
+        Some((fps, size)) => Some(render::animated_gif(&glb, &plan, fps, size, ISO_VIEW)?),
+        None => None,
+    };
     let report = plan.report(keys, warnings, &script);
-    Ok(Output { glb: glb.to_bytes(), preview, report })
+    Ok(Output { glb: glb.to_bytes(), preview, gif, report })
 }
 
 /// Node names of a `.glb`, the names a script can move.

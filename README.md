@@ -10,7 +10,7 @@ Forma ile yalnızca `.glb` dosyaları üzerinden konuşur, onun kodunu içermez.
 
 ```sh
 forma eval --scene -o oda.glb examples/oda.forma
-kipir anim oda.glb examples/oda.kpr -o oda_hareketli.glb -p onizleme.png
+kipir anim oda.glb examples/oda.kpr -o oda_hareketli.glb -p onizleme.png --gif onizleme.gif
 ```
 
 ```
@@ -26,6 +26,7 @@ masa: ölçekle 1 1.15, 3..4, sek, menteşe=alt
 - Türkçe ve İngilizce anahtar kelimeler (`döndür`/`rotate`, `git`/`move`, `ölçekle`/`scale`, `menteşe`/`pivot`).
 - Forma dosyalarında koordinatlar Forma'daki gibidir (Z yukarı, metre).
 - Kare kare önizleme PNG'si: ajan kendi işini görerek kontrol eder.
+- Hareketli GIF önizleme (`--gif`, `--gif-fps`, `--gif-size`): döngüde oynar, telefonda da açılır. Örnekler: `examples/oda.gif`, `examples/pist.gif`.
 - Aynı girdi her zaman aynı baytları verir. Örnek sahne ~17 ms; program ~0,5 MB.
 
 Yol örneği: `examples/pist.forma` + `examples/pist.kpr` (pistte dönen araba, dalgalı rotada uçan kuş). Yol haritası: [ROADMAP.md](ROADMAP.md).

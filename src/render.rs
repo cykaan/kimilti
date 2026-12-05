@@ -84,6 +84,119 @@ impl Fb {
     }
 }
 
+type Tri = ([V3; 3], [f64; 4]);
+
+/// The scene's meshes and a fixed camera direction, ready to draw any moment of the animation.
+struct Stage<'a> {
+    plan: &'a Plan,
+    prims: HashMap<usize, Vec<Prim>>,
+    right: V3,
+    up: V3,
+    fwd: V3,
+    light: V3,
+}
+
+/// Screen-space extent shared by every frame, so motion shows instead of being re-framed away.
+#[derive(Clone, Copy)]
+struct Bounds {
+    u: (f64, f64),
+    v: (f64, f64),
+    d: (f64, f64),
+}
+
+impl<'a> Stage<'a> {
+    fn new(glb: &Glb, plan: &'a Plan, view_dir: V3) -> Result<Stage<'a>, String> {
+        let mut prims: HashMap<usize, Vec<Prim>> = HashMap::new();
+        for n in &plan.nodes {
+            if let Some(m) = n.mesh {
+                if let std::collections::hash_map::Entry::Vacant(e) = prims.entry(m) {
+                    e.insert(glb.mesh_prims(m)?);
+                }
+            }
+        }
+        if prims.values().all(|p| p.iter().all(|p| p.idx.is_empty())) {
+            return Err("nothing to draw: the file has no triangles".into());
+        }
+        let tri_count: usize = plan
+            .nodes
+            .iter()
+            .filter_map(|n| n.mesh.and_then(|m| prims.get(&m)))
+            .map(|ps| ps.iter().map(|p| p.idx.len()).sum::<usize>())
+            .sum();
+        if tri_count > 2_000_000 {
+            return Err(format!("{tri_count} triangles is too many to preview"));
+        }
+        let fwd = norm(view_dir);
+        let right = norm(cross(fwd, [0.0, 1.0, 0.0]));
+        let up = cross(right, fwd);
+        let light = norm(add(add(scale(right, 0.4), scale(up, 0.8)), scale(fwd, -0.45)));
+        Ok(Stage { plan, prims, right, up, fwd, light })
+    }
+
+    fn tris_at(&self, t: f64) -> Vec<Tri> {
+        let world = self.plan.world_at(t);
+        let mut list = Vec::new();
+        for (ni, n) in self.plan.nodes.iter().enumerate() {
+            let Some(ps) = n.mesh.and_then(|m| self.prims.get(&m)) else { continue };
+            for p in ps {
+                let pts: Vec<V3> = p.pos.iter().map(|&v| m_point(&world[ni], v)).collect();
+                for tri in &p.idx {
+                    list.push(([pts[tri[0] as usize], pts[tri[1] as usize], pts[tri[2] as usize]], p.color));
+                }
+            }
+        }
+        list
+    }
+
+    fn bounds(&self, times: &[f64]) -> Bounds {
+        let mut b = Bounds {
+            u: (f64::INFINITY, f64::NEG_INFINITY),
+            v: (f64::INFINITY, f64::NEG_INFINITY),
+            d: (f64::INFINITY, f64::NEG_INFINITY),
+        };
+        let grow = |r: &mut (f64, f64), x: f64| {
+            r.0 = r.0.min(x);
+            r.1 = r.1.max(x);
+        };
+        for &t in times {
+            for (tri, _) in self.tris_at(t) {
+                for v in tri {
+                    grow(&mut b.u, dot(v, self.right));
+                    grow(&mut b.v, dot(v, self.up));
+                    grow(&mut b.d, dot(v, self.fwd));
+                }
+            }
+        }
+        b
+    }
+
+    /// Draw the moment `t` into the square `cell` of `fb`, with a time label.
+    fn draw(&self, fb: &mut Fb, t: f64, b: Bounds, x0: i32, y0: i32, cell: usize) {
+        let pad = 22.0;
+        let s = ((cell as f64 - 12.0) / (b.u.1 - b.u.0).max(1e-9)).min((cell as f64 - pad - 8.0) / (b.v.1 - b.v.0).max(1e-9));
+        let dspan = (b.d.1 - b.d.0).max(1e-9);
+        let rect = (x0, y0, x0 + cell as i32, y0 + cell as i32);
+        for y in 0..cell {
+            let g = (247.0 - 14.0 * y as f64 / cell as f64) as u8;
+            for x in 0..cell {
+                fb.px(x0 + x as i32, y0 + y as i32, [g, g, g.saturating_add(3)]);
+                fb.z[(y0 as usize + y) * fb.w + x0 as usize + x] = f32::INFINITY;
+            }
+        }
+        let ox = x0 as f64 + 0.5 * cell as f64 - 0.5 * (b.u.0 + b.u.1) * s;
+        let oy = y0 as f64 + 0.5 * (cell as f64 + pad) + 0.5 * (b.v.0 + b.v.1) * s;
+        for (tri, col) in self.tris_at(t) {
+            let n = norm(cross(sub(tri[1], tri[0]), sub(tri[2], tri[0])));
+            let lum = 0.35 + 0.65 * dot(n, self.light).abs();
+            // glTF colours are linear; show them in sRGB.
+            let c = [0, 1, 2].map(|i| ((col[i] * lum).clamp(0.0, 1.0).powf(1.0 / 2.2) * 255.0) as u8);
+            let p = tri.map(|v| [ox + dot(v, self.right) * s, oy - dot(v, self.up) * s, (dot(v, self.fwd) - b.d.0) / dspan]);
+            fb.tri(p, c, rect);
+        }
+        fb.text(x0 + 8, y0 + 8, &format!("t={t:.2}s"), [70, 82, 102]);
+    }
+}
+
 /// Render `frames` evenly spaced moments of the animation into a PNG grid of `cell`-pixel squares.
 /// `view_dir` is the direction the camera looks, in file coordinates.
 pub fn contact_sheet(glb: &Glb, plan: &Plan, frames: usize, cell: usize, view_dir: V3) -> Result<Vec<u8>, String> {
@@ -92,91 +205,44 @@ pub fn contact_sheet(glb: &Glb, plan: &Plan, frames: usize, cell: usize, view_di
     let cols = frames.min(4);
     let rows = frames.div_ceil(cols);
     let (w, h) = (cols * cell, rows * cell);
-
-    let mut prims: HashMap<usize, Vec<Prim>> = HashMap::new();
-    for n in &plan.nodes {
-        if let Some(m) = n.mesh {
-            if let std::collections::hash_map::Entry::Vacant(e) = prims.entry(m) {
-                e.insert(glb.mesh_prims(m)?);
-            }
-        }
-    }
-    if prims.values().all(|p| p.iter().all(|p| p.idx.is_empty())) {
-        return Err("nothing to draw: the file has no triangles".into());
-    }
-
-    let fwd = norm(view_dir);
-    let right = norm(cross(fwd, [0.0, 1.0, 0.0]));
-    let up = cross(right, fwd);
-    let light = norm(add(add(scale(right, 0.4), scale(up, 0.8)), scale(fwd, -0.45)));
+    let stage = Stage::new(glb, plan, view_dir)?;
     let times: Vec<f64> = (0..frames)
         .map(|k| if frames == 1 { 0.0 } else { plan.duration * k as f64 / (frames - 1) as f64 })
         .collect();
-
-    // Every frame's world-space triangles; frame them all with one camera so motion shows.
-    let mut world_tris: Vec<Vec<([V3; 3], [f64; 4])>> = Vec::with_capacity(frames);
-    let (mut umin, mut umax, mut vmin, mut vmax) = (f64::INFINITY, f64::NEG_INFINITY, f64::INFINITY, f64::NEG_INFINITY);
-    let (mut dmin, mut dmax) = (f64::INFINITY, f64::NEG_INFINITY);
-    let mut total = 0usize;
-    for &t in &times {
-        let world = plan.world_at(t);
-        let mut list = Vec::new();
-        for (ni, n) in plan.nodes.iter().enumerate() {
-            let Some(ps) = n.mesh.and_then(|m| prims.get(&m)) else { continue };
-            for p in ps {
-                let pts: Vec<V3> = p.pos.iter().map(|&v| m_point(&world[ni], v)).collect();
-                for v in &pts {
-                    let (u, vv, d) = (dot(*v, right), dot(*v, up), dot(*v, fwd));
-                    umin = umin.min(u);
-                    umax = umax.max(u);
-                    vmin = vmin.min(vv);
-                    vmax = vmax.max(vv);
-                    dmin = dmin.min(d);
-                    dmax = dmax.max(d);
-                }
-                for tri in &p.idx {
-                    list.push(([pts[tri[0] as usize], pts[tri[1] as usize], pts[tri[2] as usize]], p.color));
-                }
-            }
-        }
-        total += list.len();
-        if total > 20_000_000 {
-            return Err("too many triangles to preview; use fewer frames".into());
-        }
-        world_tris.push(list);
-    }
-    let pad = 22.0;
-    let s = ((cell as f64 - 12.0) / (umax - umin).max(1e-9)).min((cell as f64 - pad - 8.0) / (vmax - vmin).max(1e-9));
-    let dspan = (dmax - dmin).max(1e-9);
-
-    let mut fb = Fb { w, h, rgb: vec![0; w * h * 3], z: vec![f32::INFINITY; w * h] };
-    for y in 0..h {
-        let g = (247.0 - 14.0 * (y % cell) as f64 / cell as f64) as u8;
-        for x in 0..w {
-            fb.px(x as i32, y as i32, [g, g, g.saturating_add(3)]);
-        }
-    }
-    for (k, tris) in world_tris.iter().enumerate() {
-        let (cx0, cy0) = ((k % cols * cell) as i32, (k / cols * cell) as i32);
-        let cellr = (cx0, cy0, cx0 + cell as i32, cy0 + cell as i32);
-        let ox = cx0 as f64 + 0.5 * cell as f64 - 0.5 * (umin + umax) * s;
-        let oy = cy0 as f64 + 0.5 * (cell as f64 + pad) + 0.5 * (vmin + vmax) * s;
-        for (tri, col) in tris {
-            let n = norm(cross(sub(tri[1], tri[0]), sub(tri[2], tri[0])));
-            let lum = 0.35 + 0.65 * dot(n, light).abs();
-            // glTF colours are linear; show them in sRGB.
-            let c = [0, 1, 2].map(|i| ((col[i] * lum).clamp(0.0, 1.0).powf(1.0 / 2.2) * 255.0) as u8);
-            let p = tri.map(|v| [ox + dot(v, right) * s, oy - dot(v, up) * s, (dot(v, fwd) - dmin) / dspan]);
-            fb.tri(p, c, cellr);
-        }
-        fb.text(cx0 + 8, cy0 + 8, &format!("t={:.2}s", times[k]), [70, 82, 102]);
+    let b = stage.bounds(&times);
+    let mut fb = Fb { w, h, rgb: vec![240; w * h * 3], z: vec![f32::INFINITY; w * h] };
+    for (k, &t) in times.iter().enumerate() {
+        let (x0, y0) = ((k % cols * cell) as i32, (k / cols * cell) as i32);
+        stage.draw(&mut fb, t, b, x0, y0, cell);
         // Thin separators between cells.
         for i in 0..cell as i32 {
-            fb.px(cx0 + i, cy0, [205, 210, 218]);
-            fb.px(cx0, cy0 + i, [205, 210, 218]);
+            fb.px(x0 + i, y0, [205, 210, 218]);
+            fb.px(x0, y0 + i, [205, 210, 218]);
         }
     }
     Ok(png(w, h, &fb.rgb))
+}
+
+/// The animation as a looping GIF: `fps` frames per second, `size` pixels square.
+pub fn animated_gif(glb: &Glb, plan: &Plan, fps: f64, size: usize, view_dir: V3) -> Result<Vec<u8>, String> {
+    let fps = fps.clamp(1.0, 50.0);
+    let size = size.clamp(64, 1024);
+    // GIF delays are whole hundredths of a second: pick the delay, then the frame count that
+    // keeps the loop as long as the animation.
+    let delay_cs = (100.0 / fps).round().max(2.0);
+    let n = ((plan.duration * 100.0 / delay_cs).round() as usize).clamp(1, 600);
+    let stage = Stage::new(glb, plan, view_dir)?;
+    let times: Vec<f64> = (0..n).map(|k| plan.duration * k as f64 / n as f64).collect();
+    // Frame on a sample of moments (every frame up to 120, else evenly spread).
+    let sample: Vec<f64> = if n <= 120 { times.clone() } else { (0..120).map(|k| times[k * n / 120]).collect() };
+    let b = stage.bounds(&sample);
+    let mut gif = crate::gif::Gif::new(size, size, delay_cs as u16);
+    let mut fb = Fb { w: size, h: size, rgb: vec![0; size * size * 3], z: vec![f32::INFINITY; size * size] };
+    for &t in &times {
+        stage.draw(&mut fb, t, b, 0, 0, size);
+        gif.frame(&fb.rgb);
+    }
+    Ok(gif.finish())
 }
 
 fn png(w: usize, h: usize, rgb: &[u8]) -> Vec<u8> {
