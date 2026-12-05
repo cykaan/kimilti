@@ -32,11 +32,13 @@ pub struct Options {
     pub name: String,
     /// Animated GIF preview: frames per second and size in pixels (`None` skips it).
     pub gif: Option<(f64, usize)>,
+    /// Preview through this camera node instead of the fixed iso view.
+    pub camera: Option<String>,
 }
 
 impl Default for Options {
     fn default() -> Self {
-        Options { zup: None, frames: 8, cell: 256, name: "kipir".into(), gif: None }
+        Options { zup: None, frames: 8, cell: 256, name: "kipir".into(), gif: None, camera: None }
     }
 }
 
@@ -46,13 +48,17 @@ pub fn animate(glb_bytes: &[u8], script_src: &str, opts: &Options) -> Result<Out
     let zup = opts.zup.unwrap_or_else(|| glb.from_forma());
     let (plan, warnings) = anim::plan(&glb, &script, zup)?;
     let keys = plan.bake(&mut glb, &opts.name);
+    let view = match &opts.camera {
+        Some(c) => render::View::Camera(c.clone()),
+        None => render::View::Iso(ISO_VIEW),
+    };
     let preview = if opts.frames > 0 {
-        Some(render::contact_sheet(&glb, &plan, opts.frames, opts.cell, ISO_VIEW)?)
+        Some(render::contact_sheet(&glb, &plan, opts.frames, opts.cell, &view)?)
     } else {
         None
     };
     let gif = match opts.gif {
-        Some((fps, size)) => Some(render::animated_gif(&glb, &plan, fps, size, ISO_VIEW)?),
+        Some((fps, size)) => Some(render::animated_gif(&glb, &plan, fps, size, &view)?),
         None => None,
     };
     let report = plan.report(keys, warnings, &script);
@@ -73,6 +79,8 @@ for Forma files, else the file's own. Every motion is relative to the node's res
   <node>: git|move [(from)] (to)          offset, default from (0,0,0)
   <node>: yol|path (p1) (p2) (p3) ...      smooth curve through the points, constant speed
   <node>: döndür|rotate <x|y|z|(ax)> [from] <deg>
+  <node>: bak|look (x,y,z) | <other node>      keep facing a point or a (moving) node; cameras
+          use their -Z front, other nodes +X, override with dön=axis
   <node>: ölçekle|scale [from] <k|(kx,ky,kz)>
 options after commas:  a..b (seconds; or just b = 0..b; default whole length)
   ease: doğrusal|linear  yumuşak|smooth  hızlan|ease-in  yavaşla|ease-out  sek|bounce  aniden|step
@@ -80,10 +88,13 @@ options after commas:  a..b (seconds; or just b = 0..b; default whole length)
   menteşe|pivot=(x,y,z) | merkez|center (default) | alt|bottom | üst|top | köken|origin
   yol/path only: kapalı|closed (loop back to the first point)   dön|face[=axis] (turn to face
   the way it moves; the axis is the node's front, default x, e.g. dön=y or dön=-x)
+Preview through a camera node of the file with --camera <name> (PNG and GIF).
 Later motions of the same kind on a node take over from earlier ones; # starts a comment.
 Example:
   süre 3
   kapi: döndür z 0 90, 0..1.5, yumuşak, menteşe=(1,0,0)
   pervane: döndür y 360, 0..0.5, tekrar
   top: git (0,0,2), 0..0.6, yavaşla, git-gel, tekrar
-  araba: yol (0,0,0) (5,-4,0) (9,0,0) (5,4,0), 0..6, kapalı, dön";
+  araba: yol (0,0,0) (5,-4,0) (9,0,0) (5,4,0), 0..6, kapalı, dön
+  kam: yol (0,0,0) (6,-2,-2) (16,4,-3), 0..6, yumuşak
+  kam: bak araba, 0..6";

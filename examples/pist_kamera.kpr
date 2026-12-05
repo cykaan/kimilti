@@ -1,0 +1,7 @@
+# Kamera pistin etrafında yavaşça dolaşır ve hep arabaya bakar.
+süre 6
+araba: yol (0,0,0) (5,-4,0) (9,0,0) (5,4,0), 0..6, kapalı, dön
+far: yol (0,0,0) (5,-4,0) (9,0,0) (5,4,0), 0..6, kapalı, dön, menteşe=(0,0,0.3)
+kus: yol (-6,-6,0) (-2,-3,1.5) (2,0,0) (6,3,1.5), 0..3, yumuşak, dön, git-gel
+kam: yol (0,0,0) (6,-2,-2) (16,4,-3) (14,14,-2), 0..6, yumuşak
+kam: bak araba, 0..6

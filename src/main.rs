@@ -6,7 +6,8 @@ kipir — add motion to .glb scenes from a short script (companion to Forma-TR)
 
 USAGE:
   kipir anim <scene.glb> <script.kpr|-> -o <out.glb> [-p preview.png] [--frames 8] [--cell 256]
-             [--gif preview.gif] [--gif-fps 15] [--gif-size 320] [--zup|--yup] [--name kipir] [--json]
+             [--gif preview.gif] [--gif-fps 15] [--gif-size 320] [--camera <node>]
+             [--zup|--yup] [--name kipir] [--json]
   kipir nodes <scene.glb> [--json]     list the node names a script can move
   kipir spec                           print the script language
   kipir --version
@@ -82,6 +83,7 @@ fn run(args: &[String]) -> Result<(), Fail> {
                     "--cell" => opts.cell = val(a)?.parse().map_err(|_| usage("--cell needs a whole number".into()))?,
                     "--name" => opts.name = val(a)?,
                     "-g" | "--gif" => gif_path = Some(val(a)?),
+                    "-c" | "--camera" | "--kamera" => opts.camera = Some(val(a)?),
                     "--gif-fps" => gif_fps = val(a)?.parse().map_err(|_| usage("--gif-fps needs a number".into()))?,
                     "--gif-size" => gif_size = val(a)?.parse().map_err(|_| usage("--gif-size needs a whole number".into()))?,
                     "--zup" => opts.zup = Some(true),

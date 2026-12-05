@@ -1,7 +1,7 @@
 //! Turning a script into per-node timelines, evaluating them, and baking them into the `.glb`.
 
 use crate::glb::{Glb, Node};
-use crate::lang::{Ease, Kind, Path, Pivot, Script};
+use crate::lang::{Ease, Kind, LookAt, Path, Pivot, Script};
 use std::sync::Arc;
 use crate::math::*;
 use serde_json::json;
@@ -16,6 +16,23 @@ struct Seg {
     pivot: V3,
     /// Arc-length table for `Kind::Path`.
     curve: Option<Arc<Curve>>,
+    /// Resolved target for `Kind::Look`.
+    aim: Option<Aim>,
+}
+
+#[derive(Debug, Clone)]
+struct Aim {
+    target: AimTarget,
+    /// The node's front axis (file coordinates).
+    front: V3,
+}
+
+#[derive(Debug, Clone)]
+enum AimTarget {
+    /// A fixed point in the node's parent space.
+    Point(V3),
+    /// Another node: its origin as it moves, plus this offset to its geometry centre.
+    Node(usize, V3),
 }
 
 /// A path sampled densely, with cumulative length, so it can be walked at constant speed.
@@ -266,6 +283,32 @@ pub fn plan(glb: &Glb, script: &Script, zup: bool) -> Result<(Plan, Vec<String>)
                 closed: p.closed,
                 face: p.face.map(|f| to_file(f, zup)),
             }),
+            Kind::Look(l) => Kind::Look(l.clone()),
+        };
+        let aim = match &m.kind {
+            Kind::Look(l) => {
+                let is_camera = glb.json["nodes"][ni].get("camera").is_some();
+                let front = l.front.map(|f| to_file(f, zup)).unwrap_or(if is_camera { [0.0, 0.0, -1.0] } else { [1.0, 0.0, 0.0] });
+                let target = match &l.at {
+                    LookAt::Point(p) => AimTarget::Point(to_file(*p, zup)),
+                    LookAt::Node(name) => {
+                        let ti = find_node(&nodes, name).map_err(at)?;
+                        if ti == ni {
+                            return Err(at("a node cannot look at itself".into()));
+                        }
+                        if nodes[ti].parent != nodes[ni].parent {
+                            warnings.push(format!(
+                                "line {}: '{}' and '{name}' have different parents; aiming uses their local positions",
+                                m.line, m.node
+                            ));
+                        }
+                        let centre = node_bounds(glb, &nodes[ti]).map(|(lo, hi)| scale(add(lo, hi), 0.5)).unwrap_or(nodes[ti].t);
+                        AimTarget::Node(ti, sub(centre, nodes[ti].t))
+                    }
+                };
+                Some(Aim { target, front })
+            }
+            _ => None,
         };
         let ti = match tracks.iter().position(|(i, _)| *i == ni) {
             Some(p) => p,
@@ -283,6 +326,7 @@ pub fn plan(glb: &Glb, script: &Script, zup: bool) -> Result<(Plan, Vec<String>)
                     Kind::Move(a, b) => Kind::Move(*b, *a),
                     Kind::Rotate(ax, a, b) => Kind::Rotate(*ax, *b, *a),
                     Kind::Scale(a, b) => Kind::Scale(*b, *a),
+                    Kind::Look(l) => Kind::Look(l.clone()),
                     Kind::Path(p) => {
                         let mut r = p.clone();
                         r.points.reverse();
@@ -300,10 +344,10 @@ pub fn plan(glb: &Glb, script: &Script, zup: bool) -> Result<(Plan, Vec<String>)
                 Kind::Path(p) => Some(Arc::new(Curve::new(p))),
                 _ => None,
             };
-            let seg = Seg { start: s, end: s + span, ease: m.ease, kind, pivot, curve };
+            let seg = Seg { start: s, end: s + span, ease: m.ease, kind, pivot, curve, aim: aim.clone() };
             match seg.kind {
                 Kind::Move(..) | Kind::Path(..) => tr.moves.push(seg),
-                Kind::Rotate(..) => tr.rots.push(seg),
+                Kind::Rotate(..) | Kind::Look(..) => tr.rots.push(seg),
                 Kind::Scale(..) => tr.scales.push(seg),
             }
         }
@@ -365,6 +409,18 @@ impl Plan {
                 _ => {}
             }
         }
+        if let Some((seg, _)) = active(&tr.rots, t).filter(|(s, _)| s.aim.is_some()) {
+            // Aiming replaces the node's rotation: place it, then turn its front to the target.
+            let aim = seg.aim.as_ref().expect("filtered");
+            let m = m_mul(&a, &local_matrix(n));
+            let (pos, _, _) = m_decompose(&m);
+            let target = match aim.target {
+                AimTarget::Point(p) => p,
+                AimTarget::Node(ti, off) => add(self.moved_origin(ti, t), off),
+            };
+            let r = face_rotation(aim.front, sub(target, pos)).unwrap_or(n.r);
+            return (pos, r, n.s);
+        }
         if let Some((seg, u)) = active(&tr.rots, t) {
             if let Kind::Rotate(ax, x, y) = seg.kind {
                 let r = m_trs([0.0; 3], q_axis_angle(ax, x + (y - x) * u), [1.0; 3]);
@@ -378,6 +434,21 @@ impl Plan {
             }
         }
         m_decompose(&m_mul(&a, &local_matrix(n)))
+    }
+
+    /// Where node `ni`'s origin is at `t` from its moves and paths alone (no turning), so aiming
+    /// at a node never recurses into another node's aim.
+    fn moved_origin(&self, ni: usize, t: f64) -> V3 {
+        let n = &self.nodes[ni];
+        let Some((_, tr)) = self.tracks.iter().find(|(i, _)| *i == ni) else { return n.t };
+        match active(&tr.moves, t) {
+            Some((seg, u)) => match (&seg.kind, &seg.curve) {
+                (Kind::Move(p, q), _) => add(n.t, lerp(*p, *q, u)),
+                (Kind::Path(_), Some(c)) => add(n.t, c.at(u).0),
+                _ => n.t,
+            },
+            None => n.t,
+        }
     }
 
     /// World matrices of every node at time `t`.

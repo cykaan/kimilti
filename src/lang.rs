@@ -66,6 +66,21 @@ pub enum Kind {
     Scale(V3, V3),
     /// Offset along a smooth curve through these points (at constant speed).
     Path(Path),
+    /// Keep turning to face a point or another node (cameras, heads, turrets).
+    Look(Look),
+}
+
+#[derive(Debug, Clone, PartialEq)]
+pub enum LookAt {
+    Point(V3),
+    Node(String),
+}
+
+#[derive(Debug, Clone, PartialEq)]
+pub struct Look {
+    pub at: LookAt,
+    /// The node's front; `None` = -Z for cameras (glTF convention), +X otherwise.
+    pub front: Option<V3>,
 }
 
 /// A curve the node's offset follows.
@@ -262,6 +277,11 @@ fn parse_motion(line_no: usize, node: &str, body: &str) -> Result<Motion, String
             let points = args.iter().map(|a| vec3(a)).collect::<Result<Vec<_>, _>>()?;
             Kind::Path(Path { points, closed: false, face: None })
         }
+        "bak" | "nisan" | "look" | "aim" => match args {
+            [t] if is_vec(t) => Kind::Look(Look { at: LookAt::Point(vec3(t)?), front: None }),
+            [name] => Kind::Look(Look { at: LookAt::Node(name.trim_matches('"').to_string()), front: None }),
+            _ => return Err("bak/look takes a point or a node name: bak (0,0,1)  or  bak araba".into()),
+        },
         "olcekle" | "buyut" | "scale" => match args {
             [to] => Kind::Scale([1.0; 3], scale_value(to)?),
             [from, to] => Kind::Scale(scale_value(from)?, scale_value(to)?),
@@ -321,17 +341,20 @@ fn parse_motion(line_no: usize, node: &str, body: &str) -> Result<Motion, String
                 Kind::Path(p) => p.closed = true,
                 _ => return Err("kapalı/closed only applies to yol/path".into()),
             },
-            ("don" | "yonel" | "face" | "orient", v) => match &mut m.kind {
-                Kind::Path(p) => {
-                    p.face = Some(match v {
-                        None => [1.0, 0.0, 0.0],
-                        Some(v) => axis(v.trim_start_matches('+')).map_err(|_| {
-                            format!("dön/face takes the node's forward axis, like dön=y or dön=(0,1,0); got '{v}'")
-                        })?,
-                    })
+            ("don" | "yonel" | "face" | "orient" | "on" | "front", v) => {
+                let front = match v {
+                    None => None,
+                    Some(v) => Some(axis(v.trim_start_matches('+')).map_err(|_| {
+                        format!("dön/face takes the node's forward axis, like dön=y or dön=(0,1,0); got '{v}'")
+                    })?),
+                };
+                match &mut m.kind {
+                    Kind::Path(p) => p.face = Some(front.unwrap_or([1.0, 0.0, 0.0])),
+                    Kind::Look(l) if front.is_some() => l.front = front,
+                    Kind::Look(_) => {}
+                    _ => return Err("dön/face only applies to yol/path and bak/look".into()),
                 }
-                _ => return Err("dön/face only applies to yol/path".into()),
-            },
+            }
             ("tekrar" | "repeat" | "loop" | "dongu", None) => m.repeat = Some(None),
             ("tekrar" | "repeat", Some(v)) => {
                 let n = num(v)?;

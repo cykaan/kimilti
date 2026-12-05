@@ -94,6 +94,17 @@ struct Stage<'a> {
     up: V3,
     fwd: V3,
     light: V3,
+    /// Looking through a camera node: (node, tan(vertical fov / 2), near plane).
+    cam: Option<(usize, f64, f64)>,
+}
+
+/// Where the preview looks from.
+#[derive(Debug, Clone, PartialEq)]
+pub enum View {
+    /// Fixed iso view framing the whole motion (camera looks along this direction).
+    Iso(V3),
+    /// Through a camera node of the file (as it moves), by node name.
+    Camera(String),
 }
 
 /// Screen-space extent shared by every frame, so motion shows instead of being re-framed away.
@@ -105,7 +116,7 @@ struct Bounds {
 }
 
 impl<'a> Stage<'a> {
-    fn new(glb: &Glb, plan: &'a Plan, view_dir: V3) -> Result<Stage<'a>, String> {
+    fn new(glb: &Glb, plan: &'a Plan, view: &View) -> Result<Stage<'a>, String> {
         let mut prims: HashMap<usize, Vec<Prim>> = HashMap::new();
         for n in &plan.nodes {
             if let Some(m) = n.mesh {
@@ -126,11 +137,33 @@ impl<'a> Stage<'a> {
         if tri_count > 2_000_000 {
             return Err(format!("{tri_count} triangles is too many to preview"));
         }
+        let (view_dir, cam) = match view {
+            View::Iso(d) => (*d, None),
+            View::Camera(name) => {
+                let ci = plan.nodes.iter().position(|n| &n.name == name).ok_or_else(|| {
+                    let cams: Vec<&str> = plan
+                        .nodes
+                        .iter()
+                        .enumerate()
+                        .filter(|(i, _)| glb.json["nodes"][*i].get("camera").is_some())
+                        .map(|(_, n)| n.name.as_str())
+                        .collect();
+                    format!("no camera named '{name}' (cameras: {})", if cams.is_empty() { "none".to_string() } else { cams.join(", ") })
+                })?;
+                let persp = glb.json["nodes"][ci]["camera"]
+                    .as_u64()
+                    .and_then(|c| glb.json["cameras"].get(c as usize))
+                    .map(|c| c["perspective"].clone());
+                let yfov = persp.as_ref().and_then(|p| p["yfov"].as_f64()).filter(|f| *f > 0.01 && *f < 3.1).unwrap_or(0.8);
+                let near = persp.as_ref().and_then(|p| p["znear"].as_f64()).filter(|z| *z > 0.0).unwrap_or(0.05);
+                ([0.0, 0.0, -1.0], Some((ci, (0.5 * yfov).tan(), near)))
+            }
+        };
         let fwd = norm(view_dir);
         let right = norm(cross(fwd, [0.0, 1.0, 0.0]));
         let up = cross(right, fwd);
         let light = norm(add(add(scale(right, 0.4), scale(up, 0.8)), scale(fwd, -0.45)));
-        Ok(Stage { plan, prims, right, up, fwd, light })
+        Ok(Stage { plan, prims, right, up, fwd, light, cam })
     }
 
     fn tris_at(&self, t: f64) -> Vec<Tri> {
@@ -149,6 +182,7 @@ impl<'a> Stage<'a> {
     }
 
     fn bounds(&self, times: &[f64]) -> Bounds {
+        let times = if self.cam.is_some() { &[][..] } else { times };
         let mut b = Bounds {
             u: (f64::INFINITY, f64::NEG_INFINITY),
             v: (f64::INFINITY, f64::NEG_INFINITY),
@@ -183,6 +217,11 @@ impl<'a> Stage<'a> {
                 fb.z[(y0 as usize + y) * fb.w + x0 as usize + x] = f32::INFINITY;
             }
         }
+        if let Some((ci, tan_half, near)) = self.cam {
+            self.draw_through_camera(fb, t, ci, tan_half, near, rect, cell);
+            fb.text(x0 + 8, y0 + 8, &format!("t={t:.2}s"), [70, 82, 102]);
+            return;
+        }
         let ox = x0 as f64 + 0.5 * cell as f64 - 0.5 * (b.u.0 + b.u.1) * s;
         let oy = y0 as f64 + 0.5 * (cell as f64 + pad) + 0.5 * (b.v.0 + b.v.1) * s;
         for (tri, col) in self.tris_at(t) {
@@ -195,17 +234,60 @@ impl<'a> Stage<'a> {
         }
         fb.text(x0 + 8, y0 + 8, &format!("t={t:.2}s"), [70, 82, 102]);
     }
+
+    /// Perspective view from camera node `ci` at time `t`; triangles are clipped at the near plane.
+    #[allow(clippy::too_many_arguments)]
+    fn draw_through_camera(&self, fb: &mut Fb, t: f64, ci: usize, tan_half: f64, near: f64, rect: (i32, i32, i32, i32), cell: usize) {
+        let world = self.plan.world_at(t);
+        let m = &world[ci];
+        let eye = m_point(m, [0.0; 3]);
+        let right = norm(m_dir(m, [1.0, 0.0, 0.0]));
+        let up = norm(m_dir(m, [0.0, 1.0, 0.0]));
+        let back = norm(m_dir(m, [0.0, 0.0, 1.0]));
+        let light = norm(add(add(scale(right, 0.4), scale(up, 0.8)), scale(back, 0.45)));
+        let f = 0.5 * cell as f64 / tan_half;
+        let (cx, cy) = (rect.0 as f64 + 0.5 * cell as f64, rect.1 as f64 + 0.5 * cell as f64);
+        for (tri, col) in self.tris_at(t) {
+            let n = norm(cross(sub(tri[1], tri[0]), sub(tri[2], tri[0])));
+            let lum = 0.35 + 0.65 * dot(n, light).abs();
+            let c = [0, 1, 2].map(|i| ((col[i] * lum).clamp(0.0, 1.0).powf(1.0 / 2.2) * 255.0) as u8);
+            // Camera space: x right, y up, z = distance in front of the camera.
+            let cs: Vec<V3> = tri
+                .iter()
+                .map(|&v| {
+                    let d = sub(v, eye);
+                    [dot(d, right), dot(d, up), -dot(d, back)]
+                })
+                .collect();
+            let mut poly: Vec<V3> = Vec::with_capacity(4);
+            for i in 0..3 {
+                let (a, b) = (cs[i], cs[(i + 1) % 3]);
+                if a[2] >= near {
+                    poly.push(a);
+                }
+                if (a[2] >= near) != (b[2] >= near) {
+                    poly.push(lerp(a, b, (near - a[2]) / (b[2] - a[2])));
+                }
+            }
+            if poly.len() < 3 {
+                continue;
+            }
+            let proj: Vec<[f64; 3]> = poly.iter().map(|p| [cx + p[0] / p[2] * f, cy - p[1] / p[2] * f, 1.0 - near / p[2]]).collect();
+            for k in 1..proj.len() - 1 {
+                fb.tri([proj[0], proj[k], proj[k + 1]], c, rect);
+            }
+        }
+    }
 }
 
 /// Render `frames` evenly spaced moments of the animation into a PNG grid of `cell`-pixel squares.
-/// `view_dir` is the direction the camera looks, in file coordinates.
-pub fn contact_sheet(glb: &Glb, plan: &Plan, frames: usize, cell: usize, view_dir: V3) -> Result<Vec<u8>, String> {
+pub fn contact_sheet(glb: &Glb, plan: &Plan, frames: usize, cell: usize, view: &View) -> Result<Vec<u8>, String> {
     let frames = frames.clamp(1, 64);
     let cell = cell.clamp(64, 1024);
     let cols = frames.min(4);
     let rows = frames.div_ceil(cols);
     let (w, h) = (cols * cell, rows * cell);
-    let stage = Stage::new(glb, plan, view_dir)?;
+    let stage = Stage::new(glb, plan, view)?;
     let times: Vec<f64> = (0..frames)
         .map(|k| if frames == 1 { 0.0 } else { plan.duration * k as f64 / (frames - 1) as f64 })
         .collect();
@@ -224,14 +306,14 @@ pub fn contact_sheet(glb: &Glb, plan: &Plan, frames: usize, cell: usize, view_di
 }
 
 /// The animation as a looping GIF: `fps` frames per second, `size` pixels square.
-pub fn animated_gif(glb: &Glb, plan: &Plan, fps: f64, size: usize, view_dir: V3) -> Result<Vec<u8>, String> {
+pub fn animated_gif(glb: &Glb, plan: &Plan, fps: f64, size: usize, view: &View) -> Result<Vec<u8>, String> {
     let fps = fps.clamp(1.0, 50.0);
     let size = size.clamp(64, 1024);
     // GIF delays are whole hundredths of a second: pick the delay, then the frame count that
     // keeps the loop as long as the animation.
     let delay_cs = (100.0 / fps).round().max(2.0);
     let n = ((plan.duration * 100.0 / delay_cs).round() as usize).clamp(1, 600);
-    let stage = Stage::new(glb, plan, view_dir)?;
+    let stage = Stage::new(glb, plan, view)?;
     let times: Vec<f64> = (0..n).map(|k| plan.duration * k as f64 / n as f64).collect();
     // Frame on a sample of moments (every frame up to 120, else evenly spread).
     let sample: Vec<f64> = if n <= 120 { times.clone() } else { (0..120).map(|k| times[k * n / 120]).collect() };

@@ -303,3 +303,40 @@ fn animated_gif_decodes_and_moves() {
     assert_ne!(frames[0], frames[10], "the picture should change as the node moves");
     assert!(out.preview.is_none());
 }
+
+#[test]
+fn look_keeps_facing_a_point_or_a_moving_node() {
+    let glb = cubes(&[("kafa", [0.0; 3]), ("top", [5.0, 0.0, 0.0])], false);
+    // Front +X turns to the point straight up the Z axis.
+    let (_, r, _) = local_at(&glb, "kafa: bak (0,0,10), 0..1", 0, 0.5);
+    assert!(close(q_rot(r, [1.0, 0.0, 0.0]), [0.0, 0.0, 1.0]));
+    // Following a node that moves: at the end the ball is at (5,0,5) + centre (0.5,0.5,0.5).
+    let sc = "süre 1\ntop: git (0,0,5), 0..1\nkafa: bak top, 0..1";
+    let (pos, r, _) = local_at(&glb, sc, 0, 1.0);
+    let want = norm(sub([5.5, 0.5, 5.5], pos));
+    assert!(close(q_rot(r, [1.0, 0.0, 0.0]), want), "{:?} vs {want:?}", q_rot(r, [1.0, 0.0, 0.0]));
+    // Two nodes looking at each other do not recurse.
+    let sc = "süre 1\nkafa: bak top, 0..1\ntop: bak kafa, 0..1";
+    let _ = local_at(&glb, sc, 1, 0.5);
+    let e = |s: &str| animate(&glb, s, &Options::default()).err().unwrap();
+    assert!(e("kafa: bak kafa").contains("itself"));
+    assert!(e("kafa: bak yok").contains("no node named 'yok'"));
+}
+
+#[test]
+fn camera_view_preview() {
+    let mut g = Glb::parse(&cubes(&[("kutu", [0.0; 3])], false)).unwrap();
+    g.json["cameras"] = json!([{"type": "perspective", "perspective": {"yfov": 0.8, "znear": 0.05}}]);
+    g.json["nodes"].as_array_mut().unwrap().push(json!({"name": "kam", "camera": 0, "translation": [0.5, 0.5, 6.0]}));
+    g.json["scenes"][0]["nodes"].as_array_mut().unwrap().push(json!(1));
+    let glb = g.to_bytes();
+    let mut opts = Options { frames: 2, gif: Some((5.0, 64)), camera: Some("kam".into()), ..Options::default() };
+    // Camera moves through the cube: the near plane must clip, not crash.
+    let out = animate(&glb, "kam: git (0,0,0) (0,0,-6), 0..1", &opts).unwrap();
+    assert!(out.preview.unwrap().starts_with(b"\x89PNG"));
+    let (_, _, frames, _) = decode_gif(out.gif.as_ref().unwrap());
+    assert_ne!(frames[0], frames[3]);
+    opts.camera = Some("yok".into());
+    let err = animate(&glb, "kam: git (0,0,-1)", &opts).err().unwrap();
+    assert!(err.contains("no camera named 'yok'") && err.contains("kam"), "{err}");
+}
