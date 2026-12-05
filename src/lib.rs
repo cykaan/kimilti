@@ -62,15 +62,19 @@ for Forma files, else the file's own. Every motion is relative to the node's res
   süre|duration <s>            length of the animation (default: end of the last motion)
   fps <n>                      keyframes per second when baking (default 30)
   <node>: git|move [(from)] (to)          offset, default from (0,0,0)
+  <node>: yol|path (p1) (p2) (p3) ...      smooth curve through the points, constant speed
   <node>: döndür|rotate <x|y|z|(ax)> [from] <deg>
   <node>: ölçekle|scale [from] <k|(kx,ky,kz)>
 options after commas:  a..b (seconds; or just b = 0..b; default whole length)
   ease: doğrusal|linear  yumuşak|smooth  hızlan|ease-in  yavaşla|ease-out  sek|bounce  aniden|step
   tekrar|repeat (until the end) or tekrar=N    git-gel|pingpong (there and back)
   menteşe|pivot=(x,y,z) | merkez|center (default) | alt|bottom | üst|top | köken|origin
+  yol/path only: kapalı|closed (loop back to the first point)   dön|face[=axis] (turn to face
+  the way it moves; the axis is the node's front, default x, e.g. dön=y or dön=-x)
 Later motions of the same kind on a node take over from earlier ones; # starts a comment.
 Example:
   süre 3
   kapi: döndür z 0 90, 0..1.5, yumuşak, menteşe=(1,0,0)
   pervane: döndür y 360, 0..0.5, tekrar
-  top: git (0,0,2), 0..0.6, yavaşla, git-gel, tekrar";
+  top: git (0,0,2), 0..0.6, yavaşla, git-gel, tekrar
+  araba: yol (0,0,0) (5,-4,0) (9,0,0) (5,4,0), 0..6, kapalı, dön";

@@ -64,6 +64,18 @@ pub enum Kind {
     Rotate(V3, f64, f64),
     /// Scale factor (per axis), from -> to.
     Scale(V3, V3),
+    /// Offset along a smooth curve through these points (at constant speed).
+    Path(Path),
+}
+
+/// A curve the node's offset follows.
+#[derive(Debug, Clone, PartialEq)]
+pub struct Path {
+    pub points: Vec<V3>,
+    /// Join the last point back to the first.
+    pub closed: bool,
+    /// Turn the node to face the way it moves; the value is its forward axis.
+    pub face: Option<V3>,
 }
 
 #[derive(Debug, Clone, PartialEq)]
@@ -202,6 +214,9 @@ fn axis(w: &str) -> Result<V3, String> {
         }
         return Ok(a);
     }
+    if let Some(rest) = w.strip_prefix('-') {
+        return axis(rest).map(|a| [-a[0], -a[1], -a[2]]);
+    }
     match fold(w).as_str() {
         "x" => Ok([1.0, 0.0, 0.0]),
         "y" => Ok([0.0, 1.0, 0.0]),
@@ -230,13 +245,23 @@ fn parse_motion(line_no: usize, node: &str, body: &str) -> Result<Motion, String
         "git" | "tasi" | "move" => match args {
             [to] => Kind::Move([0.0; 3], vec3(to)?),
             [from, to] => Kind::Move(vec3(from)?, vec3(to)?),
-            _ => return Err("git/move takes (x,y,z) or (from) (to)".into()),
+            _ => return Err("git/move takes (x,y,z) or (from) (to); for more points use yol/path".into()),
         },
         "dondur" | "cevir" | "rotate" | "turn" => match args {
             [ax, to] => Kind::Rotate(axis(ax)?, 0.0, num(to)?),
             [ax, from, to] => Kind::Rotate(axis(ax)?, num(from)?, num(to)?),
             _ => return Err("döndür/rotate takes an axis and an angle: döndür z 90  or  döndür z 0 90".into()),
         },
+        "yol" | "rota" | "path" | "follow" => {
+            if args.len() < 2 {
+                return Err("yol/path needs at least 2 points: yol (0,0,0) (5,0,0) (5,5,0)".into());
+            }
+            if args.len() > 256 {
+                return Err("yol/path takes at most 256 points".into());
+            }
+            let points = args.iter().map(|a| vec3(a)).collect::<Result<Vec<_>, _>>()?;
+            Kind::Path(Path { points, closed: false, face: None })
+        }
         "olcekle" | "buyut" | "scale" => match args {
             [to] => Kind::Scale([1.0; 3], scale_value(to)?),
             [from, to] => Kind::Scale(scale_value(from)?, scale_value(to)?),
@@ -292,6 +317,21 @@ fn parse_motion(line_no: usize, node: &str, body: &str) -> Result<Motion, String
             ("sek" | "sekme" | "bounce", None) => m.ease = Ease::Bounce,
             ("aniden" | "step", None) => m.ease = Ease::Step,
             ("git-gel" | "gitgel" | "pingpong" | "yoyo", None) => m.pingpong = true,
+            ("kapali" | "closed", None) => match &mut m.kind {
+                Kind::Path(p) => p.closed = true,
+                _ => return Err("kapalı/closed only applies to yol/path".into()),
+            },
+            ("don" | "yonel" | "face" | "orient", v) => match &mut m.kind {
+                Kind::Path(p) => {
+                    p.face = Some(match v {
+                        None => [1.0, 0.0, 0.0],
+                        Some(v) => axis(v.trim_start_matches('+')).map_err(|_| {
+                            format!("dön/face takes the node's forward axis, like dön=y or dön=(0,1,0); got '{v}'")
+                        })?,
+                    })
+                }
+                _ => return Err("dön/face only applies to yol/path".into()),
+            },
             ("tekrar" | "repeat" | "loop" | "dongu", None) => m.repeat = Some(None),
             ("tekrar" | "repeat", Some(v)) => {
                 let n = num(v)?;

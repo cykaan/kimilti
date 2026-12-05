@@ -1,7 +1,8 @@
 //! Turning a script into per-node timelines, evaluating them, and baking them into the `.glb`.
 
 use crate::glb::{Glb, Node};
-use crate::lang::{Ease, Kind, Pivot, Script};
+use crate::lang::{Ease, Kind, Path, Pivot, Script};
+use std::sync::Arc;
 use crate::math::*;
 use serde_json::json;
 
@@ -13,6 +14,104 @@ struct Seg {
     ease: Ease,
     kind: Kind,
     pivot: V3,
+    /// Arc-length table for `Kind::Path`.
+    curve: Option<Arc<Curve>>,
+}
+
+/// A path sampled densely, with cumulative length, so it can be walked at constant speed.
+#[derive(Debug)]
+struct Curve {
+    pts: Vec<V3>,
+    cum: Vec<f64>,
+    face: Option<V3>,
+}
+
+impl Curve {
+    fn new(path: &Path) -> Curve {
+        let mut ctrl = path.points.clone();
+        ctrl.dedup_by(|a, b| len(sub(*a, *b)) < 1e-12);
+        if path.closed && ctrl.len() > 2 && len(sub(ctrl[0], *ctrl.last().unwrap())) < 1e-12 {
+            ctrl.pop();
+        }
+        let n = ctrl.len();
+        let spans = if path.closed && n > 2 { n } else { n.saturating_sub(1) };
+        let at = |i: isize| -> V3 {
+            if path.closed && n > 2 {
+                ctrl[i.rem_euclid(n as isize) as usize]
+            } else {
+                ctrl[i.clamp(0, n as isize - 1) as usize]
+            }
+        };
+        const STEPS: usize = 48;
+        let mut pts = vec![ctrl[0]];
+        for k in 0..spans {
+            let (p0, p1, p2, p3) = (at(k as isize - 1), at(k as isize), at(k as isize + 1), at(k as isize + 2));
+            for j in 1..=STEPS {
+                pts.push(catmull_rom(p0, p1, p2, p3, j as f64 / STEPS as f64));
+            }
+        }
+        let mut cum = vec![0.0];
+        for w in pts.windows(2) {
+            let l = cum.last().unwrap() + len(sub(w[1], w[0]));
+            cum.push(l);
+        }
+        Curve { pts, cum, face: path.face }
+    }
+
+    fn total(&self) -> f64 {
+        *self.cum.last().unwrap_or(&0.0)
+    }
+
+    /// Point and travel direction at fraction `u` (0..1) of the length.
+    fn at(&self, u: f64) -> (V3, V3) {
+        let n = self.pts.len();
+        if n < 2 || self.total() <= 0.0 {
+            return (self.pts[0], [0.0; 3]);
+        }
+        let d = u.clamp(0.0, 1.0) * self.total();
+        let i = self.cum.partition_point(|&c| c < d).clamp(1, n - 1);
+        let (a, b) = (self.pts[i - 1], self.pts[i]);
+        let span = self.cum[i] - self.cum[i - 1];
+        let t = if span > 0.0 { (d - self.cum[i - 1]) / span } else { 0.0 };
+        (lerp(a, b, t), norm(sub(b, a)))
+    }
+}
+
+fn catmull_rom(p0: V3, p1: V3, p2: V3, p3: V3, t: f64) -> V3 {
+    let (t2, t3) = (t * t, t * t * t);
+    let mut o = [0.0; 3];
+    for k in 0..3 {
+        o[k] = 0.5
+            * (2.0 * p1[k]
+                + (-p0[k] + p2[k]) * t
+                + (2.0 * p0[k] - 5.0 * p1[k] + 4.0 * p2[k] - p3[k]) * t2
+                + (-p0[k] + 3.0 * p1[k] - 3.0 * p2[k] + p3[k]) * t3);
+    }
+    o
+}
+
+/// Rotation turning `fwd` onto `dir` while keeping `up` (file +Y) as upright as possible.
+fn face_rotation(fwd: V3, dir: V3) -> Option<Q> {
+    let up = [0.0, 1.0, 0.0];
+    let basis = |f: V3| -> Option<[V3; 3]> {
+        let f = norm(f);
+        let mut u = sub(up, scale(f, dot(up, f)));
+        if len(u) < 1e-9 {
+            // Moving straight up or down: any perpendicular will do.
+            u = sub([0.0, 0.0, 1.0], scale(f, f[2]));
+        }
+        let u = norm(u);
+        (len(f) > 0.5).then(|| [f, u, cross(f, u)])
+    };
+    let (s, t) = (basis(fwd)?, basis(dir)?);
+    // R = T * S^T, built as a matrix (columns) and turned into a quaternion.
+    let mut m = M_ID;
+    for c in 0..3 {
+        for r in 0..3 {
+            m[c * 4 + r] = (0..3).map(|k| t[k][r] * s[k][c]).sum();
+        }
+    }
+    Some(m_decompose(&m).1)
 }
 
 #[derive(Debug, Clone, Default)]
@@ -162,6 +261,11 @@ pub fn plan(glb: &Glb, script: &Script, zup: bool) -> Result<(Plan, Vec<String>)
             Kind::Move(a, b) => Kind::Move(to_file(*a, zup), to_file(*b, zup)),
             Kind::Rotate(ax, a, b) => Kind::Rotate(to_file(*ax, zup), *a, *b),
             Kind::Scale(a, b) => Kind::Scale(scale_to_file(*a, zup), scale_to_file(*b, zup)),
+            Kind::Path(p) => Kind::Path(Path {
+                points: p.points.iter().map(|&q| to_file(q, zup)).collect(),
+                closed: p.closed,
+                face: p.face.map(|f| to_file(f, zup)),
+            }),
         };
         let ti = match tracks.iter().position(|(i, _)| *i == ni) {
             Some(p) => p,
@@ -179,13 +283,26 @@ pub fn plan(glb: &Glb, script: &Script, zup: bool) -> Result<(Plan, Vec<String>)
                     Kind::Move(a, b) => Kind::Move(*b, *a),
                     Kind::Rotate(ax, a, b) => Kind::Rotate(*ax, *b, *a),
                     Kind::Scale(a, b) => Kind::Scale(*b, *a),
+                    Kind::Path(p) => {
+                        let mut r = p.clone();
+                        r.points.reverse();
+                        if r.closed {
+                            // Same loop, travelled the other way from the same start.
+                            r.points.rotate_right(1);
+                        }
+                        Kind::Path(r)
+                    }
                 }
             } else {
                 kind.clone()
             };
-            let seg = Seg { start: s, end: s + span, ease: m.ease, kind, pivot };
+            let curve = match &kind {
+                Kind::Path(p) => Some(Arc::new(Curve::new(p))),
+                _ => None,
+            };
+            let seg = Seg { start: s, end: s + span, ease: m.ease, kind, pivot, curve };
             match seg.kind {
-                Kind::Move(..) => tr.moves.push(seg),
+                Kind::Move(..) | Kind::Path(..) => tr.moves.push(seg),
                 Kind::Rotate(..) => tr.rots.push(seg),
                 Kind::Scale(..) => tr.scales.push(seg),
             }
@@ -236,8 +353,16 @@ impl Plan {
         };
         let mut a = M_ID;
         if let Some((seg, u)) = active(&tr.moves, t) {
-            if let Kind::Move(p, q) = seg.kind {
-                a = m_trs(lerp(p, q, u), QI, [1.0; 3]);
+            match (&seg.kind, &seg.curve) {
+                (Kind::Move(p, q), _) => a = m_trs(lerp(*p, *q, u), QI, [1.0; 3]),
+                (Kind::Path(_), Some(c)) => {
+                    let (pos, dir) = c.at(u);
+                    a = m_trs(pos, QI, [1.0; 3]);
+                    if let Some(r) = c.face.and_then(|f| face_rotation(f, dir)) {
+                        a = m_mul(&a, &about(seg.pivot, &m_trs([0.0; 3], r, [1.0; 3])));
+                    }
+                }
+                _ => {}
             }
         }
         if let Some((seg, u)) = active(&tr.rots, t) {

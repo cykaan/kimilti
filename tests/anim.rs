@@ -154,3 +154,50 @@ fn helpful_errors() {
     assert!(e("").contains("no motions"));
     assert!(animate(b"not a glb", "kapi: git (0,0,1)", &Options::default()).is_err());
 }
+
+#[test]
+fn path_runs_at_constant_speed_and_closes() {
+    let glb = cubes(&[("araba", [0.0; 3])], false);
+    // A square loop 4 x 4: a quarter of the time covers about a quarter of the way round.
+    let sc = "araba: yol (0,0,0) (4,0,0) (4,0,4) (0,0,4), 0..4, kapalı";
+    let (p0, _, _) = local_at(&glb, sc, 0, 0.0);
+    let (p4, _, _) = local_at(&glb, sc, 0, 4.0);
+    assert!(close(p0, [0.0; 3]) && close(p4, [0.0; 3]), "{p0:?} {p4:?}");
+    let pts: Vec<V3> = (0..=40).map(|k| local_at(&glb, sc, 0, k as f64 * 0.1).0).collect();
+    let steps: Vec<f64> = pts.windows(2).map(|w| len(sub(w[1], w[0]))).collect();
+    let (lo, hi) = steps.iter().fold((f64::MAX, 0.0f64), |(a, b), &s| (a.min(s), b.max(s)));
+    assert!(hi / lo < 1.15, "speed varies: {lo} .. {hi}");
+    // The curve passes through the given points.
+    let pass = |q: V3| pts.iter().any(|p| len(sub(*p, q)) < 0.05);
+    assert!(pass([4.0, 0.0, 0.0]) && pass([4.0, 0.0, 4.0]) && pass([0.0, 0.0, 4.0]));
+}
+
+#[test]
+fn path_faces_the_way_it_moves() {
+    let glb = cubes(&[("kus", [0.0; 3])], false);
+    // Straight along +Z (file axes): forward +X must turn to +Z, staying upright.
+    let (_, r, _) = local_at(&glb, "kus: yol (0,0,0) (0,0,10), 0..1, dön", 0, 0.5);
+    let f = q_rot(r, [1.0, 0.0, 0.0]);
+    let up = q_rot(r, [0.0, 1.0, 0.0]);
+    assert!(close(f, [0.0, 0.0, 1.0]) && close(up, [0.0, 1.0, 0.0]), "{f:?} {up:?}");
+    // A chosen forward axis: dön=-z means the node's -Z leads.
+    let (_, r, _) = local_at(&glb, "kus: yol (0,0,0) (10,0,0), 0..1, dön=-z", 0, 0.5);
+    assert!(close(q_rot(r, [0.0, 0.0, -1.0]), [1.0, 0.0, 0.0]));
+    // Forma files: script axes are Z-up, so forward +X along a path in +Y faces glTF -Z.
+    let glb = cubes(&[("kus", [0.0; 3])], true);
+    let (_, r, _) = local_at(&glb, "kus: yol (0,0,0) (0,10,0), 0..1, dön", 0, 0.5);
+    assert!(close(q_rot(r, [1.0, 0.0, 0.0]), [0.0, 0.0, -1.0]));
+}
+
+#[test]
+fn path_pingpong_and_errors() {
+    let glb = cubes(&[("top", [0.0; 3])], false);
+    let sc = "top: yol (0,0,0) (2,0,0) (2,2,0), 0..1, git-gel";
+    let (end, _, _) = local_at(&glb, sc, 0, 1.0);
+    let (back, _, _) = local_at(&glb, sc, 0, 2.0);
+    assert!(close(end, [2.0, 2.0, 0.0]) && close(back, [0.0; 3]), "{end:?} {back:?}");
+    let e = |s: &str| animate(&glb, s, &Options::default()).err().unwrap();
+    assert!(e("top: yol (1,2,3)").contains("at least 2 points"));
+    assert!(e("top: git (0,0,1), kapalı").contains("only applies to yol"));
+    assert!(e("top: yol (0,0,0) (1,0,0), dön=q").contains("forward axis"));
+}

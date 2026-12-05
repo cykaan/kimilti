@@ -1,0 +1,6 @@
+# Araba kapalı bir pistte döner ve hep gittiği yöne bakar; far da onunla gider.
+# Kuş dalgalı bir rotada uçar, başı yolun yönünde.
+süre 6
+araba: yol (0,0,0) (5,-4,0) (9,0,0) (5,4,0), 0..6, kapalı, dön
+far: yol (0,0,0) (5,-4,0) (9,0,0) (5,4,0), 0..6, kapalı, dön, menteşe=(0,0,0.3)
+kus: yol (-6,-6,0) (-2,-3,1.5) (2,0,0) (6,3,1.5), 0..3, yumuşak, dön, git-gel

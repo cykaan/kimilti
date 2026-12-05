@@ -22,10 +22,13 @@ masa: ölçekle 1 1.15, 3..4, sek, menteşe=alt
 ```
 
 - Çıktı standart glTF animasyonudur; Blender, Unity, Unreal, Godot ve three.js oynatır (Khronos doğrulayıcısı: 0 hata).
+- Yol boyunca hareket: `araba: yol (0,0,0) (5,-4,0) (9,0,0) (5,4,0), 0..6, kapalı, dön` — noktalardan geçen yumuşak bir eğri, sabit hızla; `dön` ile gittiği yöne bakar.
 - Türkçe ve İngilizce anahtar kelimeler (`döndür`/`rotate`, `git`/`move`, `ölçekle`/`scale`, `menteşe`/`pivot`).
 - Forma dosyalarında koordinatlar Forma'daki gibidir (Z yukarı, metre).
 - Kare kare önizleme PNG'si: ajan kendi işini görerek kontrol eder.
 - Aynı girdi her zaman aynı baytları verir. Örnek sahne ~17 ms; program ~0,5 MB.
+
+Yol örneği: `examples/pist.forma` + `examples/pist.kpr` (pistte dönen araba, dalgalı rotada uçan kuş). Yol haritası: [ROADMAP.md](ROADMAP.md).
 
 `kipir spec` dilin tamamını yazdırır; `kipir nodes sahne.glb` hareket ettirilebilecek parça adlarını listeler.
 
