@@ -46,6 +46,13 @@ pub fn animate(glb_bytes: &[u8], script_src: &str, opts: &Options) -> Result<Out
     let script = lang::parse(script_src)?;
     let mut glb = glb::Glb::parse(glb_bytes)?;
     let zup = opts.zup.unwrap_or_else(|| glb.from_forma());
+    for (line, child, parent) in &script.attach {
+        let nodes = glb.nodes()?;
+        let at = |e: String| format!("line {line}: {e}");
+        let ci = anim::find_node(&nodes, child).map_err(at)?;
+        let pi = anim::find_node(&nodes, parent).map_err(at)?;
+        glb.reparent(ci, pi).map_err(at)?;
+    }
     let (plan, warnings) = anim::plan(&glb, &script, zup)?;
     let keys = plan.bake(&mut glb, &opts.name);
     let view = match &opts.camera {
@@ -75,6 +82,7 @@ pub const SPEC: &str = "\
 kipir script: one motion per line, Turkish or English keywords. Coordinates are Forma's (Z-up, metres)
 for Forma files, else the file's own. Every motion is relative to the node's rest pose.
   süre|duration <s>            length of the animation (default: end of the last motion)
+  bağla|attach <child> -> <parent>   bone chain: the child moves and turns with the parent
   fps <n>                      keyframes per second when baking (default 30)
   <node>: git|move [(from)] (to)          offset, default from (0,0,0)
   <node>: yol|path (p1) (p2) (p3) ...      smooth curve through the points, constant speed
@@ -88,6 +96,8 @@ options after commas:  a..b (seconds; or just b = 0..b; default whole length)
   menteşe|pivot=(x,y,z) | merkez|center (default) | alt|bottom | üst|top | köken|origin
   yol/path only: kapalı|closed (loop back to the first point)   dön|face[=axis] (turn to face
   the way it moves; the axis is the node's front, default x, e.g. dön=y or dön=-x)
+Points (pivots, look targets) and offsets are written in scene coordinates even for attached
+parts; kipir converts them into the parent's frame.
 Preview through a camera node of the file with --camera <name> (PNG and GIF).
 Later motions of the same kind on a node take over from earlier ones; # starts a comment.
 Example:

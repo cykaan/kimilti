@@ -1,0 +1,10 @@
+# Robot kol: her parça bağlı olduğu parçayla birlikte hareket eder (iskelet zinciri).
+# govde -> ust_kol -> on_kol -> el
+süre 4
+bağla ust_kol -> govde
+bağla on_kol -> ust_kol
+bağla el -> on_kol
+govde: döndür z 0 120, 0..2, yumuşak, git-gel
+ust_kol: döndür y 0 -35, 0..1, yumuşak, menteşe=(0,0,1.1), git-gel, tekrar
+on_kol: döndür y 0 60, 0..1, yumuşak, menteşe=(1.5,0,1.1), git-gel, tekrar
+el: döndür x 0 180, 0..1, menteşe=(2.78,0,1.1), git-gel, tekrar

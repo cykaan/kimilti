@@ -26,6 +26,7 @@ masa: ölçekle 1 1.15, 3..4, sek, menteşe=alt
 - Türkçe ve İngilizce anahtar kelimeler (`döndür`/`rotate`, `git`/`move`, `ölçekle`/`scale`, `menteşe`/`pivot`).
 - Forma dosyalarında koordinatlar Forma'daki gibidir (Z yukarı, metre).
 - Kare kare önizleme PNG'si: ajan kendi işini görerek kontrol eder.
+- İskelet zinciri: `bağla on_kol -> ust_kol` ile parçalar birbirine bağlanır; üst kol dönünce ön kol ve el de onunla döner. Koordinatlar yine sahnedeki gibi yazılır. Örnek: `examples/robot.kpr`, `examples/robot.gif`.
 - Kamera: forma-tr'nin `camera(...)` ile koyduğu kameralar da hareket ettirilebilir; `kam: bak araba` ile hep bir nesneye (ya da noktaya) bakar. `--camera kam` önizlemeyi o kameranın gözünden çizer. Örnek: `examples/pist_kamera.kpr`, `examples/pist_kamera.gif`.
 - Hareketli GIF önizleme (`--gif`, `--gif-fps`, `--gif-size`): döngüde oynar, telefonda da açılır. Örnekler: `examples/oda.gif`, `examples/pist.gif`.
 - Aynı girdi her zaman aynı baytları verir. Örnek sahne ~17 ms; program ~0,5 MB.

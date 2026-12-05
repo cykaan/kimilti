@@ -340,3 +340,50 @@ fn camera_view_preview() {
     let err = animate(&glb, "kam: git (0,0,-1)", &opts).err().unwrap();
     assert!(err.contains("no camera named 'yok'") && err.contains("kam"), "{err}");
 }
+
+/// World positions of every node's origin at time t after running a script.
+fn world_after(glb: &[u8], script: &str, t: f64) -> (Vec<String>, Vec<M4>) {
+    let out = animate(glb, script, &Options { frames: 0, ..Options::default() }).unwrap();
+    let g = Glb::parse(&out.glb).unwrap();
+    let sc = parse(script).unwrap();
+    let (p, _) = plan(&g, &sc, false).unwrap();
+    (p.nodes.iter().map(|n| n.name.clone()).collect(), p.world_at(t))
+}
+
+#[test]
+fn attached_parts_follow_their_parent_without_shear() {
+    // A long thin "upper arm" (scaled node, like Forma exports) and a forearm attached to it.
+    let mut g = Glb::parse(&cubes(&[("ust", [0.0; 3]), ("alt", [2.0, 0.0, 0.0])], false)).unwrap();
+    g.json["nodes"][0]["scale"] = json!([2.0, 0.25, 0.25]);
+    let glb = g.to_bytes();
+    let sc = "bağla alt -> ust
+ust: döndür z 0 90, 0..1, menteşe=(0,0,0)";
+    let (names, w) = world_after(&glb, sc, 1.0);
+    let alt = names.iter().position(|n| n == "alt").unwrap();
+    // The forearm's origin (2,0,0) swings with the arm to (0,2,0).
+    let o = m_point(&w[alt], [0.0; 3]);
+    assert!(close(o, [0.0, 2.0, 0.0]), "{o:?}");
+    // No shear: its unit axes stay unit length and perpendicular.
+    let (x, y) = (m_dir(&w[alt], [1.0, 0.0, 0.0]), m_dir(&w[alt], [0.0, 1.0, 0.0]));
+    assert!((len(x) - 1.0).abs() < 1e-9 && (len(y) - 1.0).abs() < 1e-9 && dot(x, y).abs() < 1e-9, "{x:?} {y:?}");
+    // At rest nothing moved: the attached part keeps its place.
+    let (_, w0) = world_after(&glb, sc, 0.0);
+    assert!(close(m_point(&w0[alt], [0.0; 3]), [2.0, 0.0, 0.0]));
+    let ust = names.iter().position(|n| n == "ust").unwrap();
+    let shape = names.iter().position(|n| n == "ust_sekil").expect("the scaled mesh moved to a shape child");
+    assert!(close(m_dir(&w0[shape], [1.0, 0.0, 0.0]), [2.0, 0.0, 0.0]) && close(m_point(&w0[ust], [0.0; 3]), [0.0; 3]));
+}
+
+#[test]
+fn attach_errors_and_validity() {
+    let glb = cubes(&[("a", [0.0; 3]), ("b", [1.0, 0.0, 0.0]), ("c", [2.0, 0.0, 0.0])], false);
+    let e = |s: &str| animate(&glb, s, &Options::default()).err().unwrap();
+    assert!(e("bağla a -> a").contains("itself"));
+    assert!(e("bağla a -> b\nbağla b -> a").contains("loop"));
+    assert!(e("bağla a").contains("two nodes"));
+    assert!(e("bağla a -> yok").contains("no node named 'yok'"));
+    // A chain alone (no motion) is a valid script, and the result keeps one root per chain.
+    let out = animate(&glb, "attach c to b\nattach b to a", &Options { frames: 0, ..Options::default() }).unwrap();
+    let g = Glb::parse(&out.glb).unwrap();
+    assert_eq!(g.json["scenes"][0]["nodes"], json!([0]));
+}

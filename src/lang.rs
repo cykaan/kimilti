@@ -123,6 +123,8 @@ pub struct Script {
     pub duration: Option<f64>,
     pub fps: Option<f64>,
     pub motions: Vec<Motion>,
+    /// `bağla child -> parent` lines: (line, child, parent). The child then moves with the parent.
+    pub attach: Vec<(usize, String, String)>,
 }
 
 /// Lower-case and fold Turkish letters so `Döndür`, `dondur` and `DÖNDÜR` all match.
@@ -392,6 +394,18 @@ pub fn parse(src: &str) -> Result<Script, String> {
         }
         let err = |e: String| format!("line {n}: {e}");
         let first = fold(line.split_whitespace().next().unwrap_or(""));
+        if matches!(first.as_str(), "bagla" | "attach" | "parent") {
+            let rest = line[line.find(char::is_whitespace).unwrap_or(line.len())..].trim();
+            let parts: Vec<&str> = rest
+                .split(|c: char| c.is_whitespace() || c == '→')
+                .filter(|w| !w.is_empty() && !matches!(*w, "->" | "to" | "=>"))
+                .collect();
+            let [child, parent] = parts.as_slice() else {
+                return Err(err("bağla/attach takes two nodes: bağla ön_kol -> üst_kol (ön_kol moves with üst_kol)".into()));
+            };
+            sc.attach.push((n, child.trim_matches('"').to_string(), parent.trim_matches('"').to_string()));
+            continue;
+        }
         if !line.contains(':') {
             let val = line.split_whitespace().nth(1).ok_or_else(|| err(format!("'{line}' needs a value")))?;
             match first.as_str() {
@@ -420,7 +434,7 @@ pub fn parse(src: &str) -> Result<Script, String> {
         }
         sc.motions.push(parse_motion(n, node, body).map_err(err)?);
     }
-    if sc.motions.is_empty() {
+    if sc.motions.is_empty() && sc.attach.is_empty() {
         return Err("script has no motions (write lines like  kapi: döndür z 90, 0..1)".into());
     }
     Ok(sc)

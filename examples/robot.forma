@@ -1,0 +1,6 @@
+zemin = box(6, 6, 0.1) | mat("zemin", color=(0.75, 0.75, 0.72)) | move(0, 0, -0.05)
+taban = cyl(0.6, 0.3) | mat("koyu", color=(0.2, 0.22, 0.26)) | move(0, 0, 0.15)
+govde = box(0.5, 0.5, 0.8) | mat("turuncu", color=(0.95, 0.5, 0.1)) | move(0, 0, 0.7)
+ust_kol = box(1.5, 0.25, 0.25) | mat("turuncu", color=(0.95, 0.5, 0.1)) | move(0.75, 0, 1.1)
+on_kol = box(1.2, 0.2, 0.2) | mat("gri", color=(0.6, 0.62, 0.66)) | move(2.1, 0, 1.1)
+el = box(0.15, 0.35, 0.35) | mat("koyu", color=(0.2, 0.22, 0.26)) | move(2.78, 0, 1.1)

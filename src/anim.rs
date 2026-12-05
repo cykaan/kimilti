@@ -172,14 +172,47 @@ fn scale_to_file(v: V3, zup: bool) -> V3 {
     }
 }
 
+/// A node's world matrix at rest.
+fn rest_world(nodes: &[Node], i: usize) -> M4 {
+    let mut m = local_matrix(&nodes[i]);
+    let mut p = nodes[i].parent;
+    while let Some(j) = p {
+        m = m_mul(&local_matrix(&nodes[j]), &m);
+        p = nodes[j].parent;
+    }
+    m
+}
+
 fn local_matrix(n: &Node) -> M4 {
     m_trs(n.t, n.r, n.s)
 }
 
-/// Bounds of a node's own geometry in its parent's space.
-fn node_bounds(glb: &Glb, n: &Node) -> Option<(V3, V3)> {
-    let (lo, hi) = glb.mesh_bounds(n.mesh?)?;
-    let m = local_matrix(n);
+/// Bounds of a node's own geometry in its parent's space: its mesh, or for a node kipir split
+/// (see `Glb::reparent`) the mesh on its shape child. Attached parts below it do not count, so
+/// a joint still turns about its own shape.
+fn node_bounds(glb: &Glb, nodes: &[Node], i: usize) -> Option<(V3, V3)> {
+    own_bounds(glb, nodes, i, &M_ID)
+}
+
+fn own_bounds(glb: &Glb, nodes: &[Node], i: usize, parent: &M4) -> Option<(V3, V3)> {
+    let m = m_mul(parent, &local_matrix(&nodes[i]));
+    let mut acc = nodes[i].mesh.and_then(|mi| glb.mesh_bounds(mi)).map(|b| box_through(&m, b));
+    for (c, cn) in nodes.iter().enumerate() {
+        let shape = glb.json["nodes"][c]["extras"]["kipir_shape"].as_bool() == Some(true);
+        if cn.parent == Some(i) && shape {
+            if let Some(b) = own_bounds(glb, nodes, c, &m) {
+                acc = Some(match acc {
+                    None => b,
+                    Some(a) => ([0, 1, 2].map(|k| a.0[k].min(b.0[k])), [0, 1, 2].map(|k| a.1[k].max(b.1[k]))),
+                });
+            }
+        }
+    }
+    acc
+}
+
+/// Axis-aligned box around box `(lo, hi)` after transform `m`.
+fn box_through(m: &M4, (lo, hi): (V3, V3)) -> (V3, V3) {
     let mut a = [f64::INFINITY; 3];
     let mut b = [f64::NEG_INFINITY; 3];
     for i in 0..8 {
@@ -188,16 +221,16 @@ fn node_bounds(glb: &Glb, n: &Node) -> Option<(V3, V3)> {
             if i & 2 == 0 { lo[1] } else { hi[1] },
             if i & 4 == 0 { lo[2] } else { hi[2] },
         ];
-        let p = m_point(&m, c);
+        let p = m_point(m, c);
         for k in 0..3 {
             a[k] = a[k].min(p[k]);
             b[k] = b[k].max(p[k]);
         }
     }
-    Some((a, b))
+    (a, b)
 }
 
-fn find_node(nodes: &[Node], name: &str) -> Result<usize, String> {
+pub fn find_node(nodes: &[Node], name: &str) -> Result<usize, String> {
     let hits: Vec<usize> = nodes.iter().enumerate().filter(|(_, n)| n.name == name).map(|(i, _)| i).collect();
     match hits.as_slice() {
         [i] => Ok(*i),
@@ -236,6 +269,7 @@ pub fn plan(glb: &Glb, script: &Script, zup: bool) -> Result<(Plan, Vec<String>)
     let duration = match script.duration {
         Some(d) => d,
         None if finite_end > 0.0 => finite_end,
+        None if script.motions.is_empty() => 1.0,
         None => return Err("tekrar/repeat without a count needs a length: add a line like  süre 4".into()),
     };
     let fps = script.fps.unwrap_or(30.0);
@@ -258,10 +292,15 @@ pub fn plan(glb: &Glb, script: &Script, zup: bool) -> Result<(Plan, Vec<String>)
             (None, true) => 2,
             (None, false) => 1,
         };
+        // Script coordinates are the scene's (world, at rest); a node attached to a parent moves
+        // in that parent's frame, so its points and directions are taken into it.
+        let inv = nodes[ni].parent.and_then(|p| m_inverse(&rest_world(&nodes, p))).unwrap_or(M_ID);
+        let pt = |p: V3| m_point(&inv, to_file(p, zup));
+        let vc = |v: V3| m_dir(&inv, to_file(v, zup));
         let pivot = match &m.pivot {
-            Pivot::Point(p) => to_file(*p, zup),
+            Pivot::Point(p) => pt(*p),
             Pivot::Origin => nodes[ni].t,
-            other => match node_bounds(glb, &nodes[ni]) {
+            other => match node_bounds(glb, &nodes, ni) {
                 Some((lo, hi)) => {
                     let mut c = scale(add(lo, hi), 0.5);
                     match other {
@@ -275,11 +314,11 @@ pub fn plan(glb: &Glb, script: &Script, zup: bool) -> Result<(Plan, Vec<String>)
             },
         };
         let kind = match &m.kind {
-            Kind::Move(a, b) => Kind::Move(to_file(*a, zup), to_file(*b, zup)),
-            Kind::Rotate(ax, a, b) => Kind::Rotate(to_file(*ax, zup), *a, *b),
+            Kind::Move(a, b) => Kind::Move(vc(*a), vc(*b)),
+            Kind::Rotate(ax, a, b) => Kind::Rotate(norm(vc(*ax)), *a, *b),
             Kind::Scale(a, b) => Kind::Scale(scale_to_file(*a, zup), scale_to_file(*b, zup)),
             Kind::Path(p) => Kind::Path(Path {
-                points: p.points.iter().map(|&q| to_file(q, zup)).collect(),
+                points: p.points.iter().map(|&q| vc(q)).collect(),
                 closed: p.closed,
                 face: p.face.map(|f| to_file(f, zup)),
             }),
@@ -290,7 +329,7 @@ pub fn plan(glb: &Glb, script: &Script, zup: bool) -> Result<(Plan, Vec<String>)
                 let is_camera = glb.json["nodes"][ni].get("camera").is_some();
                 let front = l.front.map(|f| to_file(f, zup)).unwrap_or(if is_camera { [0.0, 0.0, -1.0] } else { [1.0, 0.0, 0.0] });
                 let target = match &l.at {
-                    LookAt::Point(p) => AimTarget::Point(to_file(*p, zup)),
+                    LookAt::Point(p) => AimTarget::Point(pt(*p)),
                     LookAt::Node(name) => {
                         let ti = find_node(&nodes, name).map_err(at)?;
                         if ti == ni {
@@ -302,7 +341,7 @@ pub fn plan(glb: &Glb, script: &Script, zup: bool) -> Result<(Plan, Vec<String>)
                                 m.line, m.node
                             ));
                         }
-                        let centre = node_bounds(glb, &nodes[ti]).map(|(lo, hi)| scale(add(lo, hi), 0.5)).unwrap_or(nodes[ti].t);
+                        let centre = node_bounds(glb, &nodes, ti).map(|(lo, hi)| scale(add(lo, hi), 0.5)).unwrap_or(nodes[ti].t);
                         AimTarget::Node(ti, sub(centre, nodes[ti].t))
                     }
                 };
@@ -518,6 +557,9 @@ impl Plan {
                 samplers.push(json!({"input": in_acc, "output": out_acc, "interpolation": "LINEAR"}));
                 channels.push(json!({"sampler": samplers.len() - 1, "target": {"node": ni, "path": path}}));
             }
+        }
+        if channels.is_empty() {
+            return 0; // nothing moves (e.g. only bağla lines): glTF forbids an empty animation
         }
         let obj = glb.json.as_object_mut().expect("object");
         let anims = obj.entry("animations").or_insert_with(|| json!([])).as_array_mut().expect("array");

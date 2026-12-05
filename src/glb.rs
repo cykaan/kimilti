@@ -92,6 +92,99 @@ impl Glb {
         out
     }
 
+    /// Give a scaled node's scale to a new child node that carries its mesh, so the node itself is
+    /// unscaled. Children attached under a non-uniformly scaled node would otherwise be sheared
+    /// when they rotate (glTF has no way to stop scale from passing down).
+    fn split_scale(&mut self, i: usize) -> Result<(), String> {
+        let nodes = self.nodes()?;
+        let n = &nodes[i];
+        if n.s.iter().all(|&k| (k - 1.0).abs() < 1e-9) {
+            return Ok(());
+        }
+        let sm = m_trs([0.0; 3], QI, n.s);
+        // Existing children were placed under the scaled node: put that scale into them.
+        for c in self.json["nodes"][i]["children"].as_array().cloned().unwrap_or_default() {
+            let Some(c) = c.as_u64().map(|c| c as usize) else { continue };
+            let cn = &nodes[c];
+            let (t, r, s) = m_decompose(&m_mul(&sm, &m_trs(cn.t, cn.r, cn.s)));
+            let o = self.json["nodes"][c].as_object_mut().ok_or("bad node")?;
+            o.remove("matrix");
+            o.insert("translation".into(), json!(t));
+            o.insert("rotation".into(), json!(r));
+            o.insert("scale".into(), json!(s));
+        }
+        let mut shape = json!({"name": format!("{}_sekil", n.name), "scale": n.s, "extras": {"kipir_shape": true}});
+        let node = self.json["nodes"][i].as_object_mut().ok_or("bad node")?;
+        if let Some(m) = node.remove("mesh") {
+            shape["mesh"] = m;
+        }
+        node.remove("matrix");
+        node.insert("translation".into(), json!(n.t));
+        node.insert("rotation".into(), json!(n.r));
+        node.insert("scale".into(), json!([1.0, 1.0, 1.0]));
+        let arr = self.json["nodes"].as_array_mut().ok_or("no nodes")?;
+        arr.push(shape);
+        let k = arr.len() - 1;
+        match self.json["nodes"][i].get_mut("children").and_then(Value::as_array_mut) {
+            Some(ch) => ch.push(json!(k)),
+            None => self.json["nodes"][i]["children"] = json!([k]),
+        }
+        Ok(())
+    }
+
+    /// Make node `child` a child of node `parent`, keeping where it is in the world.
+    pub fn reparent(&mut self, child: usize, parent: usize) -> Result<(), String> {
+        self.split_scale(parent)?;
+        let nodes = self.nodes()?;
+        if child == parent {
+            return Err("a node cannot be attached to itself".into());
+        }
+        // Refuse loops: the parent must not sit below the child.
+        let mut p = Some(parent);
+        while let Some(i) = p {
+            if i == child {
+                return Err(format!("'{}' is already below '{}'; attaching would make a loop", nodes[parent].name, nodes[child].name));
+            }
+            p = nodes[i].parent;
+        }
+        let world = |i: usize| -> M4 {
+            let mut m = m_trs(nodes[i].t, nodes[i].r, nodes[i].s);
+            let mut p = nodes[i].parent;
+            while let Some(j) = p {
+                m = m_mul(&m_trs(nodes[j].t, nodes[j].r, nodes[j].s), &m);
+                p = nodes[j].parent;
+            }
+            m
+        };
+        let inv = m_inverse(&world(parent)).ok_or("the parent node has a zero scale")?;
+        let (t, r, s) = m_decompose(&m_mul(&inv, &world(child)));
+        let child_v = serde_json::json!(child);
+        // Unhook the child from its old parent and from the scene roots.
+        if let Some(old) = nodes[child].parent {
+            if let Some(ch) = self.json["nodes"][old]["children"].as_array_mut() {
+                ch.retain(|c| c != &child_v);
+            }
+        }
+        if let Some(scenes) = self.json["scenes"].as_array_mut() {
+            for sc in scenes {
+                if let Some(roots) = sc["nodes"].as_array_mut() {
+                    roots.retain(|c| c != &child_v);
+                }
+            }
+        }
+        let pn = &mut self.json["nodes"][parent];
+        match pn.get_mut("children").and_then(Value::as_array_mut) {
+            Some(ch) => ch.push(child_v),
+            None => pn["children"] = json!([child]),
+        }
+        let cn = self.json["nodes"][child].as_object_mut().ok_or("bad node")?;
+        cn.remove("matrix");
+        cn.insert("translation".into(), json!(t));
+        cn.insert("rotation".into(), json!(r));
+        cn.insert("scale".into(), json!(s));
+        Ok(())
+    }
+
     fn arr(&self, key: &str) -> &[Value] {
         self.json.get(key).and_then(Value::as_array).map(Vec::as_slice).unwrap_or(&[])
     }

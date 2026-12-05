@@ -150,3 +150,30 @@ pub fn m_decompose(m: &M4) -> (V3, Q, V3) {
     };
     (t, q_norm(q), s)
 }
+
+/// Inverse of an affine matrix (last row 0 0 0 1); `None` when it is singular.
+pub fn m_inverse(m: &M4) -> Option<M4> {
+    let a = |r: usize, c: usize| m[c * 4 + r];
+    let det = a(0, 0) * (a(1, 1) * a(2, 2) - a(1, 2) * a(2, 1)) - a(0, 1) * (a(1, 0) * a(2, 2) - a(1, 2) * a(2, 0))
+        + a(0, 2) * (a(1, 0) * a(2, 1) - a(1, 1) * a(2, 0));
+    if det.abs() < 1e-15 || !det.is_finite() {
+        return None;
+    }
+    let inv_det = 1.0 / det;
+    let i: [[f64; 3]; 3] = std::array::from_fn(|r| {
+        std::array::from_fn(|c| {
+            let (r1, r2) = ((c + 1) % 3, (c + 2) % 3);
+            let (c1, c2) = ((r + 1) % 3, (r + 2) % 3);
+            (a(r1, c1) * a(r2, c2) - a(r1, c2) * a(r2, c1)) * inv_det
+        })
+    });
+    let t = [m[12], m[13], m[14]];
+    let mut o = M_ID;
+    for (r, row) in i.iter().enumerate() {
+        for (c, v) in row.iter().enumerate() {
+            o[c * 4 + r] = *v;
+        }
+        o[12 + r] = -(row[0] * t[0] + row[1] * t[1] + row[2] * t[2]);
+    }
+    Some(o)
+}
