@@ -6,7 +6,7 @@ kipir — add motion to .glb scenes from a short script (companion to Forma-TR)
 
 USAGE:
   kipir anim <scene.glb> <script.kpr|-> -o <out.glb> [-p preview.png] [--frames 8] [--cell 256]
-             [--gif preview.gif] [--gif-fps 15] [--gif-size 320] [--camera <node>]
+             [--gif preview.gif] [--gif-fps 15] [--gif-size 320] [--camera <node>] [--clip <name>]
              [--zup|--yup] [--name kipir] [--json]
   kipir nodes <scene.glb> [--json]     list the node names a script can move
   kipir spec                           print the script language
@@ -84,6 +84,7 @@ fn run(args: &[String]) -> Result<(), Fail> {
                     "--name" => opts.name = val(a)?,
                     "-g" | "--gif" => gif_path = Some(val(a)?),
                     "-c" | "--camera" | "--kamera" => opts.camera = Some(val(a)?),
+                    "--clip" | "--klip" => opts.clip = Some(val(a)?),
                     "--gif-fps" => gif_fps = val(a)?.parse().map_err(|_| usage("--gif-fps needs a number".into()))?,
                     "--gif-size" => gif_size = val(a)?.parse().map_err(|_| usage("--gif-size needs a whole number".into()))?,
                     "--zup" => opts.zup = Some(true),
@@ -122,7 +123,8 @@ fn run(args: &[String]) -> Result<(), Fail> {
                 println!(
                     "{}",
                     serde_json::json!({"ok": true, "ms": ms, "duration": r.duration, "fps": r.fps, "keyframes": r.keys,
-                        "nodes": nodes, "warnings": r.warnings, "out": out, "preview": preview, "gif": gif_path})
+                        "nodes": nodes, "warnings": r.warnings, "out": out, "preview": preview, "gif": gif_path,
+                        "clips": r.clips.iter().map(|(n, d, k)| serde_json::json!({"name": n, "duration": d, "keyframes": k})).collect::<Vec<_>>()})
                 );
             } else {
                 println!(
@@ -132,6 +134,10 @@ fn run(args: &[String]) -> Result<(), Fail> {
                     r.nodes.len(),
                     r.keys
                 );
+                if r.clips.len() > 1 {
+                    let list: Vec<String> = r.clips.iter().map(|(n, d, _)| format!("{n} ({d}s)")).collect();
+                    println!("clips: {}", list.join(", "));
+                }
                 for (n, m, p) in &r.nodes {
                     println!("- {n}: {m} motion(s), {p} play(s)");
                 }

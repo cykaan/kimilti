@@ -95,7 +95,9 @@ pub struct Path {
 
 #[derive(Debug, Clone, PartialEq)]
 pub enum Pivot {
-    /// Centre of the node's own geometry (default).
+    /// Default: the joint with the parent for attached parts, else the centre of the geometry.
+    Auto,
+    /// Centre of the node's own geometry.
     Center,
     Bottom,
     Top,
@@ -129,6 +131,9 @@ pub struct Script {
     pub bones: Vec<Bone>,
     /// `deri mesh_node bone bone ...` lines: (line, node, bones).
     pub skins: Vec<(usize, String, Vec<String>)>,
+    /// Named clips (`klip yürü`): each has its own süre, fps and motions. Lines before the
+    /// first `klip` line form the default, unnamed clip.
+    pub clips: Vec<(String, Script)>,
 }
 
 #[derive(Debug, Clone)]
@@ -315,7 +320,7 @@ fn parse_motion(line_no: usize, node: &str, body: &str) -> Result<Motion, String
         start: 0.0,
         end: None,
         ease: Ease::Linear,
-        pivot: Pivot::Center,
+        pivot: Pivot::Auto,
         repeat: None,
         pingpong: false,
     };
@@ -407,6 +412,23 @@ pub fn parse(src: &str) -> Result<Script, String> {
         }
         let err = |e: String| format!("line {n}: {e}");
         let first = fold(line.split_whitespace().next().unwrap_or(""));
+        if matches!(first.as_str(), "klip" | "clip") && !line.contains(':') {
+            let name = line[line.find(char::is_whitespace).unwrap_or(line.len())..].trim().trim_matches('"');
+            if name.is_empty() {
+                return Err(err("klip/clip needs a name: klip yürü".into()));
+            }
+            if sc.clips.iter().any(|(c, _)| c == name) {
+                return Err(err(format!("clip '{name}' is defined twice")));
+            }
+            sc.clips.push((name.to_string(), Script::default()));
+            continue;
+        }
+        // Timed lines go to the clip being written, if any.
+        let target: &mut Script = match sc.clips.last_mut() {
+            Some((_, c)) => c,
+            None => &mut sc,
+        };
+        let _ = &target;
         if matches!(first.as_str(), "kemik" | "bone") {
             let rest = line[line.find(char::is_whitespace).unwrap_or(line.len())..].trim();
             let (body, parent) = match rest.split_once("->").or_else(|| rest.split_once('→')) {
@@ -459,14 +481,14 @@ pub fn parse(src: &str) -> Result<Script, String> {
                     if d <= 0.0 || d > 3600.0 {
                         return Err(err("süre/duration must be between 0 and 3600 seconds".into()));
                     }
-                    sc.duration = Some(d);
+                    target.duration = Some(d);
                 }
                 "fps" | "kare" => {
                     let f = num(val).map_err(err)?;
                     if !(1.0..=240.0).contains(&f) {
                         return Err(err("fps must be between 1 and 240".into()));
                     }
-                    sc.fps = Some(f);
+                    target.fps = Some(f);
                 }
                 _ => return Err(err(format!("expected 'node: motion' or süre/fps, got '{line}'"))),
             }
@@ -477,9 +499,12 @@ pub fn parse(src: &str) -> Result<Script, String> {
         if node.is_empty() {
             return Err(err("missing node name before ':'".into()));
         }
-        sc.motions.push(parse_motion(n, node, body).map_err(err)?);
+        target.motions.push(parse_motion(n, node, body).map_err(err)?);
     }
-    if sc.motions.is_empty() && sc.attach.is_empty() && sc.bones.is_empty() {
+    if let Some((name, _)) = sc.clips.iter().find(|(_, c)| c.motions.is_empty()) {
+        return Err(format!("clip '{name}' has no motions"));
+    }
+    if sc.motions.is_empty() && sc.attach.is_empty() && sc.bones.is_empty() && sc.clips.is_empty() {
         return Err("script has no motions (write lines like  kapi: döndür z 90, 0..1)".into());
     }
     Ok(sc)

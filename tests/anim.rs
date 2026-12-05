@@ -442,3 +442,38 @@ fn skin_errors() {
     assert!(e("kemik a (0,0,0) (1,0,0)\nderi kol: b").contains("no bone named 'b'"));
     assert!(e("kemik a (0,0,0) (1,0,0)\nderi kol").contains("part and its bones"));
 }
+
+#[test]
+fn clips_become_separate_animations() {
+    let glb = cubes(&[("a", [0.0; 3]), ("b", [2.0, 0.0, 0.0])], false);
+    let sc = "klip yuru\nsüre 2\na: git (1,0,0), 0..2\nklip zipla\nb: git (0,1,0), 0..0.5, git-gel";
+    let out = animate(&glb, sc, &Options { frames: 0, ..Options::default() }).unwrap();
+    let g = Glb::parse(&out.glb).unwrap();
+    let names: Vec<&str> = g.json["animations"].as_array().unwrap().iter().map(|a| a["name"].as_str().unwrap()).collect();
+    assert_eq!(names, ["yuru", "zipla"]);
+    assert_eq!(out.report.clips.iter().map(|c| c.1).collect::<Vec<_>>(), [2.0, 1.0]);
+    // The preview follows the chosen clip.
+    let opts = Options { frames: 0, clip: Some("zipla".into()), ..Options::default() };
+    assert_eq!(animate(&glb, sc, &opts).unwrap().report.duration, 1.0);
+    let opts = Options { frames: 0, clip: Some("yok".into()), ..Options::default() };
+    let err = animate(&glb, sc, &opts).err().unwrap();
+    assert!(err.contains("no clip named 'yok'") && err.contains("yuru"), "{err}");
+    // Top-level motions stay a clip of their own, named after --name.
+    let out = animate(&glb, "a: git (1,0,0)\nklip ek\nb: git (1,0,0)", &Options { frames: 0, ..Options::default() }).unwrap();
+    assert_eq!(out.report.clips.iter().map(|c| c.0.as_str()).collect::<Vec<_>>(), ["kipir", "ek"]);
+    let e = |s: &str| animate(&glb, s, &Options::default()).err().unwrap();
+    assert!(e("klip bos\nklip dolu\na: git (1,0,0)").contains("clip 'bos' has no motions"));
+    assert!(e("klip x\na: git (1,0,0)\nklip x\nb: git (1,0,0)").contains("twice"));
+}
+
+#[test]
+fn attached_part_turns_about_its_joint_by_default() {
+    // Two unit cubes side by side along X: b is attached to a and meets it at x = 1.
+    let glb = cubes(&[("a", [0.0; 3]), ("b", [1.0, 0.0, 0.0])], false);
+    let sc = "bağla b -> a\nb: döndür z 0 90, 0..1";
+    let (names, w) = world_after(&glb, sc, 1.0);
+    let b = names.iter().position(|n| n == "b").unwrap();
+    // Turning about the shared face's centre (1, 0.5, 0.5): the far corner (2,0,0) ends at (1.5,1.5,0).
+    let far = m_point(&w[b], [1.0, 0.0, 0.0]);
+    assert!(close(far, [1.5, 1.5, 0.0]), "{far:?}");
+}

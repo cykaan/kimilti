@@ -27,6 +27,8 @@ masa: ölçekle 1 1.15, 3..4, sek, menteşe=alt
 - Forma dosyalarında koordinatlar Forma'daki gibidir (Z yukarı, metre).
 - Kare kare önizleme PNG'si: ajan kendi işini görerek kontrol eder.
 - İskelet zinciri: `bağla on_kol -> ust_kol` ile parçalar birbirine bağlanır; üst kol dönünce ön kol ve el de onunla döner. Koordinatlar yine sahnedeki gibi yazılır. Örnek: `examples/robot.kpr`, `examples/robot.gif`.
+- Klipler: `klip bekle`, `klip selamla`, `klip tara` ile aynı dosyaya ayrı animasyonlar yazılır; oyun motoru hangisini isterse onu oynatır. `--clip selamla` önizlemeyi o klipten çizer. Örnek: `examples/robot_klipler.kpr`.
+- Bağlı parçalar varsayılan olarak ebeveyniyle buluştukları yerden (eklemden) döner; menteşe yazmak gerekmez.
 - Esnek deri: tek parça bir gövde kemiklerle bükülür. `kemik ust_kol (0,0,1.1) (1.35,0,1.1)`, `kemik on_kol (1.35,0,1.1) (2.7,0,1.1) -> ust_kol`, `deri kol: ust_kol on_kol` — ağırlıklar otomatik hesaplanır, kol dirsekten kıvrılır. Örnek: `examples/kol.kpr`, `examples/kol.gif`.
 - Kamera: forma-tr'nin `camera(...)` ile koyduğu kameralar da hareket ettirilebilir; `kam: bak araba` ile hep bir nesneye (ya da noktaya) bakar. `--camera kam` önizlemeyi o kameranın gözünden çizer. Örnek: `examples/pist_kamera.kpr`, `examples/pist_kamera.gif`.
 - Hareketli GIF önizleme (`--gif`, `--gif-fps`, `--gif-size`): döngüde oynar, telefonda da açılır. Örnekler: `examples/oda.gif`, `examples/pist.gif`.

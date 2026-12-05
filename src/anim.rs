@@ -154,6 +154,8 @@ pub struct Report {
     /// (node name, motions on it, number of plays)
     pub nodes: Vec<(String, usize, usize)>,
     pub warnings: Vec<String>,
+    /// Every clip written: (name, duration in seconds, keyframes).
+    pub clips: Vec<(String, f64, usize)>,
 }
 
 /// Script coordinates -> file coordinates. Forma scripts are Z-up; glTF files are Y-up.
@@ -297,7 +299,23 @@ pub fn plan(glb: &Glb, script: &Script, zup: bool) -> Result<(Plan, Vec<String>)
         let inv = nodes[ni].parent.and_then(|p| m_inverse(&rest_world(&nodes, p))).unwrap_or(M_ID);
         let pt = |p: V3| m_point(&inv, to_file(p, zup));
         let vc = |v: V3| m_dir(&inv, to_file(v, zup));
+        let joint = || -> Option<V3> {
+            // Where an attached part meets its parent: the middle of their overlap (or of the gap)
+            // on each axis, in the parent's frame.
+            let p = nodes[ni].parent?;
+            if glb.json["nodes"][p]["extras"]["kipir_bone"].as_bool() == Some(true) {
+                return None;
+            }
+            let child = node_bounds(glb, &nodes, ni)?;
+            let to_local = m_inverse(&local_matrix(&nodes[p]))?;
+            let par = own_bounds(glb, &nodes, p, &to_local)?;
+            Some(std::array::from_fn(|k| {
+                let (lo, hi) = (child.0[k].max(par.0[k]), child.1[k].min(par.1[k]));
+                0.5 * (lo + hi)
+            }))
+        };
         let pivot = match &m.pivot {
+            Pivot::Auto if joint().is_some() => joint().expect("checked"),
             Pivot::Point(p) => pt(*p),
             Pivot::Origin => nodes[ni].t,
             other => match node_bounds(glb, &nodes, ni) {
@@ -577,7 +595,7 @@ impl Plan {
                 (name.clone(), motions, tr.moves.len() + tr.rots.len() + tr.scales.len())
             })
             .collect();
-        Report { duration: self.duration, fps: self.fps, keys, nodes, warnings }
+        Report { duration: self.duration, fps: self.fps, keys, nodes, warnings, clips: Vec::new() }
     }
 }
 

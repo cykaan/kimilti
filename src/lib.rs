@@ -34,11 +34,13 @@ pub struct Options {
     pub gif: Option<(f64, usize)>,
     /// Preview through this camera node instead of the fixed iso view.
     pub camera: Option<String>,
+    /// Which clip the previews show (default: the first).
+    pub clip: Option<String>,
 }
 
 impl Default for Options {
     fn default() -> Self {
-        Options { zup: None, frames: 8, cell: 256, name: "kipir".into(), gif: None, camera: None }
+        Options { zup: None, frames: 8, cell: 256, name: "kipir".into(), gif: None, camera: None, clip: None }
     }
 }
 
@@ -83,8 +85,29 @@ pub fn animate(glb_bytes: &[u8], script_src: &str, opts: &Options) -> Result<Out
             .collect::<Result<Vec<_>, _>>()?;
         glb.skin_node(ni, &list).map_err(at)?;
     }
-    let (plan, warnings) = anim::plan(&glb, &script, zup)?;
-    let keys = plan.bake(&mut glb, &opts.name);
+    // Clips: the default one (lines before any `klip`) unless it is empty and named clips exist.
+    let mut clips: Vec<(String, &lang::Script)> = Vec::new();
+    if !script.motions.is_empty() || script.clips.is_empty() {
+        clips.push((opts.name.clone(), &script));
+    }
+    clips.extend(script.clips.iter().map(|(n, c)| (n.clone(), c)));
+    let shown = match &opts.clip {
+        Some(want) => clips
+            .iter()
+            .position(|(n, _)| n == want)
+            .ok_or_else(|| format!("no clip named '{want}' (clips: {})", clips.iter().map(|c| c.0.as_str()).collect::<Vec<_>>().join(", ")))?,
+        None => 0,
+    };
+    let mut plans = Vec::with_capacity(clips.len());
+    for (name, clip) in &clips {
+        let (plan, warnings) = anim::plan(&glb, clip, zup).map_err(|e| if clips.len() > 1 { format!("clip '{name}': {e}") } else { e })?;
+        plans.push((plan, warnings));
+    }
+    let mut written = Vec::new();
+    for ((name, _), (plan, _)) in clips.iter().zip(&plans) {
+        written.push((name.clone(), plan.duration, plan.bake(&mut glb, name)));
+    }
+    let (plan, warnings) = plans.swap_remove(shown);
     let view = match &opts.camera {
         Some(c) => render::View::Camera(c.clone()),
         None => render::View::Iso(ISO_VIEW),
@@ -98,7 +121,8 @@ pub fn animate(glb_bytes: &[u8], script_src: &str, opts: &Options) -> Result<Out
         Some((fps, size)) => Some(render::animated_gif(&glb, &plan, fps, size, &view)?),
         None => None,
     };
-    let report = plan.report(keys, warnings, &script);
+    let mut report = plan.report(written[shown].2, warnings, clips[shown].1);
+    report.clips = written;
     Ok(Output { glb: glb.to_bytes(), preview, gif, report })
 }
 
@@ -112,6 +136,8 @@ pub const SPEC: &str = "\
 kipir script: one motion per line, Turkish or English keywords. Coordinates are Forma's (Z-up, metres)
 for Forma files, else the file's own. Every motion is relative to the node's rest pose.
   süre|duration <s>            length of the animation (default: end of the last motion)
+  klip|clip <name>             start a separate animation (walk, run, idle...); süre, fps and
+                               motions below it belong to it. Preview one with --clip <name>
   bağla|attach <child> -> <parent>   bone chain: the child moves and turns with the parent
   kemik|bone <name> (head) (tail) [-> <parent bone>]   a bone; it turns about its head
   deri|skin <part>: <bone> <bone> ...  bend one-piece <part> with these bones (weights automatic)
@@ -125,7 +151,8 @@ for Forma files, else the file's own. Every motion is relative to the node's res
 options after commas:  a..b (seconds; or just b = 0..b; default whole length)
   ease: doğrusal|linear  yumuşak|smooth  hızlan|ease-in  yavaşla|ease-out  sek|bounce  aniden|step
   tekrar|repeat (until the end) or tekrar=N    git-gel|pingpong (there and back)
-  menteşe|pivot=(x,y,z) | merkez|center (default) | alt|bottom | üst|top | köken|origin
+  menteşe|pivot=(x,y,z) | merkez|center | (default: the joint with the parent for attached
+  parts, else the centre) | alt|bottom | üst|top | köken|origin
   yol/path only: kapalı|closed (loop back to the first point)   dön|face[=axis] (turn to face
   the way it moves; the axis is the node's front, default x, e.g. dön=y or dön=-x)
 Points (pivots, look targets) and offsets are written in scene coordinates even for attached

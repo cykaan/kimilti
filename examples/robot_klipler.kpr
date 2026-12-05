@@ -1,0 +1,19 @@
+# Aynı robot için üç ayrı klip: oyun motoru hangisini isterse onu oynatır.
+bağla ust_kol -> govde
+bağla on_kol -> ust_kol
+bağla el -> on_kol
+
+klip bekle
+süre 2
+el: döndür x 0 20, 0..1, yumuşak, git-gel
+
+klip selamla
+süre 2
+ust_kol: döndür y 0 -50, 0..0.5, yumuşak
+on_kol: döndür y 0 70, 0..0.5, yumuşak
+el: döndür x -40 40, 0.5..1, yumuşak, git-gel
+
+klip tara
+süre 4
+govde: döndür z -90 90, 0..2, yumuşak, git-gel
+ust_kol: döndür y 0 -20, 0..1, yumuşak, git-gel, tekrar
