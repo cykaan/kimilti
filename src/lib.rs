@@ -46,12 +46,42 @@ pub fn animate(glb_bytes: &[u8], script_src: &str, opts: &Options) -> Result<Out
     let script = lang::parse(script_src)?;
     let mut glb = glb::Glb::parse(glb_bytes)?;
     let zup = opts.zup.unwrap_or_else(|| glb.from_forma());
+    // Bones first (so bağla and motions can name them), then attachments, then skins.
+    let to_file = |v: math::V3| if zup { [v[0], v[2], -v[1]] } else { v };
+    let mut bone_ix: std::collections::HashMap<String, (usize, math::V3, math::V3)> = std::collections::HashMap::new();
+    for b in &script.bones {
+        let at = |e: String| format!("line {}: {e}", b.line);
+        let nodes = glb.nodes()?;
+        if bone_ix.contains_key(&b.name) || nodes.iter().any(|n| n.name == b.name) {
+            return Err(at(format!("there is already a node or bone named '{}'", b.name)));
+        }
+        let parent = match &b.parent {
+            Some(p) => Some(bone_ix.get(p).map(|&(i, h, _)| (i, h)).ok_or_else(|| at(format!("parent bone '{p}' must be defined above")))?),
+            None => None,
+        };
+        let (head, tail) = (to_file(b.head), to_file(b.tail));
+        let i = glb.add_bone(&b.name, head, parent);
+        bone_ix.insert(b.name.clone(), (i, head, tail));
+    }
     for (line, child, parent) in &script.attach {
         let nodes = glb.nodes()?;
         let at = |e: String| format!("line {line}: {e}");
         let ci = anim::find_node(&nodes, child).map_err(at)?;
         let pi = anim::find_node(&nodes, parent).map_err(at)?;
         glb.reparent(ci, pi).map_err(at)?;
+    }
+    for (line, node, bones) in &script.skins {
+        let at = |e: String| format!("line {line}: {e}");
+        let nodes = glb.nodes()?;
+        let ni = anim::find_node(&nodes, node).map_err(at)?;
+        if glb.json["nodes"][ni].get("skin").is_some() {
+            return Err(at(format!("'{node}' already has a skin")));
+        }
+        let list = bones
+            .iter()
+            .map(|b| bone_ix.get(b).copied().ok_or_else(|| at(format!("no bone named '{b}' (define it with a kemik line)"))))
+            .collect::<Result<Vec<_>, _>>()?;
+        glb.skin_node(ni, &list).map_err(at)?;
     }
     let (plan, warnings) = anim::plan(&glb, &script, zup)?;
     let keys = plan.bake(&mut glb, &opts.name);
@@ -83,6 +113,8 @@ kipir script: one motion per line, Turkish or English keywords. Coordinates are 
 for Forma files, else the file's own. Every motion is relative to the node's rest pose.
   süre|duration <s>            length of the animation (default: end of the last motion)
   bağla|attach <child> -> <parent>   bone chain: the child moves and turns with the parent
+  kemik|bone <name> (head) (tail) [-> <parent bone>]   a bone; it turns about its head
+  deri|skin <part>: <bone> <bone> ...  bend one-piece <part> with these bones (weights automatic)
   fps <n>                      keyframes per second when baking (default 30)
   <node>: git|move [(from)] (to)          offset, default from (0,0,0)
   <node>: yol|path (p1) (p2) (p3) ...      smooth curve through the points, constant speed

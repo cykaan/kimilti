@@ -387,3 +387,58 @@ fn attach_errors_and_validity() {
     let g = Glb::parse(&out.glb).unwrap();
     assert_eq!(g.json["scenes"][0]["nodes"], json!([0]));
 }
+
+/// A thin strip along +X from 0 to 2 (non-indexed triangles), as one node named "kol".
+fn strip() -> Vec<u8> {
+    let mut g = Glb { json: json!({"asset": {"version": "2.0"}}), bin: Vec::new() };
+    let mut pos = Vec::new();
+    for k in 0..8 {
+        let (x0, x1) = (k as f32 * 0.25, (k + 1) as f32 * 0.25);
+        pos.extend([x0, 0.0, 0.0, x1, 0.0, 0.0, x1, 0.1, 0.0, x0, 0.0, 0.0, x1, 0.1, 0.0, x0, 0.1, 0.0]);
+    }
+    let a = g.push_floats(&pos, "VEC3", true);
+    g.json["meshes"] = json!([{"primitives": [{"attributes": {"POSITION": a}}]}]);
+    g.json["nodes"] = json!([{"name": "kol", "mesh": 0}]);
+    g.json["scenes"] = json!([{"nodes": [0]}]);
+    g.to_bytes()
+}
+
+#[test]
+fn skinned_strip_bends_at_the_elbow() {
+    let sc = "kemik ust (0,0,0) (1,0,0)\nkemik alt (1,0,0) (2,0,0) -> ust\nderi kol: ust alt\nalt: döndür z 0 90, 0..1";
+    let out = animate(&strip(), sc, &Options { frames: 0, ..Options::default() }).unwrap();
+    let g = Glb::parse(&out.glb).unwrap();
+    assert_eq!(g.json["skins"][0]["joints"].as_array().unwrap().len(), 2);
+    let prims = g.mesh_prims(g.json["nodes"][0]["mesh"].as_u64().unwrap() as usize).unwrap();
+    let sk = prims[0].skin.as_ref().unwrap();
+    for (_, w) in sk {
+        assert!((w.iter().sum::<f32>() - 1.0).abs() < 1e-5);
+    }
+    // Pose at t=1 through the skin, the way a viewer does it.
+    let script = parse(sc).unwrap();
+    let (p, _) = plan(&g, &script, false).unwrap();
+    let world = p.world_at(1.0);
+    let (joints, ibm) = g.skin_of(0).unwrap().unwrap();
+    let pose = |i: usize| -> V3 {
+        let (j, w) = sk[i];
+        (0..4).fold([0.0; 3], |o, k| {
+            let m = m_mul(&world[joints[j[k] as usize]], &ibm[j[k] as usize]);
+            add(o, scale(m_point(&m, prims[0].pos[i]), w[k] as f64))
+        })
+    };
+    // The tip (2,0,0) swings up to (1,1,0); the shoulder end (0,0,0) stays.
+    let tip = (0..prims[0].pos.len()).find(|&i| close(prims[0].pos[i], [2.0, 0.0, 0.0])).unwrap();
+    let root = (0..prims[0].pos.len()).find(|&i| close(prims[0].pos[i], [0.0, 0.0, 0.0])).unwrap();
+    assert!(close(pose(tip), [1.0, 1.0, 0.0]), "{:?}", pose(tip));
+    assert!(close(pose(root), [0.0; 3]));
+}
+
+#[test]
+fn skin_errors() {
+    let e = |s: &str| animate(&strip(), s, &Options::default()).err().unwrap();
+    assert!(e("kemik a (0,0,0) (0,0,0)").contains("must differ"));
+    assert!(e("kemik a (0,0,0) (1,0,0) -> b").contains("must be defined above"));
+    assert!(e("kemik kol (0,0,0) (1,0,0)").contains("already a node"));
+    assert!(e("kemik a (0,0,0) (1,0,0)\nderi kol: b").contains("no bone named 'b'"));
+    assert!(e("kemik a (0,0,0) (1,0,0)\nderi kol").contains("part and its bones"));
+}

@@ -27,10 +27,15 @@ pub struct Node {
 }
 
 /// One drawable triangle list: positions in mesh space, indices, base colour (linear RGBA).
+/// A skin's joint nodes and their inverse bind matrices.
+pub type SkinData = (Vec<usize>, Vec<M4>);
+
 pub struct Prim {
     pub pos: Vec<V3>,
     pub idx: Vec<[u32; 3]>,
     pub color: [f64; 4],
+    /// Skinning: up to four joint slots (indices into the node's skin) and weights per vertex.
+    pub skin: Option<Vec<([u16; 4], [f32; 4])>>,
 }
 
 fn u32_at(b: &[u8], o: usize) -> u32 {
@@ -324,7 +329,23 @@ impl Glb {
                     }
                 }
             }
-            out.push(Prim { pos, idx, color });
+            let skin = match (p["attributes"]["JOINTS_0"].as_u64(), p["attributes"]["WEIGHTS_0"].as_u64()) {
+                (Some(j), Some(w)) => {
+                    let j = self.accessor_f32(j as usize, 4)?;
+                    let w = self.accessor_f32(w as usize, 4)?;
+                    if j.len() != pos.len() * 4 || w.len() != pos.len() * 4 {
+                        return Err("JOINTS_0/WEIGHTS_0 do not match POSITION".into());
+                    }
+                    Some(
+                        j.chunks_exact(4)
+                            .zip(w.chunks_exact(4))
+                            .map(|(j, w)| ([0, 1, 2, 3].map(|k| j[k] as u16), [0, 1, 2, 3].map(|k| w[k] as f32)))
+                            .collect(),
+                    )
+                }
+                _ => None,
+            };
+            out.push(Prim { pos, idx, color, skin });
         }
         Ok(out)
     }
@@ -342,6 +363,193 @@ impl Glb {
             }
         }
         (lo[0] <= hi[0]).then_some((lo, hi))
+    }
+
+    /// Joints and inverse bind matrices of node `ni`'s skin, if it has one.
+    pub fn skin_of(&self, ni: usize) -> Result<Option<SkinData>, String> {
+        let Some(si) = self.json["nodes"][ni]["skin"].as_u64() else { return Ok(None) };
+        let skin = self.arr("skins").get(si as usize).ok_or("skin index out of range")?;
+        let joints: Vec<usize> = skin["joints"]
+            .as_array()
+            .ok_or("skin without joints")?
+            .iter()
+            .map(|j| j.as_u64().map(|j| j as usize).ok_or("bad joint"))
+            .collect::<Result<_, _>>()?;
+        let ibm = match skin.get("inverseBindMatrices").and_then(Value::as_u64) {
+            Some(a) => {
+                let f = self.accessor_f32(a as usize, 16)?;
+                f.chunks_exact(16).map(|c| std::array::from_fn(|k| c[k])).collect()
+            }
+            None => vec![M_ID; joints.len()],
+        };
+        if ibm.len() != joints.len() || joints.iter().any(|&j| j >= self.arr("nodes").len()) {
+            return Err("skin joints and bind matrices do not match".into());
+        }
+        Ok(Some((joints, ibm)))
+    }
+
+    /// Append raw little-endian data as a new bufferView + accessor; returns the accessor index.
+    /// Vertex data is marked as such (`target` 34962), as glTF asks.
+    fn push_raw(&mut self, bytes: &[u8], count: usize, ctype: u32, kind: &str, bounds: Option<(Vec<f32>, Vec<f32>)>) -> usize {
+        while !self.bin.len().is_multiple_of(4) {
+            self.bin.push(0);
+        }
+        let offset = self.bin.len();
+        self.bin.extend_from_slice(bytes);
+        let obj = self.json.as_object_mut().expect("object");
+        let views = obj.entry("bufferViews").or_insert_with(|| json!([])).as_array_mut().expect("array");
+        let mut bv = json!({"buffer": 0, "byteOffset": offset, "byteLength": bytes.len()});
+        if kind != "MAT4" {
+            bv["target"] = json!(34962);
+        }
+        views.push(bv);
+        let view = views.len() - 1;
+        let mut acc = json!({"bufferView": view, "componentType": ctype, "count": count, "type": kind});
+        if let Some((lo, hi)) = bounds {
+            acc["min"] = json!(lo);
+            acc["max"] = json!(hi);
+        }
+        let accs = obj.entry("accessors").or_insert_with(|| json!([])).as_array_mut().expect("array");
+        accs.push(acc);
+        let n = accs.len() - 1;
+        self.sync_buffer_len();
+        n
+    }
+
+    /// Add a bone: an empty node with its joint at `head` (file coordinates, scene space), under
+    /// bone node `parent` if given (bones are unrotated at rest, so offsets add up). Returns its index.
+    pub fn add_bone(&mut self, name: &str, head: V3, parent: Option<(usize, V3)>) -> usize {
+        let t = match parent {
+            Some((_, ph)) => sub(head, ph),
+            None => head,
+        };
+        let arr = self.json.as_object_mut().expect("object").entry("nodes").or_insert_with(|| json!([])).as_array_mut().expect("array");
+        arr.push(json!({"name": name, "translation": t, "extras": {"kipir_bone": true}}));
+        let i = arr.len() - 1;
+        match parent {
+            Some((p, _)) => match self.json["nodes"][p].get_mut("children").and_then(Value::as_array_mut) {
+                Some(ch) => ch.push(json!(i)),
+                None => self.json["nodes"][p]["children"] = json!([i]),
+            },
+            None => {
+                let scene = self.json["scene"].as_u64().unwrap_or(0) as usize;
+                if self.json["scenes"].as_array().is_none_or(|s| s.is_empty()) {
+                    self.json["scenes"] = json!([{"nodes": []}]);
+                }
+                match self.json["scenes"][scene].get_mut("nodes").and_then(Value::as_array_mut) {
+                    Some(r) => r.push(json!(i)),
+                    None => self.json["scenes"][scene]["nodes"] = json!([i]),
+                }
+            }
+        }
+        i
+    }
+
+    /// Skin mesh node `ni` to `bones` (node index, head, tail in scene space, file axes). The mesh
+    /// is copied with its vertices baked into scene space (the node becomes an unmoved root), and
+    /// each vertex is weighted to its nearest bones by distance to their head-tail segments.
+    pub fn skin_node(&mut self, ni: usize, bones: &[(usize, V3, V3)]) -> Result<(), String> {
+        let nodes = self.nodes()?;
+        let n = &nodes[ni];
+        let mi = n.mesh.ok_or_else(|| format!("'{}' has no mesh to skin", n.name))?;
+        if bones.is_empty() || bones.len() > 255 {
+            return Err("deri/skin needs 1 to 255 bones".into());
+        }
+        // The node's world matrix at rest.
+        let mut world = m_trs(n.t, n.r, n.s);
+        let mut p = n.parent;
+        while let Some(j) = p {
+            world = m_mul(&m_trs(nodes[j].t, nodes[j].r, nodes[j].s), &world);
+            p = nodes[j].parent;
+        }
+        let normal_m = m_inverse(&world).ok_or("the mesh node has a zero scale")?;
+        let mesh = self.json["meshes"][mi].clone();
+        let mut new_prims = Vec::new();
+        for prim in mesh["primitives"].as_array().cloned().unwrap_or_default() {
+            let mut prim = prim;
+            let Some(pa) = prim["attributes"]["POSITION"].as_u64() else { continue };
+            let pos: Vec<V3> = self.accessor_f32(pa as usize, 3)?.chunks_exact(3).map(|c| m_point(&world, [c[0], c[1], c[2]])).collect();
+            let mut pbytes = Vec::with_capacity(pos.len() * 12);
+            let (mut lo, mut hi) = (vec![f32::INFINITY; 3], vec![f32::NEG_INFINITY; 3]);
+            for v in &pos {
+                for k in 0..3 {
+                    let x = v[k] as f32;
+                    lo[k] = lo[k].min(x);
+                    hi[k] = hi[k].max(x);
+                    pbytes.extend_from_slice(&x.to_le_bytes());
+                }
+            }
+            prim["attributes"]["POSITION"] = json!(self.push_raw(&pbytes, pos.len(), 5126, "VEC3", Some((lo, hi))));
+            if let Some(na) = prim["attributes"]["NORMAL"].as_u64() {
+                let nrm = self.accessor_f32(na as usize, 3)?;
+                let mut nb = Vec::with_capacity(nrm.len() * 4);
+                for c in nrm.chunks_exact(3) {
+                    // Inverse-transpose: normals stay perpendicular under non-uniform scale.
+                    let v = [
+                        normal_m[0] * c[0] + normal_m[1] * c[1] + normal_m[2] * c[2],
+                        normal_m[4] * c[0] + normal_m[5] * c[1] + normal_m[6] * c[2],
+                        normal_m[8] * c[0] + normal_m[9] * c[1] + normal_m[10] * c[2],
+                    ];
+                    for x in norm(v) {
+                        nb.extend_from_slice(&(x as f32).to_le_bytes());
+                    }
+                }
+                prim["attributes"]["NORMAL"] = json!(self.push_raw(&nb, nrm.len() / 3, 5126, "VEC3", None));
+            }
+            if let Some(o) = prim["attributes"].as_object_mut() {
+                o.remove("TANGENT");
+            }
+            let mut jb = Vec::with_capacity(pos.len() * 8);
+            let mut wb = Vec::with_capacity(pos.len() * 16);
+            for v in &pos {
+                let (j, w) = bone_weights(*v, bones);
+                for x in j {
+                    jb.extend_from_slice(&x.to_le_bytes());
+                }
+                for x in w {
+                    wb.extend_from_slice(&x.to_le_bytes());
+                }
+            }
+            prim["attributes"]["JOINTS_0"] = json!(self.push_raw(&jb, pos.len(), 5123, "VEC4", None));
+            prim["attributes"]["WEIGHTS_0"] = json!(self.push_raw(&wb, pos.len(), 5126, "VEC4", None));
+            new_prims.push(prim);
+        }
+        if new_prims.is_empty() {
+            return Err(format!("'{}' has no triangles to skin", n.name));
+        }
+        // Inverse bind matrices: bones are unrotated at rest, so each is a translation by -head.
+        let mut ib = Vec::with_capacity(bones.len() * 64);
+        for (_, head, _) in bones {
+            let m = m_trs(scale(*head, -1.0), QI, [1.0; 3]);
+            for x in m {
+                ib.extend_from_slice(&(x as f32).to_le_bytes());
+            }
+        }
+        let ibm = self.push_raw(&ib, bones.len(), 5126, "MAT4", None);
+        let mut new_mesh = mesh.clone();
+        new_mesh["primitives"] = json!(new_prims);
+        new_mesh["name"] = json!(format!("{}_deri", mesh["name"].as_str().unwrap_or(&n.name)));
+        // Replace the mesh in place when only this node uses it; otherwise add a copy.
+        let shared = nodes.iter().enumerate().any(|(k, o)| k != ni && o.mesh == Some(mi));
+        let meshes = self.json["meshes"].as_array_mut().ok_or("no meshes")?;
+        let new_mi = if shared {
+            meshes.push(new_mesh);
+            meshes.len() - 1
+        } else {
+            meshes[mi] = new_mesh;
+            mi
+        };
+        let skins = self.json.as_object_mut().expect("object").entry("skins").or_insert_with(|| json!([])).as_array_mut().expect("array");
+        skins.push(json!({"joints": bones.iter().map(|b| b.0).collect::<Vec<_>>(), "inverseBindMatrices": ibm}));
+        let skin = skins.len() - 1;
+        let node = self.json["nodes"][ni].as_object_mut().ok_or("bad node")?;
+        node.insert("mesh".into(), json!(new_mi));
+        node.insert("skin".into(), json!(skin));
+        node.remove("matrix");
+        node.insert("translation".into(), json!([0.0, 0.0, 0.0]));
+        node.insert("rotation".into(), json!(QI));
+        node.insert("scale".into(), json!([1.0, 1.0, 1.0]));
+        Ok(())
     }
 
     /// Append float data to the binary chunk as a new bufferView + accessor; returns the accessor index.
@@ -392,4 +600,39 @@ impl Glb {
         bufs[0]["byteLength"] = json!(len);
     }
 
+}
+
+/// Up to four nearest bones for a vertex, weighted by inverse fourth power of the distance to each
+/// bone's head-tail segment, so a vertex near a joint blends the two bones that meet there.
+fn bone_weights(v: V3, bones: &[(usize, V3, V3)]) -> ([u16; 4], [f32; 4]) {
+    let mut d: Vec<(f64, usize)> = bones
+        .iter()
+        .enumerate()
+        .map(|(i, &(_, a, b))| {
+            let ab = sub(b, a);
+            let l2 = dot(ab, ab);
+            let t = if l2 > 0.0 { (dot(sub(v, a), ab) / l2).clamp(0.0, 1.0) } else { 0.0 };
+            (len(sub(v, add(a, scale(ab, t)))), i)
+        })
+        .collect();
+    d.sort_by(|x, y| x.0.total_cmp(&y.0));
+    let near = d[0].0.max(1e-6);
+    let mut j = [0u16; 4];
+    let mut w = [0f32; 4];
+    let mut sum = 0.0;
+    for (k, &(dist, i)) in d.iter().take(4).enumerate() {
+        // Ignore bones much farther than the nearest: they should not pull this vertex.
+        let r = dist.max(1e-6) / near;
+        let wt = if r > 3.0 { 0.0 } else { 1.0 / r.powi(4) };
+        j[k] = i as u16;
+        w[k] = wt as f32;
+        sum += wt;
+    }
+    for k in 0..4 {
+        w[k] = (w[k] as f64 / sum) as f32;
+        if w[k] == 0.0 {
+            j[k] = 0; // unused slots must point at joint 0
+        }
+    }
+    (j, w)
 }

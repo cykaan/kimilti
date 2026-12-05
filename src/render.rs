@@ -96,6 +96,8 @@ struct Stage<'a> {
     light: V3,
     /// Looking through a camera node: (node, tan(vertical fov / 2), near plane).
     cam: Option<(usize, f64, f64)>,
+    /// Skinned nodes: joint nodes and inverse bind matrices.
+    skins: HashMap<usize, (Vec<usize>, Vec<M4>)>,
 }
 
 /// Where the preview looks from.
@@ -163,7 +165,13 @@ impl<'a> Stage<'a> {
         let right = norm(cross(fwd, [0.0, 1.0, 0.0]));
         let up = cross(right, fwd);
         let light = norm(add(add(scale(right, 0.4), scale(up, 0.8)), scale(fwd, -0.45)));
-        Ok(Stage { plan, prims, right, up, fwd, light, cam })
+        let mut skins = HashMap::new();
+        for ni in 0..plan.nodes.len() {
+            if let Some(sk) = glb.skin_of(ni)? {
+                skins.insert(ni, sk);
+            }
+        }
+        Ok(Stage { plan, prims, right, up, fwd, light, cam, skins })
     }
 
     fn tris_at(&self, t: f64) -> Vec<Tri> {
@@ -171,8 +179,32 @@ impl<'a> Stage<'a> {
         let mut list = Vec::new();
         for (ni, n) in self.plan.nodes.iter().enumerate() {
             let Some(ps) = n.mesh.and_then(|m| self.prims.get(&m)) else { continue };
+            // A skinned mesh follows its joints: each vertex is the weighted sum of where its
+            // joints carry it (the node's own transform is not used, as glTF specifies).
+            let joint_m: Option<Vec<M4>> = self
+                .skins
+                .get(&ni)
+                .map(|(joints, ibm)| joints.iter().zip(ibm).map(|(&j, b)| m_mul(&world[j], b)).collect());
             for p in ps {
-                let pts: Vec<V3> = p.pos.iter().map(|&v| m_point(&world[ni], v)).collect();
+                let pts: Vec<V3> = match (&joint_m, &p.skin) {
+                    (Some(jm), Some(sk)) => p
+                        .pos
+                        .iter()
+                        .zip(sk)
+                        .map(|(&v, (j, w))| {
+                            let mut o = [0.0; 3];
+                            for k in 0..4 {
+                                if w[k] > 0.0 {
+                                    if let Some(m) = jm.get(j[k] as usize) {
+                                        o = add(o, scale(m_point(m, v), w[k] as f64));
+                                    }
+                                }
+                            }
+                            o
+                        })
+                        .collect(),
+                    _ => p.pos.iter().map(|&v| m_point(&world[ni], v)).collect(),
+                };
                 for tri in &p.idx {
                     list.push(([pts[tri[0] as usize], pts[tri[1] as usize], pts[tri[2] as usize]], p.color));
                 }

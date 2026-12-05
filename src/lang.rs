@@ -125,6 +125,19 @@ pub struct Script {
     pub motions: Vec<Motion>,
     /// `bağla child -> parent` lines: (line, child, parent). The child then moves with the parent.
     pub attach: Vec<(usize, String, String)>,
+    /// `kemik name (head) (tail) [-> parent]` lines.
+    pub bones: Vec<Bone>,
+    /// `deri mesh_node bone bone ...` lines: (line, node, bones).
+    pub skins: Vec<(usize, String, Vec<String>)>,
+}
+
+#[derive(Debug, Clone)]
+pub struct Bone {
+    pub line: usize,
+    pub name: String,
+    pub head: V3,
+    pub tail: V3,
+    pub parent: Option<String>,
 }
 
 /// Lower-case and fold Turkish letters so `Döndür`, `dondur` and `DÖNDÜR` all match.
@@ -394,6 +407,38 @@ pub fn parse(src: &str) -> Result<Script, String> {
         }
         let err = |e: String| format!("line {n}: {e}");
         let first = fold(line.split_whitespace().next().unwrap_or(""));
+        if matches!(first.as_str(), "kemik" | "bone") {
+            let rest = line[line.find(char::is_whitespace).unwrap_or(line.len())..].trim();
+            let (body, parent) = match rest.split_once("->").or_else(|| rest.split_once('→')) {
+                Some((b, p)) => (b.trim(), Some(p.trim().trim_matches('"').to_string())),
+                None => (rest, None),
+            };
+            let w = words(body);
+            let [name, head, tail] = w.as_slice() else {
+                return Err(err("kemik/bone takes a name, a head and a tail point: kemik on_kol (1.5,0,1) (2.7,0,1) -> ust_kol".into()));
+            };
+            let (head, tail) = (vec3(head).map_err(err)?, vec3(tail).map_err(err)?);
+            if crate::math::len(crate::math::sub(tail, head)) < 1e-9 {
+                return Err(err("a bone's head and tail must differ".into()));
+            }
+            if parent.as_deref() == Some("") {
+                return Err(err("missing parent bone after ->".into()));
+            }
+            sc.bones.push(Bone { line: n, name: name.trim_matches('"').to_string(), head, tail, parent });
+            continue;
+        }
+        if matches!(first.as_str(), "deri" | "skin") {
+            let rest = line[line.find(char::is_whitespace).unwrap_or(line.len())..].trim();
+            let w: Vec<&str> = rest
+                .split(|c: char| c.is_whitespace() || c == ',' || c == ':')
+                .filter(|w| !w.is_empty() && *w != "->")
+                .collect();
+            let Some((node, bones)) = w.split_first().filter(|(_, b)| !b.is_empty()) else {
+                return Err(err("deri/skin takes a part and its bones: deri kol: ust_kol on_kol".into()));
+            };
+            sc.skins.push((n, node.trim_matches('"').to_string(), bones.iter().map(|b| b.trim_matches('"').to_string()).collect()));
+            continue;
+        }
         if matches!(first.as_str(), "bagla" | "attach" | "parent") {
             let rest = line[line.find(char::is_whitespace).unwrap_or(line.len())..].trim();
             let parts: Vec<&str> = rest
@@ -434,7 +479,7 @@ pub fn parse(src: &str) -> Result<Script, String> {
         }
         sc.motions.push(parse_motion(n, node, body).map_err(err)?);
     }
-    if sc.motions.is_empty() && sc.attach.is_empty() {
+    if sc.motions.is_empty() && sc.attach.is_empty() && sc.bones.is_empty() {
         return Err("script has no motions (write lines like  kapi: döndür z 90, 0..1)".into());
     }
     Ok(sc)

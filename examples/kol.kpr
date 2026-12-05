@@ -1,0 +1,7 @@
+# Tek parça bir kol, iki kemikle dirsekten kıvrılır (esnek deri).
+süre 3
+kemik ust_kol (0,0,1.1) (1.35,0,1.1)
+kemik on_kol (1.35,0,1.1) (2.7,0,1.1) -> ust_kol
+deri kol: ust_kol on_kol
+ust_kol: döndür y 0 -25, 0..1.5, yumuşak, git-gel
+on_kol: döndür y 0 -95, 0..1.5, yumuşak, git-gel
