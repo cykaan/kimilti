@@ -200,9 +200,9 @@ pub fn analyze(audio: &Audio) -> Result<Song, String> {
     }
     let mut period = fine;
     // Hits a third of the way between the chosen beats but none halfway suggest the real beat
-    // is two thirds as long (the chosen one spans three straight hi-hat steps), unless the bass
-    // drum says otherwise: with triplet hi-hats over a steady kick, the chosen beat is right.
-    let soft_bass = soften(&bass);
+    // is two thirds as long (the chosen one spans three straight hi-hat steps) — or that the
+    // hi-hats really are triplets. How the drums are accented settles it: in twos and fours
+    // (straight) or in threes (triplets).
     let a1 = ac(period);
     if a1 > 0.0 && ac(period / 3.0) > 0.6 * a1 && ac(period / 2.0) < 0.6 * a1 && period * 2.0 / 3.0 >= lo {
         let c = period * 2.0 / 3.0;
@@ -215,9 +215,7 @@ pub fn analyze(audio: &Audio) -> Result<Song, String> {
             }
             l += 0.02;
         }
-        // The kick may come every beat or every other beat (on 1 and 3).
-        let kick = |l: f64| self_similarity(&soft_bass, l).max(self_similarity(&soft_bass, 2.0 * l));
-        if kick(b) >= 0.8 * kick(period) {
+        if grouping(&[&bass, &mid, &treble], period / 3.0, best_phase(&beat, period / 3.0)) == 2 {
             period = b;
         }
     }
@@ -310,18 +308,40 @@ fn soften(raw: &[f64]) -> Vec<f64> {
     (0..raw.len()).map(|i| (0..5).map(|j| k[j] * raw.get((i + j).wrapping_sub(2)).copied().unwrap_or(0.0)).sum()).collect()
 }
 
-/// How alike a curve is to itself shifted by `lag` frames (0..1).
-fn self_similarity(v: &[f64], lag: f64) -> f64 {
-    let n = v.len() as f64 - lag - 1.0;
-    if n <= 0.0 {
-        return 0.0;
+/// Whether hits on a fine grid (`step` frames apart) are accented in twos/fours or in threes:
+/// for each pitch band, how much of the variation between steps is explained by the step's
+/// place in a repeating group, less what chance alone would explain. Returns 2 or 3.
+fn grouping(bands: &[&Vec<f64>], step: f64, phase: f64) -> usize {
+    let strength = |v: &[f64], q: usize| -> f64 {
+        let mut x = Vec::new();
+        let mut t = phase;
+        while t < v.len() as f64 - 1.0 {
+            x.push(peak_near(v, t));
+            t += step;
+        }
+        let n = x.len();
+        if n < 4 * q {
+            return 0.0;
+        }
+        let mean = x.iter().sum::<f64>() / n as f64;
+        let total: f64 = x.iter().map(|a| (a - mean).powi(2)).sum();
+        if total <= 0.0 {
+            return 0.0;
+        }
+        let mut between = 0.0;
+        for r in 0..q {
+            let g: Vec<f64> = x.iter().skip(r).step_by(q).copied().collect();
+            let m = g.iter().sum::<f64>() / g.len() as f64;
+            between += g.len() as f64 * (m - mean).powi(2);
+        }
+        between / total - (q as f64 - 1.0) / (n as f64 - 1.0)
+    };
+    let (mut two, mut three) = (0.0, 0.0);
+    for v in bands {
+        two += [2, 4, 8].map(|q| strength(v, q)).into_iter().fold(0.0, f64::max);
+        three += [3, 6].map(|q| strength(v, q)).into_iter().fold(0.0, f64::max);
     }
-    let (mut s, mut e) = (0.0, 0.0);
-    for i in 0..n as usize {
-        s += v[i] * at(v, i as f64 + lag);
-        e += v[i] * v[i];
-    }
-    if e > 0.0 { s / e } else { 0.0 }
+    if two > three { 2 } else { 3 }
 }
 
 /// Where a comb of beats `period` apart catches the most hits.

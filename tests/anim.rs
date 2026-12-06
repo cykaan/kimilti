@@ -493,8 +493,9 @@ fn ready_made_motions() {
         2.0 * r[2].atan2(r[3]).to_degrees()
     };
     assert!((ang(0.25) - 30.0).abs() < 1e-6 && (ang(0.75) + 30.0).abs() < 1e-6 && ang(1.0).abs() < 1e-6);
-    // nabız: 25% bigger halfway, normal again at the end.
-    assert!((at("top: nabız 0.25, 0..1", 0.5).2[0] - 1.25).abs() < 1e-9);
+    // nabız: 25% bigger right after the beat starts, easing back to normal by the end.
+    assert!((at("top: nabız 0.25, 0..1", 0.08).2[0] - 1.25).abs() < 1e-9);
+    assert!(at("top: nabız 0.25, 0..1", 0.5).2[0] < 1.1);
     assert!((at("top: pulse 0.25, 0..1", 1.0).2[0] - 1.0).abs() < 1e-9);
     // titre: moves a little, never more than the amplitude, rests at both ends.
     let shake: Vec<V3> = (0..=20).map(|k| at("top: titre 0.1, 0..1", k as f64 / 20.0).0).collect();

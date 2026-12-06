@@ -24,6 +24,8 @@ pub enum Ease {
     Hop,
     /// One full swing each way: sin(2πs).
     Wave,
+    /// A beat: up fast right at the start, then easing back down (a heartbeat, a speaker cone).
+    Pulse,
 }
 
 impl Ease {
@@ -43,6 +45,14 @@ impl Ease {
             }
             Ease::Hop => 4.0 * s * (1.0 - s),
             Ease::Wave => (std::f64::consts::TAU * s).sin(),
+            Ease::Pulse => {
+                const ATTACK: f64 = 0.08;
+                if s < ATTACK {
+                    s / ATTACK
+                } else {
+                    ((1.0 - s) / (1.0 - ATTACK)).powi(2)
+                }
+            }
             Ease::Bounce => {
                 // Standard "bounce out".
                 let (n, d) = (7.5625, 2.75);
@@ -471,7 +481,8 @@ fn parse_motion(line_no: usize, node: &str, body: &str, tempo: Option<Tempo>) ->
     };
     // Presets carry their own shape of motion; a time range and tekrar still apply.
     match fold(verb).as_str() {
-        "zipla" | "hopla" | "jump" | "hop" | "nabiz" | "atis" | "pulse" | "beat" => m.ease = Ease::Hop,
+        "zipla" | "hopla" | "jump" | "hop" => m.ease = Ease::Hop,
+        "nabiz" | "atis" | "pulse" | "beat" => m.ease = Ease::Pulse,
         "salla" | "sallan" | "wobble" | "sway" => m.ease = Ease::Wave,
         _ => {}
     }
