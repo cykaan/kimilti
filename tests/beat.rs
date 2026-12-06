@@ -146,3 +146,46 @@ fn reads_mp3_and_finds_its_beat() {
     assert!(kipir::lang::parse("tempo yarım\ntop: zıpla").unwrap_err().contains("--muzik"));
 }
 
+
+/// Hip-hop with triplet hi-hats: kick on 1 and 3, snare on 2 and 4, hats three to a beat.
+fn triplet_song(bpm: f64, first: f64, seconds: f64) -> Vec<u8> {
+    let rate = 22050;
+    let n = (seconds * rate as f64) as usize;
+    let mut seed = 777u32;
+    let mut noise = || {
+        seed = seed.wrapping_mul(1_103_515_245).wrapping_add(12345);
+        (seed >> 9) as f32 / 4_194_304.0 - 1.0
+    };
+    let spb = 60.0 / bpm;
+    let mut x = vec![0.0f32; n];
+    for (i, v) in x.iter_mut().enumerate() {
+        let t = i as f64 / rate as f64;
+        *v = 0.005 * noise();
+        if t < first {
+            continue;
+        }
+        let beat = (t - first) / spb;
+        let k = beat.floor() as i64;
+        let since = (beat - beat.floor()) * spb;
+        if k % 2 == 0 {
+            *v += 0.7 * ((-since * 20.0).exp() * (std::f64::consts::TAU * 55.0 * since).sin()) as f32;
+        } else {
+            *v += 0.4 * (-since * 25.0).exp() as f32 * noise();
+        }
+        let third = ((beat * 3.0) - (beat * 3.0).floor()) * spb / 3.0;
+        *v += 0.12 * (-third * 90.0).exp() as f32 * noise();
+    }
+    wav(rate, &x)
+}
+
+#[test]
+fn triplet_hats_keep_the_kick_tempo() {
+    // Hats three to a beat could pass for straight eighths at 1.5x the tempo; the kick and
+    // snare say otherwise.
+    for (bpm, first) in [(100.0, 0.3), (90.0, 0.1), (110.0, 0.45)] {
+        let s = analyze(&read_wav(&triplet_song(bpm, first, 20.0)).unwrap()).unwrap();
+        let spb = 60.0 / bpm;
+        let d = ((s.tempo.first - first) / spb).rem_euclid(1.0);
+        assert!((s.tempo.bpm - bpm).abs() < 0.6 && d.min(1.0 - d) * spb < 0.03, "{bpm}: {:?}", s.tempo);
+    }
+}
