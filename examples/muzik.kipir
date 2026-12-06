@@ -1,0 +1,14 @@
+zemin = box(8, 3, 0.1) | mat("zemin", color=(0.78, 0.78, 0.74)) | move(0, 0, -0.05)
+top = sphere(0.4) | mat("kirmizi", color=(0.9, 0.15, 0.12)) | move(-3, 0, 0.4)
+tabela = box(0.1, 1.2, 0.8) | add(box(0.1, 0.1, 0.9), at=(0, 0, -0.85)) | mat("sari", color=(0.95, 0.8, 0.2)) | move(-1, 0, 1.3)
+kutu = box(0.8, 0.8, 0.8) | mat("mavi", color=(0.2, 0.45, 0.85)) | move(1, 0, 0.4)
+kalp = sphere(0.45) | mat("pembe", color=(0.95, 0.35, 0.55)) | move(3, 0, 0.45)
+
+
+--- hareket ---
+# Müziğe göre: zamanlar vuruşla yazılır (4v = 4. vuruş). Şarkı --muzik ile verilir;
+# kipir temposunu ve ilk vuruşu kendisi bulur. Süre yazılmazsa şarkı kadar sürer.
+top: zıpla 1, 0v..1v, tekrar
+kalp: nabız 0.3, 0v..1v, tekrar
+tabela: salla x 20, 0v..4v, menteşe=alt, tekrar
+kutu: döndür z 90, 0v..2v, yumuşak, tekrar

@@ -1,0 +1,343 @@
+//! Finding the beat of a song: read a `.wav`, measure where the sound gets suddenly louder
+//! (drum hits, plucked notes), and find the steady pulse in those moments.
+//!
+//! Only uncompressed WAV is read (8/16/24/32-bit PCM or 32/64-bit float); other formats can be
+//! converted with any audio tool first.
+
+/// A song's pulse: beats per minute and when the first beat falls.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct Tempo {
+    pub bpm: f64,
+    /// Time of the first beat, in seconds (less than one beat in).
+    pub first: f64,
+}
+
+impl Tempo {
+    /// Seconds per beat.
+    pub fn spb(&self) -> f64 {
+        60.0 / self.bpm
+    }
+}
+
+/// What the analysis found.
+#[derive(Debug, Clone, Copy)]
+pub struct Song {
+    pub tempo: Tempo,
+    /// Length of the song in seconds.
+    pub length: f64,
+}
+
+/// Mono samples and their rate.
+#[derive(Debug)]
+pub struct Audio {
+    pub rate: u32,
+    pub samples: Vec<f32>,
+}
+
+const MAX_SECONDS: f64 = 3600.0;
+
+/// Reads an uncompressed `.wav` and mixes it down to one channel.
+pub fn read_wav(b: &[u8]) -> Result<Audio, String> {
+    if b.len() < 12 || &b[0..4] != b"RIFF" || &b[8..12] != b"WAVE" {
+        return Err("not a WAV file (only uncompressed .wav is read; convert mp3/ogg to wav first)".into());
+    }
+    let u16_at = |i: usize| u16::from_le_bytes([b[i], b[i + 1]]);
+    let u32_at = |i: usize| u32::from_le_bytes([b[i], b[i + 1], b[i + 2], b[i + 3]]);
+    let (mut fmt, mut data) = (None, None);
+    let mut i = 12;
+    while i + 8 <= b.len() {
+        let size = u32_at(i + 4) as usize;
+        let body = i + 8;
+        let end = body.saturating_add(size).min(b.len());
+        match &b[i..i + 4] {
+            b"fmt " if end - body >= 16 => fmt = Some(body),
+            b"data" => data = Some((body, end)),
+            _ => {}
+        }
+        i = body.saturating_add(size).saturating_add(size & 1);
+    }
+    let f = fmt.ok_or("WAV file has no format chunk")?;
+    let (d0, d1) = data.ok_or("WAV file has no sound data")?;
+    let mut format = u16_at(f);
+    let channels = u16_at(f + 2) as usize;
+    let rate = u32_at(f + 4);
+    let bits = u16_at(f + 14) as usize;
+    if format == 0xFFFE && f + 26 <= b.len() {
+        format = u16_at(f + 24); // extensible: the real format is the sub-format's first two bytes
+    }
+    if channels == 0 || !(4000..=384_000).contains(&rate) {
+        return Err(format!("unusual WAV: {channels} channels at {rate} Hz"));
+    }
+    let width = bits / 8;
+    let sample = |p: usize| -> Option<f32> {
+        let s = &b[p..p + width];
+        Some(match (format, bits) {
+            (1, 8) => (s[0] as f32 - 128.0) / 128.0,
+            (1, 16) => i16::from_le_bytes([s[0], s[1]]) as f32 / 32768.0,
+            (1, 24) => (i32::from_le_bytes([0, s[0], s[1], s[2]]) >> 8) as f32 / 8_388_608.0,
+            (1, 32) => i32::from_le_bytes([s[0], s[1], s[2], s[3]]) as f32 / 2_147_483_648.0,
+            (3, 32) => f32::from_le_bytes([s[0], s[1], s[2], s[3]]),
+            (3, 64) => f64::from_le_bytes([s[0], s[1], s[2], s[3], s[4], s[5], s[6], s[7]]) as f32,
+            _ => return None,
+        })
+    };
+    if !matches!((format, bits), (1, 8 | 16 | 24 | 32) | (3, 32 | 64)) {
+        return Err(format!("WAV sample format not supported (format {format}, {bits} bits); use 16-bit PCM"));
+    }
+    let frame = width * channels;
+    let n = (d1 - d0) / frame;
+    if n as f64 / rate as f64 > MAX_SECONDS {
+        return Err("song is longer than an hour".into());
+    }
+    let mut samples = Vec::with_capacity(n);
+    for k in 0..n {
+        let p = d0 + k * frame;
+        let mut acc = 0.0;
+        for c in 0..channels {
+            let v = sample(p + c * width).unwrap_or(0.0);
+            acc += if v.is_finite() { v } else { 0.0 };
+        }
+        samples.push(acc / channels as f32);
+    }
+    Ok(Audio { rate, samples })
+}
+
+/// Frames per second of the loudness-jump curve.
+const ENV_RATE: f64 = 100.0;
+
+/// Finds the tempo and first beat of a song.
+pub fn analyze(audio: &Audio) -> Result<Song, String> {
+    let length = audio.samples.len() as f64 / audio.rate as f64;
+    let [bass, mid, treble] = onsets(audio);
+    // Tempo from every kind of hit; where the beat falls, from the drums that usually mark it
+    // (bass first, then the middle), so hi-hats between beats do not pull it off by half a beat.
+    let raw: Vec<f64> = (0..bass.len()).map(|i| bass[i] + mid[i] + treble[i]).collect();
+    // Softened a little, so hits a fraction of a frame apart still line up.
+    let env: Vec<f64> = (0..raw.len())
+        .map(|i| {
+            let k = [0.06, 0.24, 0.4, 0.24, 0.06];
+            (0..5).map(|j| k[j] * raw.get((i + j).wrapping_sub(2)).copied().unwrap_or(0.0)).sum()
+        })
+        .collect();
+    let beat: Vec<f64> = (0..bass.len()).map(|i| 2.0 * bass[i] + mid[i] + 0.5 * treble[i]).collect();
+    if length < 2.0 || env.len() < (ENV_RATE * 2.0) as usize || env.iter().all(|&v| v <= 0.0) {
+        return Err("song is too short or too quiet to find a beat (needs a few seconds of sound)".into());
+    }
+    // Self-similarity of the curve at a time shift: high when hits repeat that far apart.
+    let ac = |lag: f64| -> f64 {
+        let mut s = 0.0;
+        let n = env.len() as f64 - lag;
+        let mut i = 0usize;
+        while (i as f64) < n - 1.0 {
+            s += env[i] * at(&env, i as f64 + lag);
+            i += 1;
+        }
+        s / n.max(1.0)
+    };
+    // Score a beat length by how well the hits repeat at it and its multiples, gently
+    // preferring tempos near 120 bpm (where most songs sit) to its halves and doubles.
+    let score = |lag: f64| -> f64 {
+        let bpm = 60.0 * ENV_RATE / lag;
+        let prior = (-0.5 * ((bpm / 120.0).log2() / 0.9).powi(2)).exp();
+        let comb: f64 = (1..=4).map(|k| ac(lag * k as f64) / k as f64).sum();
+        comb * prior
+    };
+    let (lo, hi) = (60.0 * ENV_RATE / 200.0, 60.0 * ENV_RATE / 60.0);
+    let mut best = (lo, f64::MIN);
+    let mut lag = lo;
+    while lag <= hi {
+        let s = score(lag);
+        if s > best.1 {
+            best = (lag, s);
+        }
+        lag += 0.5;
+    }
+    // Refine around the best coarse lag.
+    let (mut fine, mut fs) = best;
+    let mut l = best.0 - 0.5;
+    while l <= best.0 + 0.5 {
+        let s = score(l);
+        if s > fs {
+            (fine, fs) = (l, s);
+        }
+        l += 0.02;
+    }
+    let mut period = fine;
+    // Hits a third of the way between the chosen beats but none halfway suggest the real beat
+    // is two thirds as long (the chosen one spans three hi-hat steps); take that instead.
+    let a1 = ac(period);
+    if a1 > 0.0 && ac(period / 3.0) > 0.6 * a1 && ac(period / 2.0) < 0.6 * a1 && period * 2.0 / 3.0 >= lo {
+        let c = period * 2.0 / 3.0;
+        let (mut b, mut bs) = (c, f64::MIN);
+        let mut l = c - 0.5;
+        while l <= c + 0.5 {
+            let s = score(l);
+            if s > bs {
+                (b, bs) = (l, s);
+            }
+            l += 0.02;
+        }
+        period = b;
+    }
+    // Phase: where a comb of that spacing catches the most hits.
+    let mut ph = (0.0, f64::MIN);
+    let mut p = 0.0;
+    while p < period {
+        let mut s = 0.0;
+        let mut t = p;
+        while t < beat.len() as f64 - 1.0 {
+            // The strongest hit within a few hundredths of a second, so a tempo that is a
+            // hair off does not lose the beat late in the song.
+            let (a, b) = ((t - 2.0).max(0.0) as usize, ((t + 2.0) as usize).min(beat.len() - 1));
+            s += beat[a..=b].iter().cloned().fold(0.0, f64::max);
+            t += period;
+        }
+        if s > ph.1 {
+            ph = (p, s);
+        }
+        p += 0.25;
+    }
+    // Refine: take the strongest hit near each predicted beat and fit a straight line
+    // (beat number -> time) through them.
+    let (mut pts, mut k, mut t) = (Vec::new(), 0usize, ph.0);
+    while t < beat.len() as f64 - 1.0 {
+        let (a, b) = ((t - period * 0.2).max(0.0) as usize, ((t + period * 0.2) as usize).min(beat.len() - 1));
+        if let Some(i) = (a..=b).max_by(|&i, &j| beat[i].total_cmp(&beat[j])).filter(|&i| beat[i] > 0.0) {
+            // Sub-frame peak position from the neighbours.
+            let (l, c, r) = (beat[i.saturating_sub(1)], beat[i], beat[(i + 1).min(beat.len() - 1)]);
+            let d = l - 2.0 * c + r;
+            let off = if d.abs() > 1e-12 { (0.5 * (l - r) / d).clamp(-0.5, 0.5) } else { 0.0 };
+            pts.push((k as f64, i as f64 + off, c));
+        }
+        k += 1;
+        t += period;
+    }
+    let (mut period, mut phase) = (period, ph.0);
+    let wsum: f64 = pts.iter().map(|p| p.2).sum();
+    if pts.len() >= 4 && wsum > 0.0 {
+        let mk = pts.iter().map(|p| p.2 * p.0).sum::<f64>() / wsum;
+        let mt = pts.iter().map(|p| p.2 * p.1).sum::<f64>() / wsum;
+        let skk: f64 = pts.iter().map(|p| p.2 * (p.0 - mk).powi(2)).sum();
+        let skt: f64 = pts.iter().map(|p| p.2 * (p.0 - mk) * (p.1 - mt)).sum();
+        if skk > 0.0 {
+            let slope = skt / skk;
+            if (slope / period - 1.0).abs() < 0.05 {
+                period = slope;
+                phase = (mt - slope * mk).rem_euclid(period);
+            }
+        }
+    }
+    // A beat a hair before the start is the beat at the very start.
+    if period - phase < 3.0 {
+        phase = 0.0;
+    }
+    Ok(Song { tempo: Tempo { bpm: 60.0 * ENV_RATE / period, first: phase / ENV_RATE }, length })
+}
+
+/// Linear interpolation into `v` at a fractional index.
+fn at(v: &[f64], x: f64) -> f64 {
+    let i = x.floor() as usize;
+    if i + 1 >= v.len() {
+        return v.last().copied().unwrap_or(0.0);
+    }
+    let f = x - i as f64;
+    v[i] * (1.0 - f) + v[i + 1] * f
+}
+
+/// How sharply the sound gets louder, ENV_RATE times a second, in three pitch ranges (bass,
+/// middle, treble): for each pitch band, how much louder it got since the last moment (steady
+/// notes and chords add nothing, hits add a lot), less its local average, scaled to an average of 1.
+fn onsets(a: &Audio) -> [Vec<f64>; 3] {
+    let hop = (a.rate as f64 / ENV_RATE).max(1.0) as usize;
+    let size = if a.rate > 24_000 { 2048 } else { 1024 };
+    let x = &a.samples;
+    let frames = x.len() / hop;
+    let window: Vec<f64> = (0..size).map(|i| 0.5 - 0.5 * (std::f64::consts::TAU * i as f64 / size as f64).cos()).collect();
+    let bins = size / 2;
+    let hz = a.rate as f64 / size as f64;
+    let band = |k: usize| match k as f64 * hz {
+        f if f < 200.0 => 0,
+        f if f < 2000.0 => 1,
+        _ => 2,
+    };
+    let mut prev = vec![0.0; bins];
+    let mut flux: [Vec<f64>; 3] = std::array::from_fn(|_| Vec::with_capacity(frames));
+    let (mut re, mut im) = (vec![0.0; size], vec![0.0; size]);
+    for f in 0..frames {
+        let centre = f * hop;
+        for i in 0..size {
+            let j = (centre + i).checked_sub(size / 2);
+            re[i] = j.and_then(|j| x.get(j)).map(|&v| v as f64 * window[i]).unwrap_or(0.0);
+            im[i] = 0.0;
+        }
+        fft(&mut re, &mut im);
+        let mut sum = [0.0; 3];
+        for k in 1..bins {
+            let mag = (1.0 + 100.0 * (re[k] * re[k] + im[k] * im[k]).sqrt()).ln();
+            sum[band(k)] += (mag - prev[k]).max(0.0);
+            prev[k] = mag;
+        }
+        for b in 0..3 {
+            flux[b].push(if f == 0 { 0.0 } else { sum[b] });
+        }
+    }
+    for v in &mut flux {
+        detrend(v);
+    }
+    flux
+}
+
+/// Removes the average over the surrounding ~0.25 s so only clear jumps stay, then scales the
+/// curve to an average of 1 (a silent curve stays all zero).
+fn detrend(v: &mut [f64]) {
+    let n = v.len();
+    let w = (ENV_RATE * 0.125) as usize;
+    let mut pre = vec![0.0; n + 1];
+    for i in 0..n {
+        pre[i + 1] = pre[i] + v[i];
+    }
+    for (i, x) in v.iter_mut().enumerate() {
+        let (a, b) = (i.saturating_sub(w), (i + w + 1).min(n));
+        *x = (*x - (pre[b] - pre[a]) / (b - a) as f64).max(0.0);
+    }
+    let mean = v.iter().sum::<f64>() / n.max(1) as f64;
+    if mean > 1e-9 {
+        v.iter_mut().for_each(|x| *x /= mean);
+    }
+}
+
+/// In-place radix-2 FFT (length a power of two).
+fn fft(re: &mut [f64], im: &mut [f64]) {
+    let n = re.len();
+    let mut j = 0;
+    for i in 1..n {
+        let mut bit = n >> 1;
+        while j & bit != 0 {
+            j ^= bit;
+            bit >>= 1;
+        }
+        j |= bit;
+        if i < j {
+            re.swap(i, j);
+            im.swap(i, j);
+        }
+    }
+    let mut len = 2;
+    while len <= n {
+        let ang = -std::f64::consts::TAU / len as f64;
+        let (wr, wi) = (ang.cos(), ang.sin());
+        for start in (0..n).step_by(len) {
+            let (mut cr, mut ci) = (1.0, 0.0);
+            for k in 0..len / 2 {
+                let (a, b) = (start + k, start + k + len / 2);
+                let (tr, ti) = (re[b] * cr - im[b] * ci, re[b] * ci + im[b] * cr);
+                re[b] = re[a] - tr;
+                im[b] = im[a] - ti;
+                re[a] += tr;
+                im[a] += ti;
+                (cr, ci) = (cr * wr - ci * wi, cr * wi + ci * wr);
+            }
+        }
+        len <<= 1;
+    }
+}

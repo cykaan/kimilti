@@ -10,6 +10,7 @@
 //! ```
 
 use crate::math::V3;
+pub use crate::beat::Tempo;
 
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub enum Ease {
@@ -214,6 +215,8 @@ pub struct Script {
     pub bones: Vec<Bone>,
     /// `deri mesh_node bone bone ...` lines: (line, node, bones).
     pub skins: Vec<(usize, String, Vec<String>)>,
+    /// The beat that times written in beats (`4v`) count from: a `tempo` line, or the song's.
+    pub tempo: Option<Tempo>,
     /// Named clips (`klip yürü`): each has its own süre, fps and motions. Lines before the
     /// first `klip` line form the default, unnamed clip.
     pub clips: Vec<(String, Script)>,
@@ -311,6 +314,36 @@ fn num(w: &str) -> Result<f64, String> {
         .ok_or_else(|| format!("'{w}' is not a number"))
 }
 
+/// A count of beats written like `4v`, `4vuruş` or `4beat`.
+fn beats(w: &str) -> Option<f64> {
+    let f = fold(w.trim());
+    let n = ["vuruslar", "vurus", "beats", "beat", "v", "b"].iter().find_map(|s| f.strip_suffix(s))?;
+    n.trim().parse::<f64>().ok().filter(|v| v.is_finite())
+}
+
+fn need_tempo(w: &str, tempo: Option<Tempo>) -> Result<Tempo, String> {
+    tempo.ok_or_else(|| format!("'{w}' counts beats; add a line like  tempo 120  first, or give a song with --muzik song.wav"))
+}
+
+/// A moment: seconds, or a beat number (`8v` = the 8th beat after the first one).
+fn time_at(w: &str, tempo: Option<Tempo>) -> Result<f64, String> {
+    match beats(w) {
+        Some(n) => {
+            let t = need_tempo(w, tempo)?;
+            Ok(t.first + n * t.spb())
+        }
+        None => num(w),
+    }
+}
+
+/// A length of time: seconds, or a number of beats.
+fn time_len(w: &str, tempo: Option<Tempo>) -> Result<f64, String> {
+    match beats(w) {
+        Some(n) => Ok(n * need_tempo(w, tempo)?.spb()),
+        None => num(w),
+    }
+}
+
 fn vec3(w: &str) -> Result<V3, String> {
     let inner = w.trim().trim_start_matches(['(', '[']).trim_end_matches([')', ']']);
     let parts: Vec<&str> = inner.split(',').map(str::trim).collect();
@@ -352,7 +385,7 @@ fn scale_value(w: &str) -> Result<V3, String> {
     }
 }
 
-fn parse_motion(line_no: usize, node: &str, body: &str) -> Result<Motion, String> {
+fn parse_motion(line_no: usize, node: &str, body: &str, tempo: Option<Tempo>) -> Result<Motion, String> {
     let parts = split_top(body);
     let head = words(parts[0]);
     let Some(verb) = head.first() else {
@@ -449,16 +482,16 @@ fn parse_motion(line_no: usize, node: &str, body: &str) -> Result<Motion, String
             continue;
         }
         if let Some((a, b)) = opt.split_once("..") {
-            m.start = num(a)?;
-            let e = num(b)?;
+            m.start = time_at(a, tempo)?;
+            let e = time_at(b, tempo)?;
             if e <= m.start {
                 return Err(format!("time range '{opt}' must end after it starts"));
             }
             m.end = Some(e);
             continue;
         }
-        if opt.parse::<f64>().is_ok() || num(opt).is_ok() && opt.ends_with('s') {
-            let e = num(opt)?;
+        if opt.parse::<f64>().is_ok() || num(opt).is_ok() && opt.ends_with('s') || beats(opt).is_some() {
+            let e = time_at(opt, tempo)?;
             if e <= 0.0 {
                 return Err(format!("length '{opt}' must be positive"));
             }
@@ -485,7 +518,7 @@ fn parse_motion(line_no: usize, node: &str, body: &str) -> Result<Motion, String
             ("git-gel" | "gitgel" | "pingpong" | "yoyo" | "tekrar" | "repeat" | "loop" | "dongu", _) if walk => {
                 return Err(format!("'{opt}' does not apply to yürü/walk; it repeats its steps by itself over its time range"));
             }
-            (k, v) if walk && walk_option(&mut m.kind, k, v)? => {}
+            (k, v) if walk && walk_option(&mut m.kind, k, v, tempo)? => {}
             ("devam" | "ardindan" | "sonra" | "then" | "continue", None) => match m.kind {
                 Kind::Move(..) | Kind::Path(_) | Kind::Walk(_) | Kind::Hop(_) => m.chain = true,
                 _ => return Err(format!("'{opt}' carries on from where the last movement ended; it applies to git, yol, yürü, koş and zıpla")),
@@ -585,7 +618,7 @@ impl Walk {
 }
 
 /// Options of `yürü`; returns false for keys it does not know.
-fn walk_option(kind: &mut Kind, key: &str, val: Option<&str>) -> Result<bool, String> {
+fn walk_option(kind: &mut Kind, key: &str, val: Option<&str>, tempo: Option<Tempo>) -> Result<bool, String> {
     let Kind::Walk(w) = kind else { return Ok(false) };
     let Some(v) = val else { return Ok(false) };
     let pair = |what: &str| -> Result<Vec<String>, String> {
@@ -625,7 +658,7 @@ fn walk_option(kind: &mut Kind, key: &str, val: Option<&str>) -> Result<bool, St
             }
         }
         "adim" | "stride" => {
-            let s = num(v)?;
+            let s = time_len(v, tempo)?;
             if !(0.05..=60.0).contains(&s) {
                 return Err(format!("adım/stride is seconds per stride, between 0.05 and 60; got '{v}'"));
             }
@@ -647,7 +680,13 @@ fn walk_option(kind: &mut Kind, key: &str, val: Option<&str>) -> Result<bool, St
 }
 
 pub fn parse(src: &str) -> Result<Script, String> {
+    parse_with(src, None)
+}
+
+/// Parses a script; `song` is the beat found in a song (`--muzik`), which a `tempo` line overrides.
+pub fn parse_with(src: &str, song: Option<Tempo>) -> Result<Script, String> {
     let mut sc = Script::default();
+    let mut tempo = song;
     for (i, raw) in src.lines().enumerate() {
         let n = i + 1;
         let line = raw.split('#').next().unwrap_or("").trim();
@@ -720,8 +759,26 @@ pub fn parse(src: &str) -> Result<Script, String> {
         if !line.contains(':') {
             let val = line.split_whitespace().nth(1).ok_or_else(|| err(format!("'{line}' needs a value")))?;
             match first.as_str() {
+                "tempo" | "bpm" => {
+                    let bpm = num(val).map_err(err)?;
+                    if !(20.0..=400.0).contains(&bpm) {
+                        return Err(err("tempo is beats per minute, between 20 and 400".into()));
+                    }
+                    let first = match line.split_whitespace().nth(2) {
+                        Some(f) => {
+                            let f = num(f).map_err(err)?;
+                            if !(0.0..=60.0).contains(&f) {
+                                return Err(err("the first beat's time must be between 0 and 60 seconds".into()));
+                            }
+                            f
+                        }
+                        // Keep the song's first beat, if there is a song.
+                        None => song.map(|s| s.first % (60.0 / bpm)).unwrap_or(0.0),
+                    };
+                    tempo = Some(Tempo { bpm, first });
+                }
                 "sure" | "duration" => {
-                    let d = num(val).map_err(err)?;
+                    let d = time_at(val, tempo).map_err(err)?;
                     if d <= 0.0 || d > 3600.0 {
                         return Err(err("süre/duration must be between 0 and 3600 seconds".into()));
                     }
@@ -734,7 +791,7 @@ pub fn parse(src: &str) -> Result<Script, String> {
                     }
                     target.fps = Some(f);
                 }
-                _ => return Err(err(format!("expected 'node: motion' or süre/fps, got '{line}'"))),
+                _ => return Err(err(format!("expected 'node: motion' or süre/fps/tempo, got '{line}'"))),
             }
             continue;
         }
@@ -743,8 +800,9 @@ pub fn parse(src: &str) -> Result<Script, String> {
         if node.is_empty() {
             return Err(err("missing node name before ':'".into()));
         }
-        target.motions.push(parse_motion(n, node, body).map_err(err)?);
+        target.motions.push(parse_motion(n, node, body, tempo).map_err(err)?);
     }
+    sc.tempo = tempo;
     if let Some((name, _)) = sc.clips.iter().find(|(_, c)| c.motions.is_empty()) {
         return Err(format!("clip '{name}' has no motions"));
     }

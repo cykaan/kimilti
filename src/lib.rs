@@ -3,6 +3,7 @@
 //! exports and talks to Forma only through those files.
 
 pub mod anim;
+pub mod beat;
 pub mod build;
 pub mod gif;
 pub mod glb;
@@ -37,16 +38,19 @@ pub struct Options {
     pub camera: Option<String>,
     /// Which clip the previews show (default: the first).
     pub clip: Option<String>,
+    /// A song's beat and length (`--muzik`): times can count its beats (`8v`), and clips with
+    /// no süre last as long as the song.
+    pub song: Option<beat::Song>,
 }
 
 impl Default for Options {
     fn default() -> Self {
-        Options { zup: None, frames: 8, cell: 256, name: "kipir".into(), gif: None, camera: None, clip: None }
+        Options { zup: None, frames: 8, cell: 256, name: "kipir".into(), gif: None, camera: None, clip: None, song: None }
     }
 }
 
 pub fn animate(glb_bytes: &[u8], script_src: &str, opts: &Options) -> Result<Output, String> {
-    let script = lang::parse(script_src)?;
+    let script = lang::parse_with(script_src, opts.song.map(|s| s.tempo))?;
     let mut glb = glb::Glb::parse(glb_bytes)?;
     let zup = opts.zup.unwrap_or_else(|| glb.from_forma());
     // Bones first (so bağla and motions can name them), then attachments, then skins.
@@ -117,6 +121,15 @@ pub fn animate(glb_bytes: &[u8], script_src: &str, opts: &Options) -> Result<Out
     };
     let mut plans = Vec::with_capacity(clips.len());
     for (name, clip) in &clips {
+        // With a song, a clip with no süre lasts as long as the song.
+        let with_song;
+        let clip: &lang::Script = match opts.song {
+            Some(s) if clip.duration.is_none() => {
+                with_song = lang::Script { duration: Some(s.length.min(3600.0)), ..(*clip).clone() };
+                &with_song
+            }
+            _ => clip,
+        };
         let (plan, warnings) = anim::plan(&glb, clip, zup).map_err(|e| if clips.len() > 1 { format!("clip '{name}': {e}") } else { e })?;
         plans.push((plan, warnings));
     }
@@ -140,6 +153,7 @@ pub fn animate(glb_bytes: &[u8], script_src: &str, opts: &Options) -> Result<Out
     };
     let mut report = plan.report(written[shown].2, warnings, clips[shown].1);
     report.clips = written;
+    report.tempo = script.tempo;
     Ok(Output { glb: glb.to_bytes(), preview, gif, report })
 }
 
@@ -159,6 +173,11 @@ for Forma files, else the file's own. Every motion is relative to the node's res
   kemik|bone <name> (head) (tail) [-> <parent bone>]   a bone; it turns about its head
   deri|skin <part>: <bone> <bone> ...  bend one-piece <part> with these bones (weights automatic)
   fps <n>                      keyframes per second when baking (default 30)
+  tempo|bpm <bpm> [first-beat-s]  count time in beats: 4v (or 4vuruş, 4beat) = the 4th beat
+                               after the first; works in a..b, lengths, süre and adım=.
+                               With --muzik song.wav the tempo and first beat are found in the
+                               song (a tempo line overrides the tempo), and clips with no süre
+                               last as long as the song
   <node>: git|move [(from)] (to)          offset, default from (0,0,0)
   <node>: yol|path (p1) (p2) (p3) ...      smooth curve through the points, constant speed
   <node>: döndür|rotate <x|y|z|(ax)> [from] <deg>

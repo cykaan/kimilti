@@ -1,6 +1,6 @@
 use kipir::anim::plan;
 use kipir::glb::Glb;
-use kipir::lang::parse;
+use kipir::lang::{parse, Kind};
 use kipir::math::*;
 use kipir::{animate, Options};
 use serde_json::{json, Value};
@@ -721,5 +721,29 @@ fn smooth_hand_over_between_walks() {
     for p in [[0.0, 0.5, 0.5], [1.0, 0.5, 0.5]] {
         let (a, b) = (pt(&n1, &w1, "govde", p), pt(&n2, &w2, "govde", p));
         assert!(len(sub(a, b)) < 0.01, "{a:?} {b:?}");
+    }
+}
+
+#[test]
+fn times_can_count_beats() {
+    let s = parse("tempo 120\nsüre 8v\nkutu: git (1,0,0), 2v..4v").unwrap();
+    assert_eq!(s.duration, Some(4.0));
+    assert_eq!((s.motions[0].start, s.motions[0].end), (1.0, Some(2.0)));
+    // The first beat can come a little after the start.
+    let s = parse("tempo 100 0.3\nkutu: zıpla, 0v..1vuruş, tekrar").unwrap();
+    assert!((s.motions[0].start - 0.3).abs() < 1e-12 && (s.motions[0].end.unwrap() - 0.9).abs() < 1e-12);
+    // A walk's stride in beats.
+    let s = parse("bpm 60\ngovde: yürü, 0..4, adım=2v").unwrap();
+    let Kind::Walk(w) = &s.motions[0].kind else { panic!() };
+    assert_eq!(w.stride, 2.0);
+    // A song's beat, which a tempo line overrides but whose first beat it keeps.
+    let song = Some(kipir::beat::Tempo { bpm: 128.0, first: 0.25 });
+    let s = kipir::lang::parse_with("kutu: zıpla, 1v..2v", song).unwrap();
+    assert!((s.motions[0].start - (0.25 + 60.0 / 128.0)).abs() < 1e-12);
+    let s = kipir::lang::parse_with("tempo 64\nkutu: zıpla, 1v..2v", song).unwrap();
+    assert!((s.motions[0].start - 1.1875).abs() < 1e-12, "{}", s.motions[0].start);
+    for (src, want) in [("kutu: git (1,0,0), 0..4v", "tempo 120"), ("tempo 1000\nkutu: zıpla", "between 20 and 400"), ("süre 4v\nkutu: zıpla", "counts beats")] {
+        let e = parse(src).unwrap_err();
+        assert!(e.contains(want), "{src}: {e}");
     }
 }

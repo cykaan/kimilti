@@ -1,0 +1,122 @@
+use kipir::beat::{analyze, read_wav};
+
+/// A 16-bit mono WAV.
+fn wav(rate: u32, x: &[f32]) -> Vec<u8> {
+    let mut b = Vec::new();
+    let data = (x.len() * 2) as u32;
+    b.extend(b"RIFF");
+    b.extend((36 + data).to_le_bytes());
+    b.extend(b"WAVEfmt ");
+    b.extend(16u32.to_le_bytes());
+    b.extend(1u16.to_le_bytes());
+    b.extend(1u16.to_le_bytes());
+    b.extend(rate.to_le_bytes());
+    b.extend((rate * 2).to_le_bytes());
+    b.extend(2u16.to_le_bytes());
+    b.extend(16u16.to_le_bytes());
+    b.extend(b"data");
+    b.extend(data.to_le_bytes());
+    for v in x {
+        b.extend(((v.clamp(-1.0, 1.0) * 32767.0) as i16).to_le_bytes());
+    }
+    b
+}
+
+/// A little song: kick drum on every beat, softer hi-hats between, over a held chord and hiss.
+fn song(bpm: f64, first: f64, seconds: f64, hats: bool) -> Vec<u8> {
+    let rate = 22050;
+    let n = (seconds * rate as f64) as usize;
+    let mut seed = 12345u32;
+    let mut noise = || {
+        seed = seed.wrapping_mul(1_103_515_245).wrapping_add(12345);
+        (seed >> 9) as f32 / 4_194_304.0 - 1.0
+    };
+    let spb = 60.0 / bpm;
+    let mut x = vec![0.0f32; n];
+    for (i, v) in x.iter_mut().enumerate() {
+        let t = i as f64 / rate as f64;
+        let chord: f64 = [220.0, 277.2, 329.6].iter().map(|f| (std::f64::consts::TAU * f * t).sin()).sum();
+        *v = 0.08 * chord as f32 + 0.01 * noise();
+        if t >= first {
+            let beat = (t - first) / spb;
+            let since = (beat - beat.floor()) * spb;
+            *v += 0.6 * ((-since * 30.0).exp() * (std::f64::consts::TAU * 60.0 * since).sin()) as f32;
+            if hats {
+                let half = ((beat + 0.5) - (beat + 0.5).floor()) * spb;
+                *v += 0.15 * (-half * 80.0).exp() as f32 * noise();
+            }
+        }
+    }
+    wav(rate, &x)
+}
+
+#[test]
+fn finds_tempo_and_first_beat() {
+    for (bpm, first, hats) in [(90.0, 0.2, false), (100.0, 0.45, true), (128.0, 0.3, true), (140.0, 0.1, false), (120.0, 0.0, true)] {
+        let s = analyze(&read_wav(&song(bpm, first, 20.0, hats)).unwrap()).unwrap();
+        assert!((s.tempo.bpm - bpm).abs() < 0.5, "{bpm}: got {:?}", s.tempo);
+        assert!((s.tempo.first - first).abs() < 0.02, "{bpm} first {first}: got {:?}", s.tempo);
+        assert!((s.length - 20.0).abs() < 0.01);
+    }
+}
+
+#[test]
+fn wav_errors() {
+    assert!(read_wav(b"ID3 not a wav").unwrap_err().contains("not a WAV"));
+    let mut b = song(120.0, 0.0, 1.0, false);
+    b[34] = 12; // 12-bit samples
+    assert!(read_wav(&b).unwrap_err().contains("not supported"));
+    let quiet = wav(22050, &vec![0.0; 22050 * 4]);
+    assert!(analyze(&read_wav(&quiet).unwrap()).unwrap_err().contains("too short or too quiet"));
+    // Cut short mid-file: still reads what is there.
+    let b = song(120.0, 0.0, 3.0, false);
+    assert!(read_wav(&b[..b.len() / 2]).is_ok());
+}
+
+#[test]
+#[ignore]
+fn sweep() {
+    let mut bad = 0;
+    for i in 0..40 {
+        let bpm = 70.0 + i as f64 * 2.9;
+        let first = (i as f64 * 0.137) % (60.0 / bpm);
+        let s = analyze(&read_wav(&song(bpm, first, 30.0, i % 2 == 0)).unwrap()).unwrap();
+        let spb = 60.0 / bpm;
+        let d = ((s.tempo.first - first) / spb).rem_euclid(1.0);
+        let ok = (s.tempo.bpm - bpm).abs() < 0.5 && d.min(1.0 - d) * spb < 0.02;
+        if !ok {
+            bad += 1;
+            eprintln!("{bpm:.1} {first:.3} -> {:?}", s.tempo);
+        }
+    }
+    eprintln!("bad {bad}/40");
+}
+
+#[test]
+fn hops_land_on_the_songs_beats() {
+    use kipir::glb::Glb;
+    use serde_json::json;
+    let mut g = Glb { json: json!({"asset": {"version": "2.0", "generator": "test"}}), bin: Vec::new() };
+    let tri: Vec<f32> = vec![0.0, 0.0, 0.0, 1.0, 0.0, 0.0, 0.0, 1.0, 0.0];
+    let a = g.push_floats(&tri, "VEC3", true);
+    g.json["meshes"] = json!([{"primitives": [{"attributes": {"POSITION": a}}]}]);
+    g.json["nodes"] = json!([{"name": "top", "mesh": 0}]);
+    g.json["scenes"] = json!([{"nodes": [0]}]);
+    let glb = g.to_bytes();
+    let song = analyze(&read_wav(&song(128.0, 0.3, 12.0, true)).unwrap()).unwrap();
+    let opts = kipir::Options { frames: 0, song: Some(song), ..kipir::Options::default() };
+    let out = kipir::animate(&glb, "top: zıpla 1, 0v..1v, tekrar", &opts).unwrap();
+    let t = out.report.tempo.unwrap();
+    assert!((t.bpm - 128.0).abs() < 0.5 && (t.first - 0.3).abs() < 0.02, "{t:?}");
+    assert!((out.report.duration - 12.0).abs() < 0.01, "lasts as long as the song");
+    let s = kipir::lang::parse_with("top: zıpla 1, 0v..1v, tekrar", Some(t)).unwrap();
+    let s = kipir::lang::Script { duration: Some(12.0), ..s };
+    let g = Glb::parse(&glb).unwrap();
+    let (p, _) = kipir::anim::plan(&g, &s, false).unwrap();
+    let spb = 60.0 / t.bpm;
+    for k in [0.0, 5.0, 20.0] {
+        let on = p.local_at(0, t.first + k * spb).0[1];
+        let mid = p.local_at(0, t.first + (k + 0.5) * spb).0[1];
+        assert!(on.abs() < 1e-6 && (mid - 1.0).abs() < 1e-6, "beat {k}: {on} {mid}");
+    }
+}

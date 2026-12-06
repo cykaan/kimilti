@@ -15,8 +15,9 @@
 - [x] Koşu ve dönüş: `koş` (havada kalınan an) ve `yürü yol ...` ile yol boyunca dönerek ilerleme
 - [x] Art arda hareket: `devam` — hareket bir öncekinin bittiği yerden ve yönden başlar
 - [x] Yumuşak geçiş: yürüyüşten koşuya (ve geri) hız sıçramadan değişir
+- [x] Müziğe göre zamanlama: vuruşla zaman (`4v`), `tempo`, `--muzik sarki.wav` ile tempo ve ilk vuruşu bulma
 - [x] İskelet zinciri: `bağla çocuk -> ebeveyn`; ölçekli parçalarda bükülme (shear) olmadan, menteşeler parçanın kendi şekline göre
 
 ## Sırada (fikirler)
-1. **Ses/zaman çizelgesi** — hareketleri bir müziğin vuruşlarına göre zamanlama.
-2. **Merdiven ve eğim** — yürürken ayakların basamağa/eğime göre yükselmesi (yol noktalarının yüksekliğine göre).
+1. **Merdiven ve eğim** — yürürken ayakların basamağa/eğime göre yükselmesi (yol noktalarının yüksekliğine göre).
+2. **Şarkının bölümleri** — nakarat ve sakin kısımları bulup hareketi ona göre büyütüp küçültme; ses dosyasını önizleme videosuna ekleme.

@@ -6,7 +6,7 @@ kipir — add motion to .glb scenes from a short script (companion to Forma-TR)
 
 USAGE:
   kipir anim <scene.glb> <script.kpr|-> -o <out.glb> [-p preview.png] [--frames 8] [--cell 256]
-             [--gif preview.gif] [--gif-fps 15] [--gif-size 320] [--camera <node>] [--clip <name>]
+             [--gif preview.gif] [--gif-fps 15] [--gif-size 320] [--camera <node>] [--clip <name>] [--muzik song.wav]
              [--zup|--yup] [--name kipir] [--json]
   kipir build <model.forma> <motion.kpr> -o <out.glb> [same options as anim] [--forma <path>]
   kipir build <model+motion.kipir> -o <out.glb> ...   one file: Forma model, then a line
@@ -93,6 +93,11 @@ fn run(args: &[String]) -> Result<(), Fail> {
                     "--forma" if build => forma_path = Some(val(a)?),
                     "--gif-fps" => gif_fps = val(a)?.parse().map_err(|_| usage("--gif-fps needs a number".into()))?,
                     "--gif-size" => gif_size = val(a)?.parse().map_err(|_| usage("--gif-size needs a whole number".into()))?,
+                    "-m" | "--muzik" | "--müzik" | "--music" => {
+                        let path = val(a)?;
+                        let audio = kipir::beat::read_wav(&read_input(&path).map_err(fail)?).map_err(|e| fail(format!("{path}: {e}")))?;
+                        opts.song = Some(kipir::beat::analyze(&audio).map_err(|e| fail(format!("{path}: {e}")))?);
+                    }
                     "--zup" => opts.zup = Some(true),
                     "--yup" => opts.zup = Some(false),
                     "--json" => {}
@@ -150,7 +155,8 @@ fn run(args: &[String]) -> Result<(), Fail> {
                 println!(
                     "{}",
                     serde_json::json!({"ok": true, "ms": ms, "duration": r.duration, "fps": r.fps, "keyframes": r.keys,
-                        "nodes": nodes, "warnings": r.warnings, "out": out, "preview": preview, "gif": gif_path,
+                        "nodes": nodes, "warnings": r.warnings,
+                        "tempo": r.tempo.map(|t| serde_json::json!({"bpm": t.bpm, "first_beat": t.first})), "out": out, "preview": preview, "gif": gif_path,
                         "clips": r.clips.iter().map(|(n, d, k)| serde_json::json!({"name": n, "duration": d, "keyframes": k})).collect::<Vec<_>>()})
                 );
             } else {
@@ -161,6 +167,9 @@ fn run(args: &[String]) -> Result<(), Fail> {
                     r.nodes.len(),
                     r.keys
                 );
+                if let Some(t) = r.tempo {
+                    println!("tempo={:.1} bpm, first beat at {:.2}s", t.bpm, t.first);
+                }
                 if r.clips.len() > 1 {
                     let list: Vec<String> = r.clips.iter().map(|(n, d, _)| format!("{n} ({d}s)")).collect();
                     println!("clips: {}", list.join(", "));

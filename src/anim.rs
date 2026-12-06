@@ -242,6 +242,8 @@ pub struct Report {
     pub warnings: Vec<String>,
     /// Every clip written: (name, duration in seconds, keyframes).
     pub clips: Vec<(String, f64, usize)>,
+    /// The beat times were counted in, if any.
+    pub tempo: Option<crate::beat::Tempo>,
 }
 
 /// Script coordinates -> file coordinates. Forma scripts are Z-up; glTF files are Y-up.
@@ -340,24 +342,22 @@ pub fn plan(glb: &Glb, script: &Script, zup: bool) -> Result<(Plan, Vec<String>)
     let nodes = glb.nodes()?;
     let mut warnings = Vec::new();
     // Length of the whole animation: given, or the end of the last finite motion.
-    let finite_end = script
-        .motions
-        .iter()
-        .filter(|m| m.repeat != Some(None))
-        .map(|m| {
-            let one = match &m.kind {
-                Kind::Walk(w) => w.stride,
-                _ => 1.0,
-            };
-            let end = m.end.unwrap_or(script.duration.unwrap_or(one).max(m.start + 1e-3));
-            let plays = match (m.repeat, m.pingpong) {
-                (Some(Some(n)), _) => n as f64,
-                (None, true) => 2.0,
-                _ => 1.0,
-            };
-            m.start + (end - m.start) * plays
-        })
-        .fold(0.0f64, f64::max);
+    let mut finite_end = 0.0f64;
+    // (Written with `matches!`: comparing `Option<Option<u32>>` with `==` miscompiled at
+    // opt-level "s" on rustc 1.97.)
+    for m in script.motions.iter().filter(|m| !matches!(m.repeat, Some(None))) {
+        let one = match &m.kind {
+            Kind::Walk(w) => w.stride,
+            _ => 1.0,
+        };
+        let end = m.end.unwrap_or(script.duration.unwrap_or(one).max(m.start + 1e-3));
+        let plays = match (m.repeat, m.pingpong) {
+            (Some(Some(n)), _) => n as f64,
+            (None, true) => 2.0,
+            _ => 1.0,
+        };
+        finite_end = finite_end.max(m.start + (end - m.start) * plays);
+    }
     let duration = match script.duration {
         Some(d) => d,
         None if finite_end > 0.0 => finite_end,
@@ -853,7 +853,7 @@ impl Plan {
                 (name.clone(), motions, tr.moves.len() + tr.rots.len() + tr.scales.len())
             })
             .collect();
-        Report { duration: self.duration, fps: self.fps, keys, nodes, warnings, clips: Vec::new() }
+        Report { duration: self.duration, fps: self.fps, keys, nodes, warnings, clips: Vec::new(), tempo: None }
     }
 }
 
