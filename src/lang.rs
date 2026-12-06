@@ -79,7 +79,7 @@ pub enum Kind {
     /// Tremble around the rest position with this amplitude.
     Shake(f64),
     /// A walk cycle: the node travels and bobs, its legs (and arms) swing in turn.
-    Walk(Walk),
+    Walk(Box<Walk>),
     /// Knee or elbow bend of a walk (made by `yürü`, not written directly).
     Bend(Bend),
 }
@@ -142,7 +142,11 @@ pub struct Walk {
     pub bob: Option<f64>,
     /// Facing for walking on the spot; `None` = the travel direction, or +X.
     pub dir: Option<V3>,
-    /// Filled in when planning: body dip (file coordinates) and the number of strides.
+    /// Follow this curve instead of a straight line, turning to face along it.
+    pub path: Option<Path>,
+    /// A run: longer, quicker strides, deep knees, bent arms, and a moment in the air.
+    pub run: bool,
+    /// Filled in when planning: body dip (file coordinates; up for a run) and the number of strides.
     pub sink: V3,
     pub cycles: u32,
 }
@@ -410,11 +414,8 @@ fn parse_motion(line_no: usize, node: &str, body: &str) -> Result<Motion, String
             [from, to] => Kind::Scale(scale_value(from)?, scale_value(to)?),
             _ => return Err("ölçekle/scale takes a factor: ölçekle 2  or  ölçekle 1 2".into()),
         },
-        "yuru" | "walk" => match args {
-            [] => Kind::Walk(Walk::default_to([0.0; 3])),
-            [to] => Kind::Walk(Walk::default_to(vec3(to)?)),
-            _ => return Err("yürü/walk takes an optional distance: yürü (6,0,0), 0..4, bacaklar=sol_bacak sag_bacak".into()),
-        },
+        "yuru" | "walk" => Kind::Walk(Box::new(Walk::default_to([0.0; 3]).along(args, "yürü")?)),
+        "kos" | "run" => Kind::Walk(Box::new(Walk::run_to([0.0; 3]).along(args, "koş")?)),
         other => {
             return Err(format!(
                 "unknown motion '{other}' (use git/move, döndür/rotate, ölçekle/scale, yürü/walk)"
@@ -485,6 +486,7 @@ fn parse_motion(line_no: usize, node: &str, body: &str) -> Result<Motion, String
             ("git-gel" | "gitgel" | "pingpong" | "yoyo", None) => m.pingpong = true,
             ("kapali" | "closed", None) => match &mut m.kind {
                 Kind::Path(p) => p.closed = true,
+                Kind::Walk(w) if w.path.is_some() => w.path.as_mut().expect("checked").closed = true,
                 _ => return Err("kapalı/closed only applies to yol/path".into()),
             },
             ("don" | "yonel" | "face" | "orient" | "on" | "front", v) => {
@@ -543,9 +545,35 @@ impl Walk {
             arm_angle: None,
             bob: None,
             dir: None,
+            path: None,
+            run: false,
             sink: [0.0; 3],
             cycles: 1,
         }
+    }
+
+    fn run_to(to: V3) -> Walk {
+        Walk { stride: 0.7, angle: 40.0, knee_angle: 90.0, elbow_angle: 80.0, run: true, ..Walk::default_to(to) }
+    }
+
+    fn along(mut self, args: &[String], verb: &str) -> Result<Walk, String> {
+        match args {
+            [] => {}
+            [to] => self.to = vec3(to)?,
+            [kw, pts @ ..] if matches!(fold(kw).as_str(), "yol" | "rota" | "path") => {
+                if pts.len() < 2 || pts.len() > 256 {
+                    return Err(format!("{verb} yol/path takes 2 to 256 points: {verb} yol (0,0,0) (4,0,0) (4,4,0)"));
+                }
+                let points = pts.iter().map(|a| vec3(a)).collect::<Result<Vec<_>, _>>()?;
+                self.path = Some(Path { points, closed: false, face: None });
+            }
+            _ => {
+                return Err(format!(
+                    "{verb} takes an optional distance or a path: {verb} (6,0,0)  or  {verb} yol (0,0,0) (4,0,0) (4,4,0); then bacaklar=sol_bacak sag_bacak"
+                ))
+            }
+        }
+        Ok(self)
     }
 }
 

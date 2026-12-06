@@ -366,7 +366,16 @@ pub fn plan(glb: &Glb, script: &Script, zup: bool) -> Result<(Plan, Vec<String>)
             // Hop straight up the scene's up axis (Forma: +Z in script, glTF: +Y).
             Kind::Hop(h) => Kind::Move([0.0; 3], vc(if zup { [0.0, 0.0, *h] } else { [0.0, *h, 0.0] })),
             Kind::Shake(a) => Kind::Shake(*a),
-            Kind::Walk(w) => Kind::Walk(Walk { to: vc(w.to), sink: vc(w.sink), ..w.clone() }),
+            Kind::Walk(w) => Kind::Walk(Box::new(Walk {
+                to: vc(w.to),
+                sink: vc(w.sink),
+                path: w.path.as_ref().map(|p| Path {
+                    points: p.points.iter().map(|&q| vc(q)).collect(),
+                    closed: p.closed,
+                    face: Some(to_file(w.dir.unwrap_or([1.0, 0.0, 0.0]), zup)),
+                }),
+                ..(**w).clone()
+            })),
             Kind::Bend(b) => Kind::Bend(Bend { axis: norm(vc(b.axis)), ..b.clone() }),
         };
         let aim = match &m.kind {
@@ -430,6 +439,7 @@ pub fn plan(glb: &Glb, script: &Script, zup: bool) -> Result<(Plan, Vec<String>)
             };
             let curve = match &kind {
                 Kind::Path(p) => Some(Arc::new(Curve::new(p))),
+                Kind::Walk(w) => w.path.as_ref().map(|p| Arc::new(Curve::new(p))),
                 _ => None,
             };
             let seg = Seg { start: s, end: s + span, ease: m.ease, kind, pivot, curve, aim: aim.clone() };
@@ -472,6 +482,12 @@ fn walk_offset(w: &Walk, u: f64) -> V3 {
     add(scale(w.to, u), scale(w.sink, 4.0 * p * (1.0 - p)))
 }
 
+/// Longest leg of a walk: upper plus lower part, in its parent's units.
+fn leg_length(glb: &Glb, nodes: &[Node], w: &Walk) -> f64 {
+    let height = |name: &str| find_node(nodes, name).ok().and_then(|i| node_bounds(glb, nodes, i)).map(|(lo, hi)| hi[1] - lo[1]).unwrap_or(0.0);
+    w.legs.iter().enumerate().map(|(k, l)| height(l) + w.knees.get(k).map(|s| height(s)).unwrap_or(0.0)).fold(0.0, f64::max)
+}
+
 /// Turns a `yürü` line into the body's walk plus a swing for each leg and arm (script coordinates).
 fn expand_walk(glb: &Glb, nodes: &[Node], m: &Motion, w: &Walk, script: &Script, duration: f64, zup: bool) -> Result<Vec<Motion>, String> {
     let at = |e: String| format!("line {}: {e}", m.line);
@@ -483,7 +499,12 @@ fn expand_walk(glb: &Glb, nodes: &[Node], m: &Motion, w: &Walk, script: &Script,
     let cycles = (span / w.stride).round().clamp(1.0, 100_000.0);
     let stride = span / cycles;
     let up = if zup { [0.0, 0.0, 1.0] } else { [0.0, 1.0, 0.0] };
-    let dir = w.dir.or(Some(w.to).filter(|t| len(*t) > 1e-9)).unwrap_or([1.0, 0.0, 0.0]);
+    // Legs swing across the figure's front: its own front when it turns along a path, else the
+    // way it travels.
+    let dir = match &w.path {
+        Some(_) => w.dir.unwrap_or([1.0, 0.0, 0.0]),
+        None => w.dir.or(Some(w.to).filter(|t| len(*t) > 1e-9)).unwrap_or([1.0, 0.0, 0.0]),
+    };
     let flat = sub(dir, scale(up, dot(dir, up)));
     if len(flat) < 1e-9 {
         return Err(at("yürü/walk cannot head straight up or down; give yön=(1,0,0) or a distance along the ground".into()));
@@ -502,23 +523,13 @@ fn expand_walk(glb: &Glb, nodes: &[Node], m: &Motion, w: &Walk, script: &Script,
     }
     let bob = match w.bob {
         Some(b) => b,
+        // A run lifts the body into the air between steps by a tenth of the leg.
+        None if w.run => leg_length(glb, nodes, w) * 0.1,
         // Just enough dip that a fully swung leg still reaches the ground.
-        None => w
-            .legs
-            .iter()
-            .enumerate()
-            .map(|(k, l)| {
-                let height = |name: &str| {
-                    find_node(nodes, name).ok().and_then(|i| node_bounds(glb, nodes, i)).map(|(lo, hi)| hi[1] - lo[1]).unwrap_or(0.0)
-                };
-                // A lower leg hangs below the upper one: the whole leg is the two together.
-                let shin = w.knees.get(k).map(|s| height(s)).unwrap_or(0.0);
-                (height(l) + shin) * (1.0 - w.angle.to_radians().cos())
-            })
-            .fold(0.0, f64::max),
+        None => leg_length(glb, nodes, w) * (1.0 - w.angle.to_radians().cos()),
     };
     let mut out = vec![Motion {
-        kind: Kind::Walk(Walk { sink: scale(up, -bob), cycles: cycles as u32, ..w.clone() }),
+        kind: Kind::Walk(Box::new(Walk { sink: scale(up, if w.run { bob } else { -bob }), cycles: cycles as u32, ..w.clone() })),
         end: Some(end),
         ease: Ease::Linear,
         repeat: None,
@@ -593,7 +604,14 @@ impl Plan {
             match (&seg.kind, &seg.curve) {
                 (Kind::Move(p, q), _) => a = m_trs(lerp(*p, *q, u), QI, [1.0; 3]),
                 (Kind::Shake(amp), _) => a = m_trs(shake(*amp, t - seg.start, seg.end - seg.start), QI, [1.0; 3]),
-                (Kind::Walk(w), _) => a = m_trs(walk_offset(w, u), QI, [1.0; 3]),
+                (Kind::Walk(w), Some(c)) => {
+                    let (pos, dir) = c.at(u);
+                    a = m_trs(add(pos, walk_offset(w, u)), QI, [1.0; 3]);
+                    if let Some(r) = c.face.and_then(|f| face_rotation(f, dir)) {
+                        a = m_mul(&a, &about(seg.pivot, &m_trs([0.0; 3], r, [1.0; 3])));
+                    }
+                }
+                (Kind::Walk(w), None) => a = m_trs(walk_offset(w, u), QI, [1.0; 3]),
                 (Kind::Path(_), Some(c)) => {
                     let (pos, dir) = c.at(u);
                     a = m_trs(pos, QI, [1.0; 3]);
@@ -645,7 +663,8 @@ impl Plan {
             Some((seg, u)) => match (&seg.kind, &seg.curve) {
                 (Kind::Move(p, q), _) => add(n.t, lerp(*p, *q, u)),
                 (Kind::Shake(a), _) => add(n.t, shake(*a, t - seg.start, seg.end - seg.start)),
-                (Kind::Walk(w), _) => add(n.t, walk_offset(w, u)),
+                (Kind::Walk(w), Some(c)) => add(add(n.t, c.at(u).0), walk_offset(w, u)),
+                (Kind::Walk(w), None) => add(n.t, walk_offset(w, u)),
                 (Kind::Path(_), Some(c)) => add(n.t, c.at(u).0),
                 _ => n.t,
             },

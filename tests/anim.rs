@@ -622,3 +622,41 @@ fn walk_bends_knees_in_the_swing_and_elbows_forward() {
     });
     assert!(e.unwrap_err().contains("need bacaklar"));
 }
+
+#[test]
+fn run_leaves_the_ground_and_walk_turns_along_a_path() {
+    let glb = cubes(&[("govde", [0.0, 2.0, 0.0]), ("su", [0.0, 1.0, 0.0]), ("ru", [0.0, 1.0, 0.0]), ("sb", [0.0; 3]), ("rb", [0.0; 3])], false);
+    let pt = |names: &[String], w: &[M4], n: &str, p: V3| m_point(&w[names.iter().position(|x| x == n).unwrap()], p);
+    let bottom = [0.5, 0.0, 0.5];
+    // A run: legs spread with both feet in the air, the body lifted by a tenth of the leg (2).
+    let run = "süre 1.4\ngovde: koş (6,0,0), 0..1.4, bacaklar=su ru, dizler=sb rb";
+    let (names, w) = world_after(&glb, run, 0.175);
+    let body = pt(&names, &w, "govde", [0.0; 3]);
+    assert!((body[1] - 2.2).abs() < 1e-6, "{body:?}");
+    for shin in ["sb", "rb"] {
+        assert!(pt(&names, &w, shin, bottom)[1] > 0.3, "{shin} in the air");
+    }
+    // Legs passing: back on the ground at full height.
+    let (names, w) = world_after(&glb, run, 0.35);
+    assert!(pt(&names, &w, "sb", bottom)[1].abs() < 1e-6 && pt(&names, &w, "rb", bottom)[1] > 0.3);
+    // Along an L-shaped path (Y-up file: ground is X/Z): ends at the corner's far end, facing +Z
+    // there, and the legs swing along that new heading.
+    let path = "süre 4\ngovde: yürü yol (0,0,0) (3,0,0) (3,0,3), 0..4, bacaklar=su ru";
+    let (names, w) = world_after(&glb, path, 4.0);
+    assert!(close(pt(&names, &w, "govde", [0.0; 3]), [3.0, 2.0, 3.0]) || {
+        // The body turns about its centre, so its origin swings around; check the centre.
+        let c = pt(&names, &w, "govde", [0.5, 0.5, 0.5]);
+        close(c, [3.5, 2.5, 3.5])
+    });
+    let (names, w) = world_after(&glb, path, 3.75);
+    let front = sub(pt(&names, &w, "govde", [1.0, 0.5, 0.5]), pt(&names, &w, "govde", [0.0, 0.5, 0.5]));
+    assert!(front[2] > 0.9, "faces +Z: {front:?}");
+    let (l, r) = (pt(&names, &w, "su", bottom), pt(&names, &w, "ru", bottom));
+    let d = sub(l, r);
+    let along = dot(d, norm(front)).abs();
+    assert!(along > 0.5 && (len(d).powi(2) - along * along).max(0.0).sqrt() < 1e-6, "legs swing along the heading: {l:?} {r:?}");
+    for (script, want) in [("govde: koş (1,0,0) (2,0,0)", "optional distance or a path"), ("govde: yürü yol (1,0,0)", "2 to 256")] {
+        let e = parse(script).unwrap_err();
+        assert!(e.contains(want), "{script}: {e}");
+    }
+}
