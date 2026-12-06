@@ -199,6 +199,8 @@ pub struct Motion {
     /// `None`: play once; `Some(None)`: repeat until the end; `Some(Some(n))`: play n times.
     pub repeat: Option<Option<u32>>,
     pub pingpong: bool,
+    /// `devam`: start from where the node's previous movement left it, not from its rest place.
+    pub chain: bool,
 }
 
 #[derive(Debug, Clone, Default)]
@@ -432,6 +434,7 @@ fn parse_motion(line_no: usize, node: &str, body: &str) -> Result<Motion, String
         pivot: Pivot::Auto,
         repeat: None,
         pingpong: false,
+        chain: false,
     };
     // Presets carry their own shape of motion; a time range and tekrar still apply.
     match fold(verb).as_str() {
@@ -483,6 +486,10 @@ fn parse_motion(line_no: usize, node: &str, body: &str) -> Result<Motion, String
                 return Err(format!("'{opt}' does not apply to yürü/walk; it repeats its steps by itself over its time range"));
             }
             (k, v) if walk && walk_option(&mut m.kind, k, v)? => {}
+            ("devam" | "ardindan" | "sonra" | "then" | "continue", None) => match m.kind {
+                Kind::Move(..) | Kind::Path(_) | Kind::Walk(_) | Kind::Hop(_) => m.chain = true,
+                _ => return Err(format!("'{opt}' carries on from where the last movement ended; it applies to git, yol, yürü, koş and zıpla")),
+            },
             ("git-gel" | "gitgel" | "pingpong" | "yoyo", None) => m.pingpong = true,
             ("kapali" | "closed", None) => match &mut m.kind {
                 Kind::Path(p) => p.closed = true,

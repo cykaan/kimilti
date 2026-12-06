@@ -172,13 +172,16 @@ ready-made (one word, own shape; time range and tekrar still apply):
        [, dirsek-açı=25]   body travels and dips each step; legs alternate, arms swing
        against them; knees bend in the forward swing, elbows stay a little bent; loose parts
        are attached automatically (legs/arms to the body, lower legs/forearms to them).
-       With yol/path the body follows the curve (points are offsets, like yol) and turns to
-       face along it; yön= is then the figure's own front (default +X).
+       The body turns to face where it goes (along a straight line or, with yol/path, along
+       the curve; points are offsets, like yol). yön= is the figure's own front (default +X);
+       walking on the spot steps that way.
   koş|run ...  same options as yürü: quicker, longer strides (adım=0.7, açı=40), deep knees
        (90), bent arms (80), and a moment in the air (body lifts a tenth of the leg)
 options after commas:  a..b (seconds; or just b = 0..b; default whole length)
   ease: doğrusal|linear  yumuşak|smooth  hızlan|ease-in  yavaşla|ease-out  sek|bounce  aniden|step
   tekrar|repeat (until the end) or tekrar=N    git-gel|pingpong (there and back)
+  devam|sonra|then  start from where the node's previous movement ended (git, yol, yürü,
+                    koş, zıpla), instead of from its rest place
   menteşe|pivot=(x,y,z) | merkez|center | (default: the joint with the parent for attached
   parts, else the centre) | alt|bottom | üst|top | köken|origin
   yol/path only: kapalı|closed (loop back to the first point)   dön|face[=axis] (turn to face

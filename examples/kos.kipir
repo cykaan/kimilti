@@ -22,3 +22,10 @@ govde: yürü yol (0,0,0) (3,-1.6,0) (6,0,0) (3,1.6,0), kapalı, 0..8, bacaklar=
 klip koş
 süre 2.8
 govde: koş (6,0,0), 0..2.8, bacaklar=sol_uyluk sag_uyluk, dizler=sol_baldir sag_baldir, kollar=sol_kol sag_kol, dirsekler=sol_on_kol sag_on_kol
+
+klip yuru_kos
+# Art arda: devam, her hareketi bir öncekinin bittiği yerden başlatır.
+süre 6.5
+govde: yürü (2.5,0,0), 0..3, bacaklar=sol_uyluk sag_uyluk, dizler=sol_baldir sag_baldir, kollar=sol_kol sag_kol, dirsekler=sol_on_kol sag_on_kol
+govde: koş yol (0,0,0) (2,-1.2,0) (4.5,0,0), 3..5, devam, bacaklar=sol_uyluk sag_uyluk, dizler=sol_baldir sag_baldir, kollar=sol_kol sag_kol, dirsekler=sol_on_kol sag_on_kol
+govde: yürü (1,0,0), 5..6.5, devam, bacaklar=sol_uyluk sag_uyluk, dizler=sol_baldir sag_baldir, kollar=sol_kol sag_kol, dirsekler=sol_on_kol sag_on_kol

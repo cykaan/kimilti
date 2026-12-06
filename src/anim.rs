@@ -18,6 +18,23 @@ struct Seg {
     curve: Option<Arc<Curve>>,
     /// Resolved target for `Kind::Look`.
     aim: Option<Aim>,
+    /// Carry on from here (`devam`): the end offset of the node's previous movement.
+    base: V3,
+    chain: bool,
+}
+
+impl Seg {
+    /// Offset this movement leaves the node at, on top of its base.
+    fn end_offset(&self) -> V3 {
+        let own = match (&self.kind, &self.curve) {
+            (Kind::Move(a, b), _) => lerp(*a, *b, self.ease.apply(1.0)),
+            (Kind::Path(_), Some(c)) => c.at(1.0).0,
+            (Kind::Walk(w), Some(c)) => add(c.at(1.0).0, walk_offset(w, 1.0)),
+            (Kind::Walk(w), None) => walk_offset(w, 1.0),
+            _ => [0.0; 3],
+        };
+        add(self.base, own)
+    }
 }
 
 #[derive(Debug, Clone)]
@@ -367,9 +384,10 @@ pub fn plan(glb: &Glb, script: &Script, zup: bool) -> Result<(Plan, Vec<String>)
             Kind::Hop(h) => Kind::Move([0.0; 3], vc(if zup { [0.0, 0.0, *h] } else { [0.0, *h, 0.0] })),
             Kind::Shake(a) => Kind::Shake(*a),
             Kind::Walk(w) => Kind::Walk(Box::new(Walk {
-                to: vc(w.to),
+                to: [0.0; 3],
                 sink: vc(w.sink),
-                path: w.path.as_ref().map(|p| Path {
+                // A straight walk is a two-point path, so the body turns to face where it goes.
+                path: w.path.clone().or_else(|| (len(w.to) > 1e-9).then(|| Path { points: vec![[0.0; 3], w.to], closed: false, face: None })).as_ref().map(|p| Path {
                     points: p.points.iter().map(|&q| vc(q)).collect(),
                     closed: p.closed,
                     face: Some(to_file(w.dir.unwrap_or([1.0, 0.0, 0.0]), zup)),
@@ -442,7 +460,7 @@ pub fn plan(glb: &Glb, script: &Script, zup: bool) -> Result<(Plan, Vec<String>)
                 Kind::Walk(w) => w.path.as_ref().map(|p| Arc::new(Curve::new(p))),
                 _ => None,
             };
-            let seg = Seg { start: s, end: s + span, ease: m.ease, kind, pivot, curve, aim: aim.clone() };
+            let seg = Seg { start: s, end: s + span, ease: m.ease, kind, pivot, curve, aim: aim.clone(), base: [0.0; 3], chain: m.chain };
             match seg.kind {
                 Kind::Move(..) | Kind::Path(..) | Kind::Shake(..) | Kind::Hop(..) | Kind::Walk(..) => tr.moves.push(seg),
                 Kind::Rotate(..) | Kind::Look(..) | Kind::Bend(..) => tr.rots.push(seg),
@@ -453,6 +471,16 @@ pub fn plan(glb: &Glb, script: &Script, zup: bool) -> Result<(Plan, Vec<String>)
     for (_, tr) in &mut tracks {
         for v in [&mut tr.moves, &mut tr.rots, &mut tr.scales] {
             v.sort_by(|a, b| a.start.total_cmp(&b.start));
+        }
+        // `devam`: each chained movement starts where the one before it ended.
+        let mut last = [0.0; 3];
+        for seg in &mut tr.moves {
+            if seg.chain {
+                seg.base = last;
+            }
+            last = seg.end_offset();
+        }
+        for v in [&tr.moves, &tr.rots, &tr.scales] {
             for w in v.windows(2) {
                 if w[1].start < w[0].end - 1e-9 {
                     warnings.push(format!(
@@ -499,12 +527,9 @@ fn expand_walk(glb: &Glb, nodes: &[Node], m: &Motion, w: &Walk, script: &Script,
     let cycles = (span / w.stride).round().clamp(1.0, 100_000.0);
     let stride = span / cycles;
     let up = if zup { [0.0, 0.0, 1.0] } else { [0.0, 1.0, 0.0] };
-    // Legs swing across the figure's front: its own front when it turns along a path, else the
-    // way it travels.
-    let dir = match &w.path {
-        Some(_) => w.dir.unwrap_or([1.0, 0.0, 0.0]),
-        None => w.dir.or(Some(w.to).filter(|t| len(*t) > 1e-9)).unwrap_or([1.0, 0.0, 0.0]),
-    };
+    // Legs swing across the figure's own front (yön=, default +X); a travelling body turns
+    // that front to face where it goes.
+    let dir = w.dir.unwrap_or([1.0, 0.0, 0.0]);
     let flat = sub(dir, scale(up, dot(dir, up)));
     if len(flat) < 1e-9 {
         return Err(at("yürü/walk cannot head straight up or down; give yön=(1,0,0) or a distance along the ground".into()));
@@ -546,6 +571,7 @@ fn expand_walk(glb: &Glb, nodes: &[Node], m: &Motion, w: &Walk, script: &Script,
         pivot: Pivot::Top,
         repeat: Some(Some(cycles as u32)),
         pingpong: false,
+        chain: false,
     };
     let arm = w.arm_angle.unwrap_or(w.angle);
     for (k, leg) in w.legs.iter().enumerate() {
@@ -571,6 +597,7 @@ fn expand_walk(glb: &Glb, nodes: &[Node], m: &Motion, w: &Walk, script: &Script,
         pivot: Pivot::Top,
         repeat: None,
         pingpong: false,
+        chain: false,
     };
     for (k, n) in w.knees.iter().enumerate() {
         out.push(bend(n, k, false));
@@ -621,6 +648,7 @@ impl Plan {
                 }
                 _ => {}
             }
+            a = m_mul(&m_trs(seg.base, QI, [1.0; 3]), &a);
         }
         if let Some((seg, _)) = active(&tr.rots, t).filter(|(s, _)| s.aim.is_some()) {
             // Aiming replaces the node's rotation: place it, then turn its front to the target.
@@ -660,14 +688,14 @@ impl Plan {
         let n = &self.nodes[ni];
         let Some((_, tr)) = self.tracks.iter().find(|(i, _)| *i == ni) else { return n.t };
         match active(&tr.moves, t) {
-            Some((seg, u)) => match (&seg.kind, &seg.curve) {
+            Some((seg, u)) => add(seg.base, match (&seg.kind, &seg.curve) {
                 (Kind::Move(p, q), _) => add(n.t, lerp(*p, *q, u)),
                 (Kind::Shake(a), _) => add(n.t, shake(*a, t - seg.start, seg.end - seg.start)),
                 (Kind::Walk(w), Some(c)) => add(add(n.t, c.at(u).0), walk_offset(w, u)),
                 (Kind::Walk(w), None) => add(n.t, walk_offset(w, u)),
                 (Kind::Path(_), Some(c)) => add(n.t, c.at(u).0),
                 _ => n.t,
-            },
+            }),
             None => n.t,
         }
     }

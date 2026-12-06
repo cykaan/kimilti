@@ -660,3 +660,36 @@ fn run_leaves_the_ground_and_walk_turns_along_a_path() {
         assert!(e.contains(want), "{script}: {e}");
     }
 }
+
+#[test]
+fn devam_carries_on_from_the_last_movement() {
+    let glb = cubes(&[("kutu", [0.0; 3])], false);
+    let (t, _, _) = local_at(&glb, "kutu: git (2,0,0), 0..1\nkutu: git (0,3,0), 1..2, devam", 0, 2.0);
+    assert!(close(t, [2.0, 3.0, 0.0]), "{t:?}");
+    let (t, _, _) = local_at(&glb, "kutu: git (2,0,0), 0..1\nkutu: git (0,3,0), 1..2", 0, 2.0);
+    assert!(close(t, [0.0, 3.0, 0.0]), "{t:?}");
+    // A hop after a move lands where the move ended; a path carries on from there too.
+    let (t, _, _) = local_at(&glb, "kutu: git (2,0,0), 0..1\nkutu: zıpla, 1..2, devam\nkutu: yol (0,0,0) (1,0,0) (1,0,1), 2..3, sonra", 0, 1.5);
+    assert!(close(t, [2.0, 1.0, 0.0]), "{t:?}");
+    let (t, _, _) = local_at(&glb, "kutu: git (2,0,0), 0..1\nkutu: zıpla, 1..2, devam\nkutu: yol (0,0,0) (1,0,0) (1,0,1), 2..3, sonra", 0, 3.0);
+    assert!(close(t, [3.0, 0.0, 1.0]), "{t:?}");
+    let e = parse("kutu: döndür y 90, devam").unwrap_err();
+    assert!(e.contains("applies to git"), "{e}");
+}
+
+#[test]
+fn walk_then_run_around_a_corner() {
+    // Y-up file: ground is X/Z. Walk 4 along +X, then run 4 along +Z from where the walk ended.
+    let glb = cubes(&[("govde", [0.0, 2.0, 0.0]), ("su", [0.0, 1.0, 0.0]), ("ru", [0.0, 1.0, 0.0])], false);
+    let script = "süre 4\ngovde: yürü (4,0,0), 0..2, bacaklar=su ru\ngovde: koş (0,0,4), 2..4, devam, bacaklar=su ru";
+    let pt = |names: &[String], w: &[M4], n: &str, p: V3| m_point(&w[names.iter().position(|x| x == n).unwrap()], p);
+    let (names, w) = world_after(&glb, script, 4.0);
+    let centre = pt(&names, &w, "govde", [0.5, 0.5, 0.5]);
+    assert!(close(centre, [4.5, 2.5, 4.5]), "{centre:?}");
+    // Running along +Z the body faces +Z, and the legs swing along it.
+    let (names, w) = world_after(&glb, script, 3.0 + 0.7 / 4.0);
+    let front = sub(pt(&names, &w, "govde", [1.0, 0.5, 0.5]), pt(&names, &w, "govde", [0.0, 0.5, 0.5]));
+    assert!(close(front, [0.0, 0.0, 1.0]), "{front:?}");
+    let d = sub(pt(&names, &w, "su", [0.5, 0.0, 0.5]), pt(&names, &w, "ru", [0.5, 0.0, 0.5]));
+    assert!(d[0].abs() < 1e-6 && d[2].abs() > 0.5, "{d:?}");
+}
