@@ -21,6 +21,12 @@ struct Seg {
     /// Carry on from here (`devam`): the end offset of the node's previous movement.
     base: V3,
     chain: bool,
+    /// Walk travel speed at the start and end, relative to the walk's average (1, 1 = steady);
+    /// set so a walk flowing into a run (or back) changes speed smoothly.
+    speed: (f64, f64),
+    /// Facing carried over from the previous movement (`devam`), turned about this pivot, for a
+    /// movement that does not turn the node itself.
+    turn: Option<(Q, V3)>,
 }
 
 impl Seg {
@@ -34,6 +40,58 @@ impl Seg {
             _ => [0.0; 3],
         };
         add(self.base, own)
+    }
+
+    /// The facing this movement turns the node to at `u`, if it turns it at all.
+    fn own_facing(&self, u: f64) -> Option<Q> {
+        let c = self.curve.as_ref()?;
+        let (_, dir) = c.at(self.travel(u));
+        c.face.and_then(|f| face_rotation(f, dir))
+    }
+
+    /// Facing at the end, own or carried (with the pivot it turns about).
+    fn end_facing(&self) -> Option<(Q, V3)> {
+        self.own_facing(1.0).map(|r| (r, self.pivot)).or(self.turn)
+    }
+
+    /// How far along its path a walk is at `u`, with its start and end speeds.
+    fn travel(&self, u: f64) -> f64 {
+        if !matches!(self.kind, Kind::Walk(_)) || self.speed == (1.0, 1.0) {
+            return u;
+        }
+        // Cubic with value 0 -> 1 and slope a -> b.
+        let (mut a, mut b) = self.speed;
+        // Keep the cubic from overshooting (Fritsch–Carlson: slopes within a radius of 3).
+        let r = (a * a + b * b).sqrt();
+        if r > 3.0 {
+            (a, b) = (a * 3.0 / r, b * 3.0 / r);
+        }
+        ((a + b - 2.0) * u + (3.0 - 2.0 * a - b)) * u * u + a * u
+    }
+
+    /// Average travel speed (path length per second) of a walk; `None` for other movements.
+    fn walk_speed(&self) -> Option<f64> {
+        match (&self.kind, &self.curve) {
+            (Kind::Walk(_), Some(c)) => Some(c.total() / (self.end - self.start)),
+            (Kind::Walk(_), None) => Some(0.0),
+            _ => None,
+        }
+    }
+
+    /// The movement's own matrix at `u` (before its base and carried facing).
+    fn matrix(&self, u: f64, t: f64) -> M4 {
+        let face = |a: M4, r: Option<Q>| match r {
+            Some(r) => m_mul(&a, &about(self.pivot, &m_trs([0.0; 3], r, [1.0; 3]))),
+            None => a,
+        };
+        match (&self.kind, &self.curve) {
+            (Kind::Move(p, q), _) => m_trs(lerp(*p, *q, u), QI, [1.0; 3]),
+            (Kind::Shake(amp), _) => m_trs(shake(*amp, t - self.start, self.end - self.start), QI, [1.0; 3]),
+            (Kind::Walk(w), Some(c)) => face(m_trs(add(c.at(self.travel(u)).0, walk_offset(w, u)), QI, [1.0; 3]), self.own_facing(u)),
+            (Kind::Walk(w), None) => m_trs(walk_offset(w, u), QI, [1.0; 3]),
+            (Kind::Path(_), Some(c)) => face(m_trs(c.at(u).0, QI, [1.0; 3]), self.own_facing(u)),
+            _ => M_ID,
+        }
     }
 }
 
@@ -460,7 +518,7 @@ pub fn plan(glb: &Glb, script: &Script, zup: bool) -> Result<(Plan, Vec<String>)
                 Kind::Walk(w) => w.path.as_ref().map(|p| Arc::new(Curve::new(p))),
                 _ => None,
             };
-            let seg = Seg { start: s, end: s + span, ease: m.ease, kind, pivot, curve, aim: aim.clone(), base: [0.0; 3], chain: m.chain };
+            let seg = Seg { start: s, end: s + span, ease: m.ease, kind, pivot, curve, aim: aim.clone(), base: [0.0; 3], chain: m.chain, speed: (1.0, 1.0), turn: None };
             match seg.kind {
                 Kind::Move(..) | Kind::Path(..) | Kind::Shake(..) | Kind::Hop(..) | Kind::Walk(..) => tr.moves.push(seg),
                 Kind::Rotate(..) | Kind::Look(..) | Kind::Bend(..) => tr.rots.push(seg),
@@ -474,11 +532,31 @@ pub fn plan(glb: &Glb, script: &Script, zup: bool) -> Result<(Plan, Vec<String>)
         }
         // `devam`: each chained movement starts where the one before it ended.
         let mut last = [0.0; 3];
+        let mut facing: Option<(Q, V3)> = None;
         for seg in &mut tr.moves {
             if seg.chain {
                 seg.base = last;
+                if seg.own_facing(0.0).is_none() {
+                    seg.turn = facing;
+                }
             }
             last = seg.end_offset();
+            facing = seg.end_facing();
+        }
+        // Walks and runs that follow on without a gap meet at their average speed.
+        for i in 1..tr.moves.len() {
+            let (prev, next) = (&tr.moves[i - 1], &tr.moves[i]);
+            if !next.chain || (next.start - prev.end).abs() > 1e-6 {
+                continue;
+            }
+            let (Some(v0), Some(v1)) = (prev.walk_speed(), next.walk_speed()) else { continue };
+            let vm = 0.5 * (v0 + v1);
+            if v0 > 1e-9 {
+                tr.moves[i - 1].speed.1 = (vm / v0).clamp(0.0, 2.5);
+            }
+            if v1 > 1e-9 {
+                tr.moves[i].speed.0 = (vm / v1).clamp(0.0, 2.5);
+            }
         }
         for v in [&tr.moves, &tr.rots, &tr.scales] {
             for w in v.windows(2) {
@@ -628,25 +706,9 @@ impl Plan {
         };
         let mut a = M_ID;
         if let Some((seg, u)) = active(&tr.moves, t) {
-            match (&seg.kind, &seg.curve) {
-                (Kind::Move(p, q), _) => a = m_trs(lerp(*p, *q, u), QI, [1.0; 3]),
-                (Kind::Shake(amp), _) => a = m_trs(shake(*amp, t - seg.start, seg.end - seg.start), QI, [1.0; 3]),
-                (Kind::Walk(w), Some(c)) => {
-                    let (pos, dir) = c.at(u);
-                    a = m_trs(add(pos, walk_offset(w, u)), QI, [1.0; 3]);
-                    if let Some(r) = c.face.and_then(|f| face_rotation(f, dir)) {
-                        a = m_mul(&a, &about(seg.pivot, &m_trs([0.0; 3], r, [1.0; 3])));
-                    }
-                }
-                (Kind::Walk(w), None) => a = m_trs(walk_offset(w, u), QI, [1.0; 3]),
-                (Kind::Path(_), Some(c)) => {
-                    let (pos, dir) = c.at(u);
-                    a = m_trs(pos, QI, [1.0; 3]);
-                    if let Some(r) = c.face.and_then(|f| face_rotation(f, dir)) {
-                        a = m_mul(&a, &about(seg.pivot, &m_trs([0.0; 3], r, [1.0; 3])));
-                    }
-                }
-                _ => {}
+            a = seg.matrix(u, t);
+            if let Some((r, p)) = seg.turn {
+                a = m_mul(&a, &about(p, &m_trs([0.0; 3], r, [1.0; 3])));
             }
             a = m_mul(&m_trs(seg.base, QI, [1.0; 3]), &a);
         }
@@ -691,7 +753,7 @@ impl Plan {
             Some((seg, u)) => add(seg.base, match (&seg.kind, &seg.curve) {
                 (Kind::Move(p, q), _) => add(n.t, lerp(*p, *q, u)),
                 (Kind::Shake(a), _) => add(n.t, shake(*a, t - seg.start, seg.end - seg.start)),
-                (Kind::Walk(w), Some(c)) => add(add(n.t, c.at(u).0), walk_offset(w, u)),
+                (Kind::Walk(w), Some(c)) => add(add(n.t, c.at(seg.travel(u)).0), walk_offset(w, u)),
                 (Kind::Walk(w), None) => add(n.t, walk_offset(w, u)),
                 (Kind::Path(_), Some(c)) => add(n.t, c.at(u).0),
                 _ => n.t,

@@ -693,3 +693,33 @@ fn walk_then_run_around_a_corner() {
     let d = sub(pt(&names, &w, "su", [0.5, 0.0, 0.5]), pt(&names, &w, "ru", [0.5, 0.0, 0.5]));
     assert!(d[0].abs() < 1e-6 && d[2].abs() > 0.5, "{d:?}");
 }
+
+#[test]
+fn smooth_hand_over_between_walks() {
+    let glb = cubes(&[("govde", [0.0, 2.0, 0.0]), ("su", [0.0, 1.0, 0.0]), ("ru", [0.0, 1.0, 0.0])], false);
+    let pt = |names: &[String], w: &[M4], n: &str, p: V3| m_point(&w[names.iter().position(|x| x == n).unwrap()], p);
+    // Speed: a walk at 1/s flowing into a run at 3/s meet at 2/s, with no jump.
+    let script = "süre 4\ngovde: yürü (2,0,0), 0..2, bacaklar=su ru\ngovde: koş (6,0,0), 2..4, devam, bacaklar=su ru";
+    let x = |t: f64| {
+        let (names, w) = world_after(&glb, script, t);
+        pt(&names, &w, "govde", [0.5, 0.5, 0.5])[0]
+    };
+    let h = 1e-3;
+    let (before, after) = ((x(2.0) - x(2.0 - h)) / h, (x(2.0 + h) - x(2.0)) / h);
+    assert!((before - 2.0).abs() < 0.02 && (after - 2.0).abs() < 0.02, "{before} {after}");
+    assert!((x(4.0) - 8.5).abs() < 1e-6 && (x(0.0) - 0.5).abs() < 1e-6);
+    // Facing: after walking round to +Z, walking on the spot keeps facing +Z and steps along it.
+    let script = "süre 6\ngovde: yürü yol (0,0,0) (3,0,0) (3,0,3), 0..4, bacaklar=su ru\ngovde: yürü, 4..6, devam, bacaklar=su ru";
+    let (names, w) = world_after(&glb, script, 4.25);
+    let front = sub(pt(&names, &w, "govde", [1.0, 0.5, 0.5]), pt(&names, &w, "govde", [0.0, 0.5, 0.5]));
+    assert!(front[2] > 0.9, "{front:?}");
+    let d = sub(pt(&names, &w, "su", [0.5, 0.0, 0.5]), pt(&names, &w, "ru", [0.5, 0.0, 0.5]));
+    assert!(dot(d, norm(front)).abs() > 0.5, "{d:?} {front:?}");
+    // No jump in place or facing at the hand-over.
+    let (n1, w1) = world_after(&glb, script, 4.0 - 1e-4);
+    let (n2, w2) = world_after(&glb, script, 4.0 + 1e-4);
+    for p in [[0.0, 0.5, 0.5], [1.0, 0.5, 0.5]] {
+        let (a, b) = (pt(&n1, &w1, "govde", p), pt(&n2, &w2, "govde", p));
+        assert!(len(sub(a, b)) < 0.01, "{a:?} {b:?}");
+    }
+}

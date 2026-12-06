@@ -181,7 +181,9 @@ options after commas:  a..b (seconds; or just b = 0..b; default whole length)
   ease: doğrusal|linear  yumuşak|smooth  hızlan|ease-in  yavaşla|ease-out  sek|bounce  aniden|step
   tekrar|repeat (until the end) or tekrar=N    git-gel|pingpong (there and back)
   devam|sonra|then  start from where the node's previous movement ended (git, yol, yürü,
-                    koş, zıpla), instead of from its rest place
+                    koş, zıpla), instead of from its rest place; it keeps the facing the
+                    last movement turned it to, and walks/runs that follow on without a
+                    gap change speed smoothly (meeting at their average speed)
   menteşe|pivot=(x,y,z) | merkez|center | (default: the joint with the parent for attached
   parts, else the centre) | alt|bottom | üst|top | köken|origin
   yol/path only: kapalı|closed (loop back to the first point)   dön|face[=axis] (turn to face
