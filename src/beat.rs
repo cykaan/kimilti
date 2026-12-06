@@ -1,8 +1,8 @@
 //! Finding the beat of a song: read a `.wav`, measure where the sound gets suddenly louder
 //! (drum hits, plucked notes), and find the steady pulse in those moments.
 //!
-//! Only uncompressed WAV is read (8/16/24/32-bit PCM or 32/64-bit float); other formats can be
-//! converted with any audio tool first.
+//! Reads MP3 (with the pure-Rust `nanomp3` decoder) and uncompressed WAV (8/16/24/32-bit PCM
+//! or 32/64-bit float); other formats can be converted with any audio tool first.
 
 /// A song's pulse: beats per minute and when the first beat falls.
 #[derive(Debug, Clone, Copy, PartialEq)]
@@ -34,12 +34,53 @@ pub struct Audio {
     pub samples: Vec<f32>,
 }
 
-const MAX_SECONDS: f64 = 3600.0;
+const MAX_SECONDS: f64 = 1200.0;
+
+/// Reads a song: MP3 or WAV, told apart by their contents.
+pub fn read_audio(b: &[u8]) -> Result<Audio, String> {
+    if b.len() >= 12 && &b[0..4] == b"RIFF" && &b[8..12] == b"WAVE" {
+        return read_wav(b);
+    }
+    if b.starts_with(b"ID3") || nanomp3::detect(b) {
+        return read_mp3(b);
+    }
+    Err("not an MP3 or WAV file (convert other formats, like m4a or ogg, to mp3 or wav first)".into())
+}
+
+/// Decodes an MP3 and mixes it down to one channel.
+pub fn read_mp3(b: &[u8]) -> Result<Audio, String> {
+    let mut r = nanomp3::Reader::<_, f32>::new(std::io::Cursor::new(b)).map_err(|e| format!("cannot read MP3: {e:?}"))?;
+    let rate = r.sample_rate();
+    let channels = r.channels().map(|c| c.num() as usize).unwrap_or(0);
+    if channels == 0 || !(4000..=384_000).contains(&rate) {
+        return Err("MP3 has no sound in it".into());
+    }
+    let max = (MAX_SECONDS * rate as f64) as usize;
+    let mut samples = Vec::new();
+    let mut buf = vec![0f32; 4096 * channels];
+    loop {
+        let n = r.read(&mut buf).map_err(|e| format!("MP3 is damaged: {e:?}"))?;
+        if n == 0 {
+            break;
+        }
+        for frame in buf[..n].chunks(channels) {
+            let v = frame.iter().sum::<f32>() / channels as f32;
+            samples.push(if v.is_finite() { v } else { 0.0 });
+        }
+        if samples.len() > max {
+            return Err("song is longer than 20 minutes".into());
+        }
+    }
+    if samples.is_empty() {
+        return Err("MP3 has no sound in it".into());
+    }
+    Ok(Audio { rate, samples })
+}
 
 /// Reads an uncompressed `.wav` and mixes it down to one channel.
 pub fn read_wav(b: &[u8]) -> Result<Audio, String> {
     if b.len() < 12 || &b[0..4] != b"RIFF" || &b[8..12] != b"WAVE" {
-        return Err("not a WAV file (only uncompressed .wav is read; convert mp3/ogg to wav first)".into());
+        return Err("not a WAV file".into());
     }
     let u16_at = |i: usize| u16::from_le_bytes([b[i], b[i + 1]]);
     let u32_at = |i: usize| u32::from_le_bytes([b[i], b[i + 1], b[i + 2], b[i + 3]]);
@@ -87,7 +128,7 @@ pub fn read_wav(b: &[u8]) -> Result<Audio, String> {
     let frame = width * channels;
     let n = (d1 - d0) / frame;
     if n as f64 / rate as f64 > MAX_SECONDS {
-        return Err("song is longer than an hour".into());
+        return Err("song is longer than 20 minutes".into());
     }
     let mut samples = Vec::with_capacity(n);
     for k in 0..n {
@@ -179,24 +220,52 @@ pub fn analyze(audio: &Audio) -> Result<Song, String> {
         }
         period = b;
     }
-    // Phase: where a comb of that spacing catches the most hits.
-    let mut ph = (0.0, f64::MIN);
-    let mut p = 0.0;
-    while p < period {
-        let mut s = 0.0;
-        let mut t = p;
-        while t < beat.len() as f64 - 1.0 {
-            // The strongest hit within a few hundredths of a second, so a tempo that is a
-            // hair off does not lose the beat late in the song.
-            let (a, b) = ((t - 2.0).max(0.0) as usize, ((t + 2.0) as usize).min(beat.len() - 1));
-            s += beat[a..=b].iter().cloned().fold(0.0, f64::max);
+    // Which of the beat, its double and its half is the beat a listener taps: with a drum kit,
+    // the one where bass drum and snare take turns on neighbouring beats (the backbeat).
+    // Scored with a gentle pull toward 110 bpm, which settles music without drums.
+    let level = |l: f64| {
+        let bpm = 60.0 * ENV_RATE / l;
+        backbeat(&bass, &mid, l, best_phase(&beat, l)) - 0.2 * (bpm / 110.0).log2().powi(2)
+    };
+    let mut best = (period, level(period));
+    // A twice-as-fast beat must have hits between the current beats nearly as strong as the
+    // beats themselves (a snare there), not just soft hi-hats.
+    // Hi-hats are measured out: only the bass and middle ranges count here.
+    let drums: Vec<f64> = (0..bass.len()).map(|i| 2.0 * bass[i] + mid[i]).collect();
+    let between = {
+        let p = best_phase(&beat, period);
+        let (mut on, mut off, mut t) = (0.0, 0.0, p);
+        while t + period / 2.0 < beat.len() as f64 - 1.0 {
+            on += peak_near(&drums, t);
+            off += peak_near(&drums, t + period / 2.0);
             t += period;
         }
-        if s > ph.1 {
-            ph = (p, s);
+        if on > 0.0 { off / on } else { 0.0 }
+    };
+    // A half-as-fast beat needs every other beat to differ from the ones between (strong and
+    // weak beats), not a steady pulse of equal hits.
+    let alternation = {
+        let p = best_phase(&beat, period);
+        let (mut even, mut odd, mut t, mut k) = (0.0, 0.0, p, 0);
+        while t < beat.len() as f64 - 1.0 {
+            let v = peak_near(&drums, t);
+            if k % 2 == 0 { even += v } else { odd += v }
+            t += period;
+            k += 1;
         }
-        p += 0.25;
+        if even + odd > 0.0 { (even - odd).abs() / (even + odd) } else { 0.0 }
+    };
+    for l in [period / 2.0, period * 2.0] {
+        let bpm = 60.0 * ENV_RATE / l;
+        if (55.0..=210.0).contains(&bpm) && (l > period && alternation > 0.2 || l < period && between > 0.7) {
+            let s = level(l);
+            if s > best.1 {
+                best = (l, s);
+            }
+        }
     }
+    let period = best.0;
+    let ph = (best_phase(&beat, period), 0.0);
     // Refine: take the strongest hit near each predicted beat and fit a straight line
     // (beat number -> time) through them.
     let (mut pts, mut k, mut t) = (Vec::new(), 0usize, ph.0);
@@ -232,6 +301,55 @@ pub fn analyze(audio: &Audio) -> Result<Song, String> {
         phase = 0.0;
     }
     Ok(Song { tempo: Tempo { bpm: 60.0 * ENV_RATE / period, first: phase / ENV_RATE }, length })
+}
+
+/// Where a comb of beats `period` apart catches the most hits.
+fn best_phase(beat: &[f64], period: f64) -> f64 {
+    let mut best = (0.0, f64::MIN);
+    let mut p = 0.0;
+    while p < period {
+        let mut s = 0.0;
+        let mut t = p;
+        while t < beat.len() as f64 - 1.0 {
+            // The strongest hit within a few hundredths of a second, so a tempo that is a
+            // hair off does not lose the beat late in the song.
+            s += peak_near(beat, t);
+            t += period;
+        }
+        if s > best.1 {
+            best = (p, s);
+        }
+        p += 0.25;
+    }
+    best.0
+}
+
+fn peak_near(v: &[f64], t: f64) -> f64 {
+    let (a, b) = ((t - 2.0).max(0.0) as usize, ((t + 2.0) as usize).min(v.len() - 1));
+    v[a..=b.max(a)].iter().cloned().fold(0.0, f64::max)
+}
+
+/// How much bass drum and snare take turns on neighbouring beats of this grid: positive when
+/// the bass falls as the middle rises from one beat to the next and back (kick, snare, kick,
+/// snare), near zero when they move together or not at all.
+fn backbeat(bass: &[f64], mid: &[f64], period: f64, phase: f64) -> f64 {
+    let (mut b, mut m) = (Vec::new(), Vec::new());
+    let mut t = phase;
+    while t < bass.len() as f64 - 1.0 {
+        b.push(peak_near(bass, t));
+        m.push(peak_near(mid, t));
+        t += period;
+    }
+    if b.len() < 8 {
+        return 0.0;
+    }
+    let (db, dm): (Vec<f64>, Vec<f64>) = b.windows(2).zip(m.windows(2)).map(|(x, y)| (x[1] - x[0], y[1] - y[0])).unzip();
+    let n = db.len() as f64;
+    let (sb, sm) = ((db.iter().map(|x| x * x).sum::<f64>() / n).sqrt(), (dm.iter().map(|x| x * x).sum::<f64>() / n).sqrt());
+    if sb < 1e-9 || sm < 1e-9 {
+        return 0.0;
+    }
+    -db.iter().zip(&dm).map(|(x, y)| x * y).sum::<f64>() / (n * sb * sm)
 }
 
 /// Linear interpolation into `v` at a fractional index.

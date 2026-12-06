@@ -760,7 +760,16 @@ pub fn parse_with(src: &str, song: Option<Tempo>) -> Result<Script, String> {
             let val = line.split_whitespace().nth(1).ok_or_else(|| err(format!("'{line}' needs a value")))?;
             match first.as_str() {
                 "tempo" | "bpm" => {
-                    let bpm = num(val).map_err(err)?;
+                    // Twice or half the song's tempo, when the song was read at the wrong speed.
+                    let scale = match fold(val).as_str() {
+                        "iki-kat" | "ikikat" | "x2" | "double" => Some(2.0),
+                        "yarim" | "yari" | "/2" | "half" => Some(0.5),
+                        _ => None,
+                    };
+                    let bpm = match scale {
+                        Some(k) => song.map(|s| s.bpm * k).ok_or_else(|| err(format!("'tempo {val}' changes a song's tempo; give the song with --muzik")))?,
+                        None => num(val).map_err(err)?,
+                    };
                     if !(20.0..=400.0).contains(&bpm) {
                         return Err(err("tempo is beats per minute, between 20 and 400".into()));
                     }

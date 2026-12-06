@@ -120,3 +120,29 @@ fn hops_land_on_the_songs_beats() {
         assert!(on.abs() < 1e-6 && (mid - 1.0).abs() < 1e-6, "beat {k}: {on} {mid}");
     }
 }
+
+#[test]
+fn reads_mp3_and_finds_its_beat() {
+    // 12 s of a stereo rock beat at 96 bpm, first beat at 0.35 s, encoded at 64 kbps.
+    let mp3 = std::fs::read(concat!(env!("CARGO_MANIFEST_DIR"), "/tests/data/rock_96bpm.mp3")).unwrap();
+    let a = kipir::beat::read_audio(&mp3).unwrap();
+    assert!((a.samples.len() as f64 / a.rate as f64 - 12.0).abs() < 0.05);
+    let s = analyze(&a).unwrap();
+    assert!((s.tempo.bpm - 96.0).abs() < 0.6 && (s.tempo.first - 0.35).abs() < 0.03, "{:?}", s.tempo);
+    // Damaged or foreign files fail with a message, never a crash.
+    assert!(kipir::beat::read_audio(b"OggS\0\0\0").unwrap_err().contains("not an MP3 or WAV"));
+    let mut cut = mp3.clone();
+    cut.truncate(mp3.len() / 3);
+    for i in (2000..cut.len()).step_by(997) {
+        cut[i] ^= 0x5a;
+    }
+    let _ = kipir::beat::read_audio(&cut).map(|a| analyze(&a));
+    // A tempo line can double or halve the song's tempo, keeping its first beat.
+    let t = Some(s.tempo);
+    let d = kipir::lang::parse_with("tempo iki-kat\ntop: zıpla, 1v..2v", t).unwrap();
+    assert!((d.tempo.unwrap().bpm - 2.0 * s.tempo.bpm).abs() < 1e-9);
+    let h = kipir::lang::parse_with("tempo yarım\ntop: zıpla, 1v..2v", t).unwrap();
+    assert!((h.motions[0].start - (s.tempo.first + 120.0 / s.tempo.bpm)).abs() < 1e-9);
+    assert!(kipir::lang::parse("tempo yarım\ntop: zıpla").unwrap_err().contains("--muzik"));
+}
+

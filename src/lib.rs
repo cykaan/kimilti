@@ -175,9 +175,10 @@ for Forma files, else the file's own. Every motion is relative to the node's res
   fps <n>                      keyframes per second when baking (default 30)
   tempo|bpm <bpm> [first-beat-s]  count time in beats: 4v (or 4vuruş, 4beat) = the 4th beat
                                after the first; works in a..b, lengths, süre and adım=.
-                               With --muzik song.wav the tempo and first beat are found in the
-                               song (a tempo line overrides the tempo), and clips with no süre
-                               last as long as the song
+                               With --muzik song.mp3 (or .wav) the tempo and first beat are found
+                               in the song (a tempo line overrides the tempo; tempo iki-kat|x2 or
+                               tempo yarım|half doubles or halves the song's), and clips with no
+                               süre last as long as the song
   <node>: git|move [(from)] (to)          offset, default from (0,0,0)
   <node>: yol|path (p1) (p2) (p3) ...      smooth curve through the points, constant speed
   <node>: döndür|rotate <x|y|z|(ax)> [from] <deg>

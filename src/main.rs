@@ -6,12 +6,13 @@ kipir — add motion to .glb scenes from a short script (companion to Forma-TR)
 
 USAGE:
   kipir anim <scene.glb> <script.kpr|-> -o <out.glb> [-p preview.png] [--frames 8] [--cell 256]
-             [--gif preview.gif] [--gif-fps 15] [--gif-size 320] [--camera <node>] [--clip <name>] [--muzik song.wav]
+             [--gif preview.gif] [--gif-fps 15] [--gif-size 320] [--camera <node>] [--clip <name>] [--muzik song.mp3|wav]
              [--zup|--yup] [--name kipir] [--json]
   kipir build <model.forma> <motion.kpr> -o <out.glb> [same options as anim] [--forma <path>]
   kipir build <model+motion.kipir> -o <out.glb> ...   one file: Forma model, then a line
                                        '--- hareket ---', then the motion script
   kipir nodes <scene.glb> [--json]     list the node names a script can move
+  kipir tempo <song.mp3|wav> [--json]  find a song's tempo and first beat
   kipir spec                           print the script language
   kipir --version
 
@@ -57,6 +58,17 @@ fn run(args: &[String]) -> Result<(), Fail> {
             println!("kipir {}", env!("CARGO_PKG_VERSION"));
             Ok(())
         }
+        Some("tempo") => {
+            let path = args.iter().skip(1).find(|a| !a.starts_with("--")).ok_or_else(|| usage("tempo needs a song (.mp3 or .wav)".into()))?;
+            let audio = kipir::beat::read_audio(&read_input(path).map_err(fail)?).map_err(|e| fail(format!("{path}: {e}")))?;
+            let s = kipir::beat::analyze(&audio).map_err(|e| fail(format!("{path}: {e}")))?;
+            if json {
+                println!("{}", serde_json::json!({"ok": true, "bpm": s.tempo.bpm, "first_beat": s.tempo.first, "length": s.length}));
+            } else {
+                println!("tempo={:.1} bpm, first beat at {:.2}s, length {:.1}s", s.tempo.bpm, s.tempo.first, s.length);
+            }
+            Ok(())
+        }
         Some("spec") => {
             println!("{}", kipir::SPEC);
             Ok(())
@@ -95,7 +107,7 @@ fn run(args: &[String]) -> Result<(), Fail> {
                     "--gif-size" => gif_size = val(a)?.parse().map_err(|_| usage("--gif-size needs a whole number".into()))?,
                     "-m" | "--muzik" | "--müzik" | "--music" => {
                         let path = val(a)?;
-                        let audio = kipir::beat::read_wav(&read_input(&path).map_err(fail)?).map_err(|e| fail(format!("{path}: {e}")))?;
+                        let audio = kipir::beat::read_audio(&read_input(&path).map_err(fail)?).map_err(|e| fail(format!("{path}: {e}")))?;
                         opts.song = Some(kipir::beat::analyze(&audio).map_err(|e| fail(format!("{path}: {e}")))?);
                     }
                     "--zup" => opts.zup = Some(true),
