@@ -189,3 +189,18 @@ fn triplet_hats_keep_the_kick_tempo() {
         assert!((s.tempo.bpm - bpm).abs() < 0.6 && d.min(1.0 - d) * spb < 0.03, "{bpm}: {:?}", s.tempo);
     }
 }
+
+#[test]
+fn finds_drum_hits_on_time() {
+    // triplet_song: bass drum on beats 1 and 3, snare on 2 and 4 (its body reaches the bass
+    // range too), soft triplet hi-hats between.
+    let s = analyze(&read_wav(&triplet_song(120.0, 0.25, 12.0)).unwrap()).unwrap();
+    let beats: Vec<f64> = (0..22).map(|k| 0.25 + k as f64 * 0.5).collect();
+    let found = |b: f64| s.hits.iter().any(|h| (h.0 - b).abs() < 0.025);
+    assert!(beats.iter().step_by(2).all(|&b| found(b)), "every bass drum found within 25 ms: {:?}", s.hits);
+    assert!(beats.iter().filter(|&&b| found(b)).count() >= 18, "most snares too: {:?}", s.hits);
+    // The soft triplet hi-hats between are not hits.
+    let extra = s.hits.iter().filter(|h| beats.iter().all(|b| (h.0 - b).abs() > 0.05)).count();
+    assert!(extra <= 3, "{} extra hits: {:?}", extra, s.hits); // a loud hi-hat now and then
+    assert!(s.hits.iter().all(|h| h.1 > 0.0 && h.1 <= 1.0));
+}

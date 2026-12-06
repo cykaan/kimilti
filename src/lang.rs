@@ -212,6 +212,8 @@ pub struct Motion {
     pub pingpong: bool,
     /// `devam`: start from where the node's previous movement left it, not from its rest place.
     pub chain: bool,
+    /// `davula`: play once on every drum hit of the song (in its time range).
+    pub on_hits: bool,
 }
 
 #[derive(Debug, Clone, Default)]
@@ -478,6 +480,7 @@ fn parse_motion(line_no: usize, node: &str, body: &str, tempo: Option<Tempo>) ->
         repeat: None,
         pingpong: false,
         chain: false,
+        on_hits: false,
     };
     // Presets carry their own shape of motion; a time range and tekrar still apply.
     match fold(verb).as_str() {
@@ -530,6 +533,12 @@ fn parse_motion(line_no: usize, node: &str, body: &str, tempo: Option<Tempo>) ->
                 return Err(format!("'{opt}' does not apply to yürü/walk; it repeats its steps by itself over its time range"));
             }
             (k, v) if walk && walk_option(&mut m.kind, k, v, tempo)? => {}
+            ("davula" | "davul" | "drums" | "hits", None) => match m.kind {
+                Kind::Walk(_) | Kind::Path(_) | Kind::Look(_) => {
+                    return Err(format!("'{opt}' plays a motion on each drum hit; use it with zıpla, nabız, salla, titre, git, döndür or ölçekle"))
+                }
+                _ => m.on_hits = true,
+            },
             ("devam" | "ardindan" | "sonra" | "then" | "continue", None) => match m.kind {
                 Kind::Move(..) | Kind::Path(_) | Kind::Walk(_) | Kind::Hop(_) => m.chain = true,
                 _ => return Err(format!("'{opt}' carries on from where the last movement ended; it applies to git, yol, yürü, koş and zıpla")),

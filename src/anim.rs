@@ -650,6 +650,7 @@ fn expand_walk(glb: &Glb, nodes: &[Node], m: &Motion, w: &Walk, script: &Script,
         repeat: Some(Some(cycles as u32)),
         pingpong: false,
         chain: false,
+        on_hits: false,
     };
     let arm = w.arm_angle.unwrap_or(w.angle);
     for (k, leg) in w.legs.iter().enumerate() {
@@ -676,6 +677,7 @@ fn expand_walk(glb: &Glb, nodes: &[Node], m: &Motion, w: &Walk, script: &Script,
         repeat: None,
         pingpong: false,
         chain: false,
+        on_hits: false,
     };
     for (k, n) in w.knees.iter().enumerate() {
         out.push(bend(n, k, false));

@@ -50,7 +50,7 @@ impl Default for Options {
 }
 
 pub fn animate(glb_bytes: &[u8], script_src: &str, opts: &Options) -> Result<Output, String> {
-    let script = lang::parse_with(script_src, opts.song.map(|s| s.tempo))?;
+    let script = lang::parse_with(script_src, opts.song.as_ref().map(|s| s.tempo))?;
     let mut glb = glb::Glb::parse(glb_bytes)?;
     let zup = opts.zup.unwrap_or_else(|| glb.from_forma());
     // Bones first (so bağla and motions can name them), then attachments, then skins.
@@ -122,13 +122,18 @@ pub fn animate(glb_bytes: &[u8], script_src: &str, opts: &Options) -> Result<Out
     let mut plans = Vec::with_capacity(clips.len());
     for (name, clip) in &clips {
         // With a song, a clip with no süre lasts as long as the song.
+        // Motions that follow the drums become one play per drum hit.
         let with_song;
-        let clip: &lang::Script = match opts.song {
-            Some(s) if clip.duration.is_none() => {
-                with_song = lang::Script { duration: Some(s.length.min(3600.0)), ..(*clip).clone() };
-                &with_song
+        let clip: &lang::Script = if clip.motions.iter().any(|m| m.on_hits) || (opts.song.is_some() && clip.duration.is_none()) {
+            let mut c = (*clip).clone();
+            if let Some(s) = &opts.song {
+                c.duration = c.duration.or(Some(s.length.min(3600.0)));
             }
-            _ => clip,
+            c.motions = follow_hits(&c.motions, opts.song.as_ref())?;
+            with_song = c;
+            &with_song
+        } else {
+            clip
         };
         let (plan, warnings) = anim::plan(&glb, clip, zup).map_err(|e| if clips.len() > 1 { format!("clip '{name}': {e}") } else { e })?;
         plans.push((plan, warnings));
@@ -155,6 +160,39 @@ pub fn animate(glb_bytes: &[u8], script_src: &str, opts: &Options) -> Result<Out
     report.clips = written;
     report.tempo = script.tempo;
     Ok(Output { glb: glb.to_bytes(), preview, gif, report })
+}
+
+/// Replaces each `davula` motion with one play per drum hit in its time range: as long as the
+/// gap to the next hit (at most half a second), as big as the hit is loud.
+fn follow_hits(motions: &[lang::Motion], song: Option<&beat::Song>) -> Result<Vec<lang::Motion>, String> {
+    let mut out = Vec::new();
+    for m in motions {
+        if !m.on_hits {
+            out.push(m.clone());
+            continue;
+        }
+        let song = song.ok_or_else(|| format!("line {}: davula/drums follows a song's drum hits; give the song with --muzik", m.line))?;
+        let (from, to) = (m.start, m.end.unwrap_or(f64::INFINITY));
+        let hits: Vec<(f64, f64)> = song.hits.iter().copied().filter(|&(t, _)| t >= from && t < to).collect();
+        for (k, &(t, strength)) in hits.iter().enumerate() {
+            let next = hits.get(k + 1).map(|h| h.0).unwrap_or(f64::INFINITY).min(to);
+            let len = (next - t).min(0.5);
+            if len < 0.03 {
+                continue;
+            }
+            let g = 0.3 + 0.7 * strength;
+            let kind = match &m.kind {
+                lang::Kind::Move(a, b) => lang::Kind::Move(math::scale(*a, g), math::scale(*b, g)),
+                lang::Kind::Rotate(ax, a, b) => lang::Kind::Rotate(*ax, a * g, b * g),
+                lang::Kind::Scale(a, b) => lang::Kind::Scale(a.map(|v| 1.0 + (v - 1.0) * g), b.map(|v| 1.0 + (v - 1.0) * g)),
+                lang::Kind::Hop(h) => lang::Kind::Hop(h * g),
+                lang::Kind::Shake(a) => lang::Kind::Shake(a * g),
+                other => other.clone(),
+            };
+            out.push(lang::Motion { kind, start: t, end: Some(t + len), repeat: None, pingpong: false, on_hits: false, ..m.clone() });
+        }
+    }
+    Ok(out)
 }
 
 /// Node names of a `.glb`, the names a script can move.
@@ -200,6 +238,8 @@ ready-made (one word, own shape; time range and tekrar still apply):
 options after commas:  a..b (seconds; or just b = 0..b; default whole length)
   ease: doğrusal|linear  yumuşak|smooth  hızlan|ease-in  yavaşla|ease-out  sek|bounce  aniden|step
   tekrar|repeat (until the end) or tekrar=N    git-gel|pingpong (there and back)
+  davula|drums      with --muzik: play the motion once on every drum hit of the song (bass
+                    drum, set onto the beat grid), as big as the hit is loud
   devam|sonra|then  start from where the node's previous movement ended (git, yol, yürü,
                     koş, zıpla), instead of from its rest place; it keeps the facing the
                     last movement turned it to, and walks/runs that follow on without a

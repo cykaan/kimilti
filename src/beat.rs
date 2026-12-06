@@ -20,11 +20,13 @@ impl Tempo {
 }
 
 /// What the analysis found.
-#[derive(Debug, Clone, Copy)]
+#[derive(Debug, Clone)]
 pub struct Song {
     pub tempo: Tempo,
     /// Length of the song in seconds.
     pub length: f64,
+    /// Drum hits (bass drum and snare): time in seconds and strength (0..1, 1 = the loudest).
+    pub hits: Vec<(f64, f64)>,
 }
 
 /// Mono samples and their rate.
@@ -299,13 +301,62 @@ pub fn analyze(audio: &Audio) -> Result<Song, String> {
     if period - phase < 3.0 {
         phase = 0.0;
     }
-    Ok(Song { tempo: Tempo { bpm: 60.0 * ENV_RATE / period, first: phase / ENV_RATE }, length })
+    let tempo = Tempo { bpm: 60.0 * ENV_RATE / period, first: phase / ENV_RATE };
+    // Drum hits: the bass drum's clear peaks that fall on the beat's grid (its halves,
+    // quarters or thirds), set exactly onto it; stray rumble between is left out.
+    let spb = tempo.spb();
+    let hits = hits(&bass)
+        .into_iter()
+        .filter_map(|(t, s)| {
+            let b = (t - tempo.first) / spb;
+            [4.0, 3.0]
+                .iter()
+                .map(|d| ((b * d).round() / d, d))
+                .filter(|(g, _)| (b - g).abs() < 0.06)
+                .map(|(g, _)| (tempo.first + g * spb, s))
+                .next()
+        })
+        .filter(|&(t, _)| t >= 0.0)
+        .collect();
+    Ok(Song { tempo, length, hits })
 }
 
 /// A curve softened a little, so hits a fraction of a frame apart still line up.
 fn soften(raw: &[f64]) -> Vec<f64> {
     let k = [0.06, 0.24, 0.4, 0.24, 0.06];
     (0..raw.len()).map(|i| (0..5).map(|j| k[j] * raw.get((i + j).wrapping_sub(2)).copied().unwrap_or(0.0)).sum()).collect()
+}
+
+/// The clear peaks of a hit curve: louder than what is around them (the second before and
+/// after) and the strongest within 0.1 s, with their strength against the song's loud hits.
+fn hits(v: &[f64]) -> Vec<(f64, f64)> {
+    let n = v.len();
+    if n == 0 {
+        return Vec::new();
+    }
+    let w = ENV_RATE as usize;
+    let mut pre = vec![0.0; n + 1];
+    for i in 0..n {
+        pre[i + 1] = pre[i] + v[i];
+    }
+    let mut sorted: Vec<f64> = v.iter().copied().filter(|&x| x > 0.0).collect();
+    sorted.sort_by(f64::total_cmp);
+    let loud = sorted.get(sorted.len() * 99 / 100).copied().unwrap_or(0.0);
+    if loud <= 0.0 {
+        return Vec::new();
+    }
+    let r = (ENV_RATE * 0.1) as usize;
+    let mut out = Vec::new();
+    for i in 0..n {
+        let (a, b) = (i.saturating_sub(w), (i + w + 1).min(n));
+        let local = (pre[b] - pre[a]) / (b - a) as f64;
+        let (pa, pb) = (i.saturating_sub(r), (i + r + 1).min(n));
+        let top = v[pa..pb].iter().copied().fold(0.0, f64::max);
+        if v[i] > 0.4 * loud && v[i] > 2.0 * local && v[i] >= top && out.last().is_none_or(|&(t, _): &(f64, f64)| i as f64 / ENV_RATE - t > 0.1) {
+            out.push((i as f64 / ENV_RATE, (v[i] / loud).min(1.0)));
+        }
+    }
+    out
 }
 
 /// Whether hits on a fine grid (`step` frames apart) are accented in twos/fours or in threes:

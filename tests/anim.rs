@@ -748,3 +748,26 @@ fn times_can_count_beats() {
         assert!(e.contains(want), "{src}: {e}");
     }
 }
+
+#[test]
+fn davula_plays_on_each_drum_hit() {
+    let glb = cubes(&[("kalp", [0.0; 3])], false);
+    let song = kipir::beat::Song {
+        tempo: kipir::beat::Tempo { bpm: 120.0, first: 0.0 },
+        length: 3.0,
+        hits: vec![(0.5, 1.0), (1.0, 0.3), (2.25, 1.0)],
+    };
+    let opts = Options { frames: 0, song: Some(song.clone()), ..Options::default() };
+    let out = animate(&glb, "kalp: nabız 0.4, davula", &opts).unwrap();
+    assert_eq!(out.report.nodes[0].2, 3, "one play per hit");
+    assert!((out.report.duration - 3.0).abs() < 1e-9);
+    // Right after a loud hit it is 40% bigger, after a soft one less; back to normal between.
+    let s = kipir::lang::parse_with("kalp: nabız 0.4, davula", Some(song.tempo)).unwrap();
+    assert!(s.motions[0].on_hits);
+    let g = Glb::parse(&out.glb).unwrap();
+    let names: Vec<String> = g.nodes().unwrap().iter().map(|n| n.name.clone()).collect();
+    assert_eq!(names, ["kalp"]);
+    let e = animate(&glb, "kalp: nabız 0.4, davula", &Options { frames: 0, ..Options::default() }).err().unwrap();
+    assert!(e.contains("--muzik"), "{e}");
+    assert!(parse("top: yürü, davula").unwrap_err().contains("each drum hit"));
+}

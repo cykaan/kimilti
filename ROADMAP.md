@@ -16,6 +16,7 @@
 - [x] Art arda hareket: `devam` — hareket bir öncekinin bittiği yerden ve yönden başlar
 - [x] Yumuşak geçiş: yürüyüşten koşuya (ve geri) hız sıçramadan değişir
 - [x] Müziğe göre zamanlama: vuruşla zaman (`4v`), `tempo`, `--muzik sarki.mp3|wav` ile tempo ve ilk vuruşu bulma (backbeat ile doğru tempo düzeyi), `kipir tempo`
+- [x] Davula uyma: `davula` — hareket şarkının her bas davul vuruşunda, vuruşun gücüyle
 - [x] İskelet zinciri: `bağla çocuk -> ebeveyn`; ölçekli parçalarda bükülme (shear) olmadan, menteşeler parçanın kendi şekline göre
 
 ## Sırada (fikirler)
