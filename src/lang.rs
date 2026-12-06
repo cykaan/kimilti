@@ -80,6 +80,40 @@ pub enum Kind {
     Shake(f64),
     /// A walk cycle: the node travels and bobs, its legs (and arms) swing in turn.
     Walk(Walk),
+    /// Knee or elbow bend of a walk (made by `yürü`, not written directly).
+    Bend(Bend),
+}
+
+/// How a knee or elbow bends over a walk: `u` runs 0..1 over the whole walk.
+#[derive(Debug, Clone, PartialEq)]
+pub struct Bend {
+    pub axis: V3,
+    /// Largest bend in degrees (sign = direction).
+    pub angle: f64,
+    pub cycles: u32,
+    /// 0 for the first leg's side, 0.5 for the other.
+    pub phase: f64,
+    pub elbow: bool,
+}
+
+impl Bend {
+    /// Bend angle at `u`. A knee bends while its leg swings forward (most as it passes under
+    /// the body) and is straight while it carries the body; an elbow stays bent, a little more
+    /// as its arm swings forward. Both ease in over the first quarter step and out over the last.
+    pub fn at(&self, u: f64) -> f64 {
+        let n = self.cycles as f64;
+        let ramp = 0.25 / n;
+        let env = (u / ramp).min((1.0 - u) / ramp).clamp(0.0, 1.0);
+        let c = (std::f64::consts::TAU * (n * u - self.phase)).cos();
+        let shape = if self.elbow {
+            // The arm on the first leg's side swings forward while that leg goes back.
+            let fwd = (-(std::f64::consts::TAU * (n * u - self.phase)).sin()).max(0.0);
+            (2.0 + fwd) / 3.0
+        } else {
+            c.max(0.0).powi(2)
+        };
+        self.angle * env * shape
+    }
 }
 
 /// `yürü`: a two-legged walk. The node is the figure's body; legs and arms are its parts.
@@ -89,6 +123,13 @@ pub struct Walk {
     pub legs: Vec<String>,
     /// Two arms (left, right) or none; each swings against the leg on its side.
     pub arms: Vec<String>,
+    /// Lower legs (left, right) attached below `legs`, bending at the knee; or none.
+    pub knees: Vec<String>,
+    /// Forearms (left, right) attached below `arms`, bending at the elbow; or none.
+    pub elbows: Vec<String>,
+    /// Largest knee and elbow bend in degrees.
+    pub knee_angle: f64,
+    pub elbow_angle: f64,
     /// How far the body travels over the walk.
     pub to: V3,
     /// Seconds per full stride (one step with each leg).
@@ -492,6 +533,10 @@ impl Walk {
         Walk {
             legs: Vec::new(),
             arms: Vec::new(),
+            knees: Vec::new(),
+            elbows: Vec::new(),
+            knee_angle: 45.0,
+            elbow_angle: 25.0,
             to,
             stride: 1.0,
             angle: 25.0,
@@ -531,6 +576,19 @@ fn walk_option(kind: &mut Kind, key: &str, val: Option<&str>) -> Result<bool, St
     match key {
         "bacaklar" | "bacak" | "legs" => w.legs = pair("bacaklar")?,
         "kollar" | "kol" | "arms" => w.arms = pair("kollar")?,
+        "dizler" | "diz" | "alt-bacaklar" | "knees" | "shins" => w.knees = pair("dizler")?,
+        "dirsekler" | "dirsek" | "on-kollar" | "elbows" | "forearms" => w.elbows = pair("dirsekler")?,
+        "diz-aci" | "knee-angle" | "dirsek-aci" | "elbow-angle" => {
+            let a = num(v)?;
+            if !(0.0..=150.0).contains(&a) {
+                return Err(format!("bend angle '{v}' should be between 0 and 150 degrees"));
+            }
+            if matches!(key, "diz-aci" | "knee-angle") {
+                w.knee_angle = a;
+            } else {
+                w.elbow_angle = a;
+            }
+        }
         "adim" | "stride" => {
             let s = num(v)?;
             if !(0.05..=60.0).contains(&s) {

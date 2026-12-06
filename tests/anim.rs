@@ -574,3 +574,51 @@ fn walk_errors() {
     let e = animate(&glb, "govde: yürü, 0..2, yön=y", &opts).err().unwrap();
     assert!(e.contains("straight up"), "{e}");
 }
+
+#[test]
+fn walk_bends_knees_in_the_swing_and_elbows_forward() {
+    // Y-up file, unit cubes: body on thighs on shins; arms on the body's sides with forearms.
+    let glb = cubes(
+        &[
+            ("govde", [0.0, 2.0, 0.0]),
+            ("su", [0.0, 1.0, 0.0]),
+            ("ru", [0.0, 1.0, 0.0]),
+            ("sb", [0.0; 3]),
+            ("rb", [0.0; 3]),
+            ("sk", [0.0, 1.9, 1.2]),
+            ("sok", [0.0, 0.9, 1.2]),
+        ],
+        false,
+    );
+    let script = "süre 2\ngovde: yürü (4,0,0), 0..2, bacaklar=su ru, dizler=sb rb, kollar=sk govde2, dirsekler=sok x";
+    assert!(animate(&glb, script, &Options { frames: 0, ..Options::default() }).is_err());
+    let script = "süre 2\ngovde: yürü (4,0,0), 0..2, bacaklar=su ru, dizler=sb rb";
+    let pt = |names: &[String], w: &[M4], n: &str, p: V3| m_point(&w[names.iter().position(|x| x == n).unwrap()], p);
+    let (bottom, top) = ([0.5, 0.0, 0.5], [0.5, 1.0, 0.5]);
+    // Legs fully spread: both knees straight, both feet on the ground (dip from the whole leg).
+    let (names, w) = world_after(&glb, script, 0.25);
+    for shin in ["sb", "rb"] {
+        let f = pt(&names, &w, shin, bottom);
+        assert!(f[1].abs() < 1e-6, "{shin} foot on the ground: {f:?}");
+    }
+    // Legs passing: the swinging leg's knee is bent, its foot back and off the ground; the
+    // standing leg is straight and carries the body at full height.
+    let (names, w) = world_after(&glb, script, 1.0);
+    let (knee, foot) = (pt(&names, &w, "sb", top), pt(&names, &w, "sb", bottom));
+    assert!(foot[0] < knee[0] - 0.5 && foot[1] > 0.2, "knee bends back: {knee:?} {foot:?}");
+    let stand = pt(&names, &w, "rb", bottom);
+    assert!(stand[1].abs() < 1e-6, "{stand:?}");
+    // The walk ends standing straight.
+    let (names, w) = world_after(&glb, script, 2.0);
+    let foot = pt(&names, &w, "sb", bottom);
+    assert!(close(foot, [4.5, 0.0, 0.5]), "{foot:?}");
+    // Elbows: the forearm points forward of the elbow.
+    let script = "süre 2\ngovde: yürü (4,0,0), 0..2, kollar=sk su, dirsekler=sok sb";
+    let (names, w) = world_after(&glb, script, 1.0);
+    let (elbow, hand) = (pt(&names, &w, "sok", top), pt(&names, &w, "sok", bottom));
+    assert!(hand[0] > elbow[0] + 0.2, "{elbow:?} {hand:?}");
+    let e = parse("govde: yürü, dizler=a b").map(|_| ()).and_then(|_| {
+        animate(&glb, "govde: yürü, dizler=sb rb", &Options { frames: 0, ..Options::default() }).map(|_| ())
+    });
+    assert!(e.unwrap_err().contains("need bacaklar"));
+}

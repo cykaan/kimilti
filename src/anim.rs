@@ -1,7 +1,7 @@
 //! Turning a script into per-node timelines, evaluating them, and baking them into the `.glb`.
 
 use crate::glb::{Glb, Node};
-use crate::lang::{Ease, Kind, LookAt, Motion, Path, Pivot, Script, Walk};
+use crate::lang::{Bend, Ease, Kind, LookAt, Motion, Path, Pivot, Script, Walk};
 use std::sync::Arc;
 use crate::math::*;
 use serde_json::json;
@@ -367,6 +367,7 @@ pub fn plan(glb: &Glb, script: &Script, zup: bool) -> Result<(Plan, Vec<String>)
             Kind::Hop(h) => Kind::Move([0.0; 3], vc(if zup { [0.0, 0.0, *h] } else { [0.0, *h, 0.0] })),
             Kind::Shake(a) => Kind::Shake(*a),
             Kind::Walk(w) => Kind::Walk(Walk { to: vc(w.to), sink: vc(w.sink), ..w.clone() }),
+            Kind::Bend(b) => Kind::Bend(Bend { axis: norm(vc(b.axis)), ..b.clone() }),
         };
         let aim = match &m.kind {
             Kind::Look(l) => {
@@ -413,6 +414,7 @@ pub fn plan(glb: &Glb, script: &Script, zup: bool) -> Result<(Plan, Vec<String>)
                     Kind::Hop(h) => Kind::Hop(*h),
                     Kind::Shake(a) => Kind::Shake(*a),
                     Kind::Walk(w) => Kind::Walk(w.clone()),
+                    Kind::Bend(b) => Kind::Bend(b.clone()),
                     Kind::Path(p) => {
                         let mut r = p.clone();
                         r.points.reverse();
@@ -433,7 +435,7 @@ pub fn plan(glb: &Glb, script: &Script, zup: bool) -> Result<(Plan, Vec<String>)
             let seg = Seg { start: s, end: s + span, ease: m.ease, kind, pivot, curve, aim: aim.clone() };
             match seg.kind {
                 Kind::Move(..) | Kind::Path(..) | Kind::Shake(..) | Kind::Hop(..) | Kind::Walk(..) => tr.moves.push(seg),
-                Kind::Rotate(..) | Kind::Look(..) => tr.rots.push(seg),
+                Kind::Rotate(..) | Kind::Look(..) | Kind::Bend(..) => tr.rots.push(seg),
                 Kind::Scale(..) => tr.scales.push(seg),
             }
         }
@@ -489,7 +491,10 @@ fn expand_walk(glb: &Glb, nodes: &[Node], m: &Motion, w: &Walk, script: &Script,
     // Turning about (forward × up) by a positive angle swings a foot forward.
     let side = norm(cross(norm(flat), up));
     let body = find_node(nodes, &m.node).map_err(at)?;
-    for part in w.legs.iter().chain(&w.arms) {
+    if !w.knees.is_empty() && w.legs.is_empty() || !w.elbows.is_empty() && w.arms.is_empty() {
+        return Err(at("dizler/knees need bacaklar=, and dirsekler/elbows need kollar=".into()));
+    }
+    for part in w.legs.iter().chain(&w.arms).chain(&w.knees).chain(&w.elbows) {
         let i = find_node(nodes, part).map_err(at)?;
         if i == body {
             return Err(at(format!("'{part}' is the walking body itself; name its legs and arms")));
@@ -501,8 +506,15 @@ fn expand_walk(glb: &Glb, nodes: &[Node], m: &Motion, w: &Walk, script: &Script,
         None => w
             .legs
             .iter()
-            .filter_map(|l| find_node(nodes, l).ok().and_then(|i| node_bounds(glb, nodes, i)))
-            .map(|(lo, hi)| (hi[1] - lo[1]) * (1.0 - w.angle.to_radians().cos()))
+            .enumerate()
+            .map(|(k, l)| {
+                let height = |name: &str| {
+                    find_node(nodes, name).ok().and_then(|i| node_bounds(glb, nodes, i)).map(|(lo, hi)| hi[1] - lo[1]).unwrap_or(0.0)
+                };
+                // A lower leg hangs below the upper one: the whole leg is the two together.
+                let shin = w.knees.get(k).map(|s| height(s)).unwrap_or(0.0);
+                (height(l) + shin) * (1.0 - w.angle.to_radians().cos())
+            })
             .fold(0.0, f64::max),
     };
     let mut out = vec![Motion {
@@ -530,6 +542,30 @@ fn expand_walk(glb: &Glb, nodes: &[Node], m: &Motion, w: &Walk, script: &Script,
     }
     for (k, a) in w.arms.iter().enumerate() {
         out.push(swing(a, if k == 0 { -arm } else { arm }));
+    }
+    // Knees fold the foot back (against a forward swing); elbows lift the forearm forward.
+    let bend = |node: &str, k: usize, elbow: bool| Motion {
+        line: m.line,
+        node: node.to_string(),
+        kind: Kind::Bend(Bend {
+            axis: side,
+            angle: if elbow { w.elbow_angle } else { -w.knee_angle },
+            cycles: cycles as u32,
+            phase: if k == 0 { 0.0 } else { 0.5 },
+            elbow,
+        }),
+        start: m.start,
+        end: Some(end),
+        ease: Ease::Linear,
+        pivot: Pivot::Top,
+        repeat: None,
+        pingpong: false,
+    };
+    for (k, n) in w.knees.iter().enumerate() {
+        out.push(bend(n, k, false));
+    }
+    for (k, n) in w.elbows.iter().enumerate() {
+        out.push(bend(n, k, true));
     }
     Ok(out)
 }
@@ -581,8 +617,13 @@ impl Plan {
             return (pos, r, n.s);
         }
         if let Some((seg, u)) = active(&tr.rots, t) {
-            if let Kind::Rotate(ax, x, y) = seg.kind {
-                let r = m_trs([0.0; 3], q_axis_angle(ax, x + (y - x) * u), [1.0; 3]);
+            let turn = match &seg.kind {
+                Kind::Rotate(ax, x, y) => Some((*ax, x + (y - x) * u)),
+                Kind::Bend(b) => Some((b.axis, b.at(u))),
+                _ => None,
+            };
+            if let Some((ax, deg)) = turn {
+                let r = m_trs([0.0; 3], q_axis_angle(ax, deg), [1.0; 3]);
                 a = m_mul(&a, &about(seg.pivot, &r));
             }
         }
@@ -697,7 +738,7 @@ impl Plan {
                 let name = &self.nodes[*ni].name;
                 let moves = |m: &&crate::lang::Motion| {
                     find_node(&self.nodes, &m.node).ok() == Some(*ni)
-                        || matches!(&m.kind, Kind::Walk(w) if w.legs.iter().chain(&w.arms).any(|p| find_node(&self.nodes, p).ok() == Some(*ni)))
+                        || matches!(&m.kind, Kind::Walk(w) if w.legs.iter().chain(&w.arms).chain(&w.knees).chain(&w.elbows).any(|p| find_node(&self.nodes, p).ok() == Some(*ni)))
                 };
                 let motions = script.motions.iter().filter(moves).count();
                 (name.clone(), motions, tr.moves.len() + tr.rots.len() + tr.scales.len())

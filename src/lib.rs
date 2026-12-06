@@ -78,9 +78,11 @@ pub fn animate(glb_bytes: &[u8], script_src: &str, opts: &Options) -> Result<Out
     for m in walks {
         let lang::Kind::Walk(w) = &m.kind else { continue };
         let at = |e: String| format!("line {}: {e}", m.line);
-        for part in w.legs.iter().chain(&w.arms) {
+        // Upper legs and arms hang from the body, lower ones from the upper ones.
+        let holders = w.legs.iter().chain(&w.arms).map(|_| m.node.clone()).chain(w.legs.iter().cloned()).chain(w.arms.iter().cloned());
+        for (part, holder) in w.legs.iter().chain(&w.arms).chain(&w.knees).chain(&w.elbows).zip(holders) {
             let nodes = glb.nodes()?;
-            let body = anim::find_node(&nodes, &m.node).map_err(at)?;
+            let body = anim::find_node(&nodes, &holder).map_err(at)?;
             let pi = anim::find_node(&nodes, part).map_err(at)?;
             if pi != body && nodes[pi].parent.is_none() && !script.attach.iter().any(|(_, c, _)| c == part) {
                 glb.reparent(pi, body).map_err(at)?;
@@ -166,8 +168,10 @@ for Forma files, else the file's own. Every motion is relative to the node's res
 ready-made (one word, own shape; time range and tekrar still apply):
   zıpla|jump [h=1]   salla|wobble [axis=z] [deg=15]   titre|shake [amp=0.05]   nabız|pulse [k=0.15]
   yürü|walk [(dx,dy,dz)], bacaklar=sol sag [, kollar=sol sag] [, adım=1s] [, açı=25] [, kol-açı=..]
-       [, yaylan=auto] [, yön=x]   body travels and dips each step; legs alternate, arms swing
-       against them; loose legs/arms are attached to the body automatically
+       [, yaylan=auto] [, yön=x] [, dizler=sol sag] [, dirsekler=sol sag] [, diz-açı=45]
+       [, dirsek-açı=25]   body travels and dips each step; legs alternate, arms swing
+       against them; knees bend in the forward swing, elbows stay a little bent; loose parts
+       are attached automatically (legs/arms to the body, lower legs/forearms to them)
 options after commas:  a..b (seconds; or just b = 0..b; default whole length)
   ease: doğrusal|linear  yumuşak|smooth  hızlan|ease-in  yavaşla|ease-out  sek|bounce  aniden|step
   tekrar|repeat (until the end) or tekrar=N    git-gel|pingpong (there and back)

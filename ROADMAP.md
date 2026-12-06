@@ -11,8 +11,9 @@
 - [x] Birden fazla animasyon: `klip ad` bölümleri ayrı glTF animasyonları olur; `--clip` ile önizleme
 - [x] Esnek deri (skinning): `kemik` + `deri`; otomatik ağırlıklar, standart glTF deri (Blender/Unity/Godot okur)
 - [x] Yürüyüş döngüsü: `yürü` — iki bacak sırayla, kollar karşıt, gövde ayak yerde kalacak kadar iner kalkar
+- [x] Diz ve dirsek: `dizler=`, `dirsekler=` — salınan bacağın dizi bükülür, dirsekler hafif kırık
 - [x] İskelet zinciri: `bağla çocuk -> ebeveyn`; ölçekli parçalarda bükülme (shear) olmadan, menteşeler parçanın kendi şekline göre
 
 ## Sırada (fikirler)
 1. **Ses/zaman çizelgesi** — hareketleri bir müziğin vuruşlarına göre zamanlama.
-2. **Diz ve dirsek** — `yürü` için iki parçalı bacak/kol: diz adım atarken bükülür, kemikli (deri) bacaklarla da çalışır.
+2. **Koşu ve dönüş** — `koş` (iki ayağın da havada olduğu an) ve yol boyunca yürürken dönerek ilerleme.
