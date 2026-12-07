@@ -1,0 +1,12 @@
+name: Bug / Hata
+description: A motion is wrong or a command fails / Bir hareket yanlış ya da komut hata veriyor
+labels: [bug]
+body:
+  - type: textarea
+    attributes:
+      label: What happened / Ne oldu
+      description: The .kpr / .kipir text and, if you can, the preview gif
+    validations: {required: true}
+  - type: input
+    attributes:
+      label: Command and version / Komut ve sürüm
