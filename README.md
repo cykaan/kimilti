@@ -127,7 +127,7 @@ license to use them in commercial work.
 kımıltı (kimilti) — Copyright (C) 2026 Kaan (github.com/cykaan).
 
 kımıltı, GNU Affero General Public License 3. sürüm ya da (isterseniz) daha sonraki bir sürümle
-lisanslı özgür yazılımdır ([LICENSE](LICENSE)); HİÇBİR GARANTİ olmadan dağıtılır. Değiştirilmiş
+lisanslı özgür yazılımdır ([LICENSE](LICENSE), [COPYRIGHT](COPYRIGHT)); HİÇBİR GARANTİ olmadan dağıtılır. Değiştirilmiş
 bir kımıltı'yı başkalarına (ağ üzerinden de) çalıştırırsanız, onlara kaynak kodunu sunmanız gerekir.
 kımıltı'nın sizin için ürettiği `.glb`, `.gif`, `.mp4` dosyaları bu lisansa tabi değildir.
 Katkılar [Katkıcı Lisans Sözleşmesi](CLA.md) ile kabul edilir ([CONTRIBUTING.md](CONTRIBUTING.md));
