@@ -72,7 +72,9 @@ impl Gif {
         o.extend_from_slice(&(self.h as u16).to_le_bytes());
         o.push(0);
         let px: Vec<u8> = rgb
-            .chunks_exact(3)
+            .as_chunks::<3>()
+            .0
+            .iter()
             .map(|c| index([c[0], c[1], c[2]]))
             .collect();
         o.push(8);

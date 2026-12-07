@@ -369,7 +369,12 @@ impl Glb {
                 continue;
             };
             let raw = self.accessor_f32(pa as usize, 3)?;
-            let pos: Vec<V3> = raw.chunks_exact(3).map(|c| [c[0], c[1], c[2]]).collect();
+            let pos: Vec<V3> = raw
+                .as_chunks::<3>()
+                .0
+                .iter()
+                .map(|c| [c[0], c[1], c[2]])
+                .collect();
             let flat: Vec<u32> = match p.get("indices").and_then(Value::as_u64) {
                 Some(ia) => self
                     .accessor_f32(ia as usize, 1)?
@@ -379,7 +384,9 @@ impl Glb {
                 None => (0..pos.len() as u32).collect(),
             };
             let idx: Vec<[u32; 3]> = flat
-                .chunks_exact(3)
+                .as_chunks::<3>()
+                .0
+                .iter()
                 .filter(|c| c.iter().all(|&v| (v as usize) < pos.len()))
                 .map(|c| [c[0], c[1], c[2]])
                 .collect();
@@ -406,8 +413,10 @@ impl Glb {
                         return Err("JOINTS_0/WEIGHTS_0 do not match POSITION".into());
                     }
                     Some(
-                        j.chunks_exact(4)
-                            .zip(w.chunks_exact(4))
+                        j.as_chunks::<4>()
+                            .0
+                            .iter()
+                            .zip(w.as_chunks::<4>().0.iter())
                             .map(|(j, w)| {
                                 (
                                     [0, 1, 2, 3].map(|k| j[k] as u16),
@@ -462,7 +471,9 @@ impl Glb {
         let ibm = match skin.get("inverseBindMatrices").and_then(Value::as_u64) {
             Some(a) => {
                 let f = self.accessor_f32(a as usize, 16)?;
-                f.chunks_exact(16)
+                f.as_chunks::<16>()
+                    .0
+                    .iter()
                     .map(|c| std::array::from_fn(|k| c[k]))
                     .collect()
             }
@@ -589,7 +600,9 @@ impl Glb {
             };
             let pos: Vec<V3> = self
                 .accessor_f32(pa as usize, 3)?
-                .chunks_exact(3)
+                .as_chunks::<3>()
+                .0
+                .iter()
                 .map(|c| m_point(&world, [c[0], c[1], c[2]]))
                 .collect();
             let mut pbytes = Vec::with_capacity(pos.len() * 12);
@@ -607,7 +620,7 @@ impl Glb {
             if let Some(na) = prim["attributes"]["NORMAL"].as_u64() {
                 let nrm = self.accessor_f32(na as usize, 3)?;
                 let mut nb = Vec::with_capacity(nrm.len() * 4);
-                for c in nrm.chunks_exact(3) {
+                for c in nrm.as_chunks::<3>().0.iter() {
                     // Inverse-transpose: normals stay perpendicular under non-uniform scale.
                     let v = [
                         normal_m[0] * c[0] + normal_m[1] * c[1] + normal_m[2] * c[2],
