@@ -13,3 +13,8 @@ Contributions are welcome: fixes, new motions, examples, bug reports.
 - **Başka projelerden kod / Third-party code:** nereden geldiğini ve lisansını yazın; AGPL-3.0
   ile uyumlu olmalı. Ses dosyası eklerken kendi ürettiğiniz ya da serbest lisanslı ses kullanın.
   Say where it comes from and under which licence; audio must be your own or freely licensed.
+- **Paths:** CI fails when a file contains a path from someone's own computer (a home or user
+  folder); check with `python3 scripts/check_local_paths.py`. / Dosyalarda kişisel bilgisayar
+  yolları olmamalı.
+- **AI tools:** contributions made with AI help are welcome; you sign the CLA for them in your
+  own name. / Yapay zekâ yardımıyla yapılan katkılar kabul edilir; CLA'yı gönderen imzalar.
