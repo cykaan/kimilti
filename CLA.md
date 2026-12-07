@@ -1,10 +1,10 @@
-# kipir Contributor License Agreement (CLA)
+# kımıltı Contributor License Agreement (CLA)
 
-Thank you for contributing to kipir. This agreement makes clear what rights you give the
+Thank you for contributing to kımıltı. This agreement makes clear what rights you give the
 project when you send a contribution, so that the project can be maintained, defended and,
 when useful, licensed under other terms. You keep the copyright in your own work.
 
-"We", "us" and "the Maintainer" mean Kaan (github.com/cykaan), the owner of the kipir
+"We", "us" and "the Maintainer" mean Kaan (github.com/cykaan), the owner of the kımıltı
 project, and anyone he transfers the project to. "You" means the person (or the organisation
 you act for) sending a Contribution. A "Contribution" is any code, documentation, example,
 data or other material you submit to the project (a pull request, patch, issue attachment or
@@ -40,6 +40,6 @@ the like) that is meant to be included in it.
 
 Tick the box in the pull request description, or write in the pull request:
 
-> I have read the kipir CLA (CLA.md) and I agree to it.
+> I have read the kımıltı CLA (CLA.md) and I agree to it.
 
 Your agreement covers that pull request and every later Contribution you send.

@@ -311,7 +311,7 @@ fn local_matrix(n: &Node) -> M4 {
     m_trs(n.t, n.r, n.s)
 }
 
-/// Bounds of a node's own geometry in its parent's space: its mesh, or for a node kipir split
+/// Bounds of a node's own geometry in its parent's space: its mesh, or for a node kımıltı split
 /// (see `Glb::reparent`) the mesh on its shape child. Attached parts below it do not count, so
 /// a joint still turns about its own shape.
 fn node_bounds(glb: &Glb, nodes: &[Node], i: usize) -> Option<(V3, V3)> {
@@ -325,7 +325,10 @@ fn own_bounds(glb: &Glb, nodes: &[Node], i: usize, parent: &M4) -> Option<(V3, V
         .and_then(|mi| glb.mesh_bounds(mi))
         .map(|b| box_through(&m, b));
     for (c, cn) in nodes.iter().enumerate() {
-        let shape = glb.json["nodes"][c]["extras"]["kipir_shape"].as_bool() == Some(true);
+        let ex = &glb.json["nodes"][c]["extras"];
+        // `kipir_shape`: files written before the rename to kımıltı.
+        let shape = ex["kimilti_shape"].as_bool() == Some(true)
+            || ex["kipir_shape"].as_bool() == Some(true);
         if cn.parent == Some(i) && shape {
             if let Some(b) = own_bounds(glb, nodes, c, &m) {
                 acc = Some(match acc {
@@ -484,7 +487,10 @@ pub fn plan(glb: &Glb, script: &Script, zup: bool) -> Result<(Plan, Vec<String>)
             // Where an attached part meets its parent: the middle of their overlap (or of the gap)
             // on each axis, in the parent's frame.
             let p = nodes[ni].parent?;
-            if glb.json["nodes"][p]["extras"]["kipir_bone"].as_bool() == Some(true) {
+            let ex = &glb.json["nodes"][p]["extras"];
+            if ex["kimilti_bone"].as_bool() == Some(true)
+                || ex["kipir_bone"].as_bool() == Some(true)
+            {
                 return None;
             }
             let child = node_bounds(glb, &nodes, ni)?;

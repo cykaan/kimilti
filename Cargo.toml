@@ -1,18 +1,23 @@
 [package]
-name = "kipir"
-version = "0.1.0"
+name = "kimilti"
+version = "0.2.0"
 edition = "2021"
-description = "Tiny headless animation tool for AI agents: adds keyframe motion to .glb scenes (made for Forma-TR) from a short text script"
+description = "kımıltı: tiny headless animation tool for AI agents: adds keyframe motion to .glb scenes (made for Forma-TR) from a short text script"
 license = "AGPL-3.0-or-later"
 readme = "README.md"
 
 [lib]
-name = "kipir"
+name = "kimilti"
 path = "src/lib.rs"
 
 [[bin]]
-name = "kipir"
+name = "kimilti"
 path = "src/main.rs"
+
+# The old name, kept for one release; prints a rename notice.
+[[bin]]
+name = "kipir"
+path = "src/kipir_legacy.rs"
 
 [dependencies]
 serde_json = "1"

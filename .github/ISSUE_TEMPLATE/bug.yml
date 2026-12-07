@@ -5,7 +5,7 @@ body:
   - type: textarea
     attributes:
       label: What happened / Ne oldu
-      description: The .kpr / .kipir text and, if you can, the preview gif
+      description: The .kpr / .kimilti text and, if you can, the preview gif
     validations: {required: true}
   - type: input
     attributes:

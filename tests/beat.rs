@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
-use kipir::beat::{analyze, read_wav};
+use kimilti::beat::{analyze, read_wav};
 
 /// A 16-bit mono WAV.
 fn wav(rate: u32, x: &[f32]) -> Vec<u8> {
@@ -113,7 +113,7 @@ fn sweep() {
 
 #[test]
 fn hops_land_on_the_songs_beats() {
-    use kipir::glb::Glb;
+    use kimilti::glb::Glb;
     use serde_json::json;
     let mut g = Glb {
         json: json!({"asset": {"version": "2.0", "generator": "test"}}),
@@ -126,12 +126,12 @@ fn hops_land_on_the_songs_beats() {
     g.json["scenes"] = json!([{"nodes": [0]}]);
     let glb = g.to_bytes();
     let song = analyze(&read_wav(&song(128.0, 0.3, 12.0, true)).unwrap()).unwrap();
-    let opts = kipir::Options {
+    let opts = kimilti::Options {
         frames: 0,
         song: Some(song),
-        ..kipir::Options::default()
+        ..kimilti::Options::default()
     };
-    let out = kipir::animate(&glb, "top: zıpla 1, 0v..1v, tekrar", &opts).unwrap();
+    let out = kimilti::animate(&glb, "top: zıpla 1, 0v..1v, tekrar", &opts).unwrap();
     let t = out.report.tempo.unwrap();
     assert!(
         (t.bpm - 128.0).abs() < 0.5 && (t.first - 0.3).abs() < 0.02,
@@ -141,13 +141,13 @@ fn hops_land_on_the_songs_beats() {
         (out.report.duration - 12.0).abs() < 0.01,
         "lasts as long as the song"
     );
-    let s = kipir::lang::parse_with("top: zıpla 1, 0v..1v, tekrar", Some(t)).unwrap();
-    let s = kipir::lang::Script {
+    let s = kimilti::lang::parse_with("top: zıpla 1, 0v..1v, tekrar", Some(t)).unwrap();
+    let s = kimilti::lang::Script {
         duration: Some(12.0),
         ..s
     };
     let g = Glb::parse(&glb).unwrap();
-    let (p, _) = kipir::anim::plan(&g, &s, false).unwrap();
+    let (p, _) = kimilti::anim::plan(&g, &s, false).unwrap();
     let spb = 60.0 / t.bpm;
     for k in [0.0, 5.0, 20.0] {
         let on = p.local_at(0, t.first + k * spb).0[1];
@@ -167,7 +167,7 @@ fn reads_mp3_and_finds_its_beat() {
         "/tests/data/rock_96bpm.mp3"
     ))
     .unwrap();
-    let a = kipir::beat::read_audio(&mp3).unwrap();
+    let a = kimilti::beat::read_audio(&mp3).unwrap();
     assert!((a.samples.len() as f64 / a.rate as f64 - 12.0).abs() < 0.05);
     let s = analyze(&a).unwrap();
     assert!(
@@ -176,7 +176,7 @@ fn reads_mp3_and_finds_its_beat() {
         s.tempo
     );
     // Damaged or foreign files fail with a message, never a crash.
-    assert!(kipir::beat::read_audio(b"OggS\0\0\0")
+    assert!(kimilti::beat::read_audio(b"OggS\0\0\0")
         .unwrap_err()
         .contains("not an MP3 or WAV"));
     let mut cut = mp3.clone();
@@ -184,14 +184,14 @@ fn reads_mp3_and_finds_its_beat() {
     for i in (2000..cut.len()).step_by(997) {
         cut[i] ^= 0x5a;
     }
-    let _ = kipir::beat::read_audio(&cut).map(|a| analyze(&a));
+    let _ = kimilti::beat::read_audio(&cut).map(|a| analyze(&a));
     // A tempo line can double or halve the song's tempo, keeping its first beat.
     let t = Some(s.tempo);
-    let d = kipir::lang::parse_with("tempo iki-kat\ntop: zıpla, 1v..2v", t).unwrap();
+    let d = kimilti::lang::parse_with("tempo iki-kat\ntop: zıpla, 1v..2v", t).unwrap();
     assert!((d.tempo.unwrap().bpm - 2.0 * s.tempo.bpm).abs() < 1e-9);
-    let h = kipir::lang::parse_with("tempo yarım\ntop: zıpla, 1v..2v", t).unwrap();
+    let h = kimilti::lang::parse_with("tempo yarım\ntop: zıpla, 1v..2v", t).unwrap();
     assert!((h.motions[0].start - (s.tempo.first + 120.0 / s.tempo.bpm)).abs() < 1e-9);
-    assert!(kipir::lang::parse("tempo yarım\ntop: zıpla")
+    assert!(kimilti::lang::parse("tempo yarım\ntop: zıpla")
         .unwrap_err()
         .contains("--muzik"));
 }

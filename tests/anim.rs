@@ -1,9 +1,9 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
-use kipir::anim::plan;
-use kipir::glb::Glb;
-use kipir::lang::{parse, Kind};
-use kipir::math::*;
-use kipir::{animate, Options};
+use kimilti::anim::plan;
+use kimilti::glb::Glb;
+use kimilti::lang::{parse, Kind};
+use kimilti::math::*;
+use kimilti::{animate, Options};
 use serde_json::{json, Value};
 
 /// A `.glb` with one unit cube (0..1 on every axis) per named node, placed at `at` (file axes).
@@ -134,7 +134,7 @@ fn output_is_well_formed_and_deterministic() {
         g.bin.len()
     );
     let anim = &j["animations"][0];
-    assert_eq!(anim["name"], "kipir");
+    assert_eq!(anim["name"], "kimilti");
     assert_eq!(anim["channels"].as_array().unwrap().len(), 6);
     for s in anim["samplers"].as_array().unwrap() {
         let input = &j["accessors"][s["input"].as_u64().unwrap() as usize];
@@ -629,7 +629,7 @@ fn clips_become_separate_animations() {
             .iter()
             .map(|c| c.0.as_str())
             .collect::<Vec<_>>(),
-        ["kipir", "ek"]
+        ["kimilti", "ek"]
     );
     let e = |s: &str| animate(&glb, s, &Options::default()).err().unwrap();
     assert!(e("klip bos\nklip dolu\na: git (1,0,0)").contains("clip 'bos' has no motions"));
@@ -693,7 +693,7 @@ fn ready_made_motions() {
 
 #[test]
 fn combined_file_splits_at_the_motion_line() {
-    use kipir::build::split_combined;
+    use kimilti::build::split_combined;
     let (m, k) = split_combined("a = box(1,1,1)\n--- Hareket ---\na: zıpla\n").unwrap();
     assert_eq!((m.as_str(), k.as_str()), ("a = box(1,1,1)\n", "a: zıpla"));
     assert!(split_combined("a = box(1,1,1)\n---motion---\n").is_some());
@@ -704,10 +704,10 @@ fn combined_file_splits_at_the_motion_line() {
 #[test]
 fn build_runs_forma_when_available() {
     // Only where Forma-TR is installed (CI may not have it).
-    let Ok(forma) = kipir::build::find_forma(None) else {
+    let Ok(forma) = kimilti::build::find_forma(None) else {
         return;
     };
-    let glb = kipir::build::run_forma(
+    let glb = kimilti::build::run_forma(
         &forma,
         "a = box(1, 1, 1)\nb = sphere(0.5) | move(2, 0, 0)\n",
         std::path::Path::new("."),
@@ -723,7 +723,7 @@ fn build_runs_forma_when_available() {
     )
     .unwrap();
     assert_eq!(out.report.nodes.len(), 1);
-    let err = kipir::build::run_forma(
+    let err = kimilti::build::run_forma(
         &forma,
         "x = box(1,1,1) | cut(box(3,3,3))",
         std::path::Path::new("."),
@@ -1091,13 +1091,13 @@ fn times_can_count_beats() {
     };
     assert_eq!(w.stride, 2.0);
     // A song's beat, which a tempo line overrides but whose first beat it keeps.
-    let song = Some(kipir::beat::Tempo {
+    let song = Some(kimilti::beat::Tempo {
         bpm: 128.0,
         first: 0.25,
     });
-    let s = kipir::lang::parse_with("kutu: zıpla, 1v..2v", song).unwrap();
+    let s = kimilti::lang::parse_with("kutu: zıpla, 1v..2v", song).unwrap();
     assert!((s.motions[0].start - (0.25 + 60.0 / 128.0)).abs() < 1e-12);
-    let s = kipir::lang::parse_with("tempo 64\nkutu: zıpla, 1v..2v", song).unwrap();
+    let s = kimilti::lang::parse_with("tempo 64\nkutu: zıpla, 1v..2v", song).unwrap();
     assert!(
         (s.motions[0].start - 1.1875).abs() < 1e-12,
         "{}",
@@ -1116,8 +1116,8 @@ fn times_can_count_beats() {
 #[test]
 fn davula_plays_on_each_drum_hit() {
     let glb = cubes(&[("kalp", [0.0; 3])], false);
-    let song = kipir::beat::Song {
-        tempo: kipir::beat::Tempo {
+    let song = kimilti::beat::Song {
+        tempo: kimilti::beat::Tempo {
             bpm: 120.0,
             first: 0.0,
         },
@@ -1133,7 +1133,7 @@ fn davula_plays_on_each_drum_hit() {
     assert_eq!(out.report.nodes[0].2, 3, "one play per hit");
     assert!((out.report.duration - 3.0).abs() < 1e-9);
     // Right after a loud hit it is 40% bigger, after a soft one less; back to normal between.
-    let s = kipir::lang::parse_with("kalp: nabız 0.4, davula", Some(song.tempo)).unwrap();
+    let s = kimilti::lang::parse_with("kalp: nabız 0.4, davula", Some(song.tempo)).unwrap();
     assert!(s.motions[0].on_hits);
     let g = Glb::parse(&out.glb).unwrap();
     let names: Vec<String> = g.nodes().unwrap().iter().map(|n| n.name.clone()).collect();
@@ -1152,4 +1152,69 @@ fn davula_plays_on_each_drum_hit() {
     assert!(parse("top: yürü, davula")
         .unwrap_err()
         .contains("each drum hit"));
+}
+
+#[test]
+fn output_is_signed_and_still_read_as_forma_when_fed_back() {
+    let script = "kutu: git (0,0,1), 0..1";
+    let sign = |bytes: &[u8]| animate(bytes, script, &Options::default()).unwrap().glb;
+    let ver = format!("kimilti {}", env!("CARGO_PKG_VERSION"));
+    // Forma's file, with and without the forma_yup mark.
+    for mark in [true, false] {
+        let mut src = Glb::parse(&cubes(&[("kutu", [0.0, 0.0, 0.0])], true)).unwrap();
+        if mark {
+            src.json["asset"]["extras"] = json!({"forma_yup": true});
+        }
+        let src = src.to_bytes();
+        let once = sign(&src);
+        let g = Glb::parse(&once).unwrap();
+        assert_eq!(g.json["asset"]["generator"], ver.as_str());
+        assert_eq!(
+            g.json["asset"]["extras"]["source_generator"],
+            "forma-core 0.4"
+        );
+        assert_eq!(
+            g.json["asset"]["extras"]["forma_yup"].as_bool(),
+            mark.then_some(true)
+        );
+        assert!(
+            g.from_forma(),
+            "kımıltı's own output must still count as Forma's"
+        );
+        // Same Z-up move on the signed file as on Forma's own.
+        let (a, _, _) = local_at(&src, script, 0, 1.0);
+        let (b, _, _) = local_at(&once, script, 0, 1.0);
+        assert!(close(a, b) && close(a, [0.0, 1.0, 0.0]), "{a:?} {b:?}");
+        // A second pass keeps Forma as the source instead of naming kımıltı.
+        let twice = Glb::parse(&sign(&once)).unwrap();
+        assert_eq!(
+            twice.json["asset"]["extras"]["source_generator"],
+            "forma-core 0.4"
+        );
+        assert!(twice.from_forma());
+    }
+    // A file from elsewhere stays Y-up after signing.
+    let other = Glb::parse(&sign(&cubes(&[("kutu", [0.0, 0.0, 0.0])], false))).unwrap();
+    assert_eq!(other.json["asset"]["extras"]["source_generator"], "test");
+    assert!(!other.from_forma());
+}
+
+#[test]
+fn gif_carries_a_comment_and_credit_note_reads_right() {
+    let glb = cubes(&[("kutu", [0.0, 0.0, 0.0])], true);
+    let opts = Options {
+        gif: Some((5.0, 64)),
+        ..Options::default()
+    };
+    let gif = animate(&glb, "kutu: git (1,0,0), 0..1", &opts)
+        .unwrap()
+        .gif
+        .unwrap();
+    let want = format!("Made with kımıltı (kimilti {})", env!("CARGO_PKG_VERSION"));
+    let mut block = vec![0x21, 0xFE, want.len() as u8];
+    block.extend_from_slice(want.as_bytes());
+    block.push(0);
+    assert!(gif.windows(block.len()).any(|w| w == block.as_slice()));
+    assert!(kimilti::credit::note(true).contains("kımıltı"));
+    assert!(kimilti::credit::note(false).contains("Made with kımıltı"));
 }

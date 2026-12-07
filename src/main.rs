@@ -3,23 +3,27 @@ use std::io::Read;
 use std::process::ExitCode;
 
 const HELP: &str = "\
-kipir — add motion to .glb scenes from a short script (companion to Forma-TR)
+kımıltı (kimilti) — add motion to .glb scenes from a short script (companion to Forma-TR)
 
 USAGE:
-  kipir anim <scene.glb> <script.kpr|-> -o <out.glb> [-p preview.png] [--frames 8] [--cell 256]
+  kimilti anim <scene.glb> <script.kpr|-> -o <out.glb> [-p preview.png] [--frames 8] [--cell 256]
              [--gif preview.gif] [--gif-fps 15] [--gif-size 320] [--camera <node>] [--clip <name>] [--muzik song.mp3|wav]
-             [--zup|--yup] [--name kipir] [--json]
-  kipir build <model.forma> <motion.kpr> -o <out.glb> [same options as anim] [--forma <path>]
-  kipir build <model+motion.kipir> -o <out.glb> ...   one file: Forma model, then a line
+             [--zup|--yup] [--name kimilti] [--json] [--quiet]
+  kimilti build <model.forma> <motion.kpr> -o <out.glb> [same options as anim] [--forma <path>]
+  kimilti build <model+motion.kimilti> -o <out.glb> ...   one file: Forma model, then a line
                                        '--- hareket ---', then the motion script
-  kipir nodes <scene.glb> [--json]     list the node names a script can move
-  kipir tempo <song.mp3|wav> [--json]  find a song's tempo and first beat
-  kipir spec                           print the script language
-  kipir --version
+  kimilti nodes <scene.glb> [--json]     list the node names a script can move
+  kimilti tempo <song.mp3|wav> [--json]  find a song's tempo and first beat
+  kimilti spec                           print the script language
+  kimilti --version
+
+--quiet (-q) prints only warnings and errors. After a successful output a one-line credit note
+is shown once per terminal session; --quiet, --json or KIMILTI_NO_CREDIT=1 turn it off.
+Output files carry a small 'made with kımıltı' signature in their metadata (not in the picture).
 
 Exit codes: 0 ok, 1 script/file error, 2 bad command line.";
 
-fn main() -> ExitCode {
+pub fn main() -> ExitCode {
     let args: Vec<String> = std::env::args().skip(1).collect();
     match run(&args) {
         Ok(()) => ExitCode::SUCCESS,
@@ -50,6 +54,7 @@ fn read_input(path: &str) -> Result<Vec<u8>, String> {
 
 fn run(args: &[String]) -> Result<(), Fail> {
     let json = args.iter().any(|a| a == "--json");
+    let quiet = args.iter().any(|a| a == "--quiet" || a == "-q");
     let usage = |m: String| (2u8, m, json);
     let fail = |m: String| (1u8, m, json);
     match args.first().map(String::as_str) {
@@ -58,7 +63,7 @@ fn run(args: &[String]) -> Result<(), Fail> {
             Ok(())
         }
         Some("-V" | "--version" | "version") => {
-            println!("kipir {}", env!("CARGO_PKG_VERSION"));
+            println!("kimilti {}", env!("CARGO_PKG_VERSION"));
             Ok(())
         }
         Some("tempo") => {
@@ -67,9 +72,9 @@ fn run(args: &[String]) -> Result<(), Fail> {
                 .skip(1)
                 .find(|a| !a.starts_with("--"))
                 .ok_or_else(|| usage("tempo needs a song (.mp3 or .wav)".into()))?;
-            let audio = kipir::beat::read_audio(&read_input(path).map_err(fail)?)
+            let audio = kimilti::beat::read_audio(&read_input(path).map_err(fail)?)
                 .map_err(|e| fail(format!("{path}: {e}")))?;
-            let s = kipir::beat::analyze(&audio).map_err(|e| fail(format!("{path}: {e}")))?;
+            let s = kimilti::beat::analyze(&audio).map_err(|e| fail(format!("{path}: {e}")))?;
             if json {
                 println!(
                     "{}",
@@ -84,7 +89,7 @@ fn run(args: &[String]) -> Result<(), Fail> {
             Ok(())
         }
         Some("spec") => {
-            println!("{}", kipir::SPEC);
+            println!("{}", kimilti::SPEC);
             Ok(())
         }
         Some("nodes") => {
@@ -93,7 +98,7 @@ fn run(args: &[String]) -> Result<(), Fail> {
                 .skip(1)
                 .find(|a| !a.starts_with("--"))
                 .ok_or_else(|| usage("nodes needs a .glb file".into()))?;
-            let names = kipir::node_names(&read_input(path).map_err(fail)?).map_err(fail)?;
+            let names = kimilti::node_names(&read_input(path).map_err(fail)?).map_err(fail)?;
             if json {
                 println!("{}", serde_json::json!({"ok": true, "nodes": names}));
             } else {
@@ -104,7 +109,7 @@ fn run(args: &[String]) -> Result<(), Fail> {
         Some(cmd @ ("anim" | "build")) => {
             let build = cmd == "build";
             let mut forma_path: Option<String> = None;
-            let mut opts = kipir::Options::default();
+            let mut opts = kimilti::Options::default();
             let (mut out, mut preview, mut gif_path) = (None, None, None);
             let (mut gif_fps, mut gif_size) = (15.0, 320usize);
             let mut pos = Vec::new();
@@ -145,16 +150,16 @@ fn run(args: &[String]) -> Result<(), Fail> {
                     }
                     "-m" | "--muzik" | "--müzik" | "--music" => {
                         let path = val(a)?;
-                        let audio = kipir::beat::read_audio(&read_input(&path).map_err(fail)?)
+                        let audio = kimilti::beat::read_audio(&read_input(&path).map_err(fail)?)
                             .map_err(|e| fail(format!("{path}: {e}")))?;
                         opts.song = Some(
-                            kipir::beat::analyze(&audio)
+                            kimilti::beat::analyze(&audio)
                                 .map_err(|e| fail(format!("{path}: {e}")))?,
                         );
                     }
                     "--zup" => opts.zup = Some(true),
                     "--yup" => opts.zup = Some(false),
-                    "--json" => {}
+                    "--json" | "--quiet" | "-q" => {}
                     s if s.starts_with('-') && s != "-" => {
                         return Err(usage(format!("unknown option '{s}'")))
                     }
@@ -166,7 +171,7 @@ fn run(args: &[String]) -> Result<(), Fail> {
                     [one] => {
                         let text = String::from_utf8(read_input(one).map_err(fail)?)
                             .map_err(|_| fail("file is not UTF-8 text".into()))?;
-                        let (m, k) = kipir::build::split_combined(&text).ok_or_else(|| {
+                        let (m, k) = kimilti::build::split_combined(&text).ok_or_else(|| {
                             fail(format!(
                                 "{one}: no '--- hareket ---' line between the model and the motion"
                             ))
@@ -193,9 +198,9 @@ fn run(args: &[String]) -> Result<(), Fail> {
                 let dir = dir
                     .filter(|d| !d.as_os_str().is_empty())
                     .unwrap_or_else(|| ".".into());
-                let forma = kipir::build::find_forma(forma_path.as_deref()).map_err(fail)?;
+                let forma = kimilti::build::find_forma(forma_path.as_deref()).map_err(fail)?;
                 (
-                    kipir::build::run_forma(&forma, &model, &dir).map_err(fail)?,
+                    kimilti::build::run_forma(&forma, &model, &dir).map_err(fail)?,
                     motion,
                 )
             } else {
@@ -218,7 +223,7 @@ fn run(args: &[String]) -> Result<(), Fail> {
                 opts.gif = Some((gif_fps, gif_size));
             }
             let t0 = std::time::Instant::now();
-            let res = kipir::animate(&glb, &src, &opts).map_err(fail)?;
+            let res = kimilti::animate(&glb, &src, &opts).map_err(fail)?;
             std::fs::write(&out, &res.glb).map_err(|e| fail(format!("cannot write {out}: {e}")))?;
             for (path, bytes) in [(&preview, &res.preview), (&gif_path, &res.gif)] {
                 if let (Some(p), Some(b)) = (path, bytes) {
@@ -242,6 +247,10 @@ fn run(args: &[String]) -> Result<(), Fail> {
                         "tempo": r.tempo.map(|t| serde_json::json!({"bpm": t.bpm, "first_beat": t.first})), "out": out, "preview": preview, "gif": gif_path,
                         "clips": r.clips.iter().map(|(n, d, k)| serde_json::json!({"name": n, "duration": d, "keyframes": k})).collect::<Vec<_>>()})
                 );
+            } else if quiet {
+                for w in &r.warnings {
+                    eprintln!("WARN: {w}");
+                }
             } else {
                 println!(
                     "OK [{ms:.1} ms] duration={}s fps={} nodes={} keyframes={}",
@@ -267,6 +276,13 @@ fn run(args: &[String]) -> Result<(), Fail> {
                 for w in &r.warnings {
                     println!("WARN: {w}");
                 }
+            }
+            if !json
+                && !quiet
+                && !kimilti::credit::disabled_by_env()
+                && kimilti::credit::first_time_this_session()
+            {
+                eprintln!("{}", kimilti::credit::note(kimilti::credit::turkish()));
             }
             Ok(())
         }

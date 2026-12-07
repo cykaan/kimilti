@@ -52,6 +52,13 @@ impl Gif {
         }
         // Loop forever.
         out.extend_from_slice(b"\x21\xFF\x0BNETSCAPE2.0\x03\x01\x00\x00\x00");
+        // Comment block: who made the file. Not drawn; only tools that read the file see it.
+        out.extend_from_slice(&[0x21, 0xFE]);
+        for chunk in crate::credit::made_with().as_bytes().chunks(255) {
+            out.push(chunk.len() as u8);
+            out.extend_from_slice(chunk);
+        }
+        out.push(0);
         Gif {
             w,
             h,

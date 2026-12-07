@@ -1,4 +1,4 @@
-# kipir yol haritası
+# kımıltı yol haritası
 
 ## Yapıldı
 - [x] Taşıma, döndürme, ölçekleme; menteşe (pivot), yumuşatma, tekrar, git-gel
@@ -6,7 +6,7 @@
 - [x] Yol boyunca hareket: noktalardan geçen yumuşak eğri, sabit hız, `kapalı` döngü, `dön` ile yöne bakma
 - [x] Hareketli önizleme: döngüde oynayan GIF (`--gif`), ek kütüphane olmadan
 - [x] Kamera hareketi: kameralar yolda gezer, `bak` ile bir nesneyi/noktayı izler, `--camera` ile önizleme o kameradan
-- [x] forma-tr ile tek adım: `kipir build model.forma hareket.kpr` ya da tek `.kipir` dosyası
+- [x] forma-tr ile tek adım: `kimilti build model.forma hareket.kpr` ya da tek `.kimilti` dosyası
 - [x] Hazır hareketler: `zıpla`, `salla`, `titre`, `nabız`
 - [x] Birden fazla animasyon: `klip ad` bölümleri ayrı glTF animasyonları olur; `--clip` ile önizleme
 - [x] Esnek deri (skinning): `kemik` + `deri`; otomatik ağırlıklar, standart glTF deri (Blender/Unity/Godot okur)
@@ -15,7 +15,7 @@
 - [x] Koşu ve dönüş: `koş` (havada kalınan an) ve `yürü yol ...` ile yol boyunca dönerek ilerleme
 - [x] Art arda hareket: `devam` — hareket bir öncekinin bittiği yerden ve yönden başlar
 - [x] Yumuşak geçiş: yürüyüşten koşuya (ve geri) hız sıçramadan değişir
-- [x] Müziğe göre zamanlama: vuruşla zaman (`4v`), `tempo`, `--muzik sarki.mp3|wav` ile tempo ve ilk vuruşu bulma (backbeat ile doğru tempo düzeyi), `kipir tempo`
+- [x] Müziğe göre zamanlama: vuruşla zaman (`4v`), `tempo`, `--muzik sarki.mp3|wav` ile tempo ve ilk vuruşu bulma (backbeat ile doğru tempo düzeyi), `kimilti tempo`
 - [x] Davula uyma: `davula` — hareket şarkının her bas davul vuruşunda, vuruşun gücüyle
 - [x] İskelet zinciri: `bağla çocuk -> ebeveyn`; ölçekli parçalarda bükülme (shear) olmadan, menteşeler parçanın kendi şekline göre
 

@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
-//! Reading and writing binary glTF (`.glb`). The JSON is kept as it is; kipir only adds an
+//! Reading and writing binary glTF (`.glb`). The JSON is kept as it is; kımıltı only adds an
 //! animation, the data it needs, and a credit line.
 
 use crate::math::*;
@@ -9,7 +9,7 @@ const MAGIC: u32 = 0x4654_6C67;
 const JSON_CHUNK: u32 = 0x4E4F_534A;
 const BIN_CHUNK: u32 = 0x004E_4942;
 
-/// Largest `.glb` kipir reads (512 MiB).
+/// Largest `.glb` kımıltı reads (512 MiB).
 pub const MAX_BYTES: usize = 512 << 20;
 
 pub struct Glb {
@@ -133,7 +133,7 @@ impl Glb {
             o.insert("rotation".into(), json!(r));
             o.insert("scale".into(), json!(s));
         }
-        let mut shape = json!({"name": format!("{}_sekil", n.name), "scale": n.s, "extras": {"kipir_shape": true}});
+        let mut shape = json!({"name": format!("{}_sekil", n.name), "scale": n.s, "extras": {"kimilti_shape": true}});
         let node = self.json["nodes"][i].as_object_mut().ok_or("bad node")?;
         if let Some(m) = node.remove("mesh") {
             shape["mesh"] = m;
@@ -221,13 +221,33 @@ impl Glb {
             .unwrap_or(&[])
     }
 
-    /// Whether the file came from Forma (Z-up scripts, Y-up file).
+    /// Whether the file came from Forma (Z-up scripts, Y-up file). A file kımıltı wrote keeps
+    /// Forma's `forma_yup` mark and the old generator as `extras.source_generator`, so its own
+    /// output fed back in is still read as Forma's.
     pub fn from_forma(&self) -> bool {
         let a = &self.json["asset"];
+        let forma = |v: &Value| v.as_str().is_some_and(|g| g.starts_with("forma"));
         a["extras"]["forma_yup"].as_bool().is_some()
-            || a["generator"]
-                .as_str()
-                .is_some_and(|g| g.starts_with("forma"))
+            || forma(&a["generator"])
+            || forma(&a["extras"]["source_generator"])
+    }
+
+    /// Sign the file: `asset.generator` becomes kımıltı's, and the generator it replaces (Forma's,
+    /// say) is kept in `asset.extras.source_generator`. Other asset fields are left as they are.
+    pub fn sign(&mut self) {
+        if !self.json["asset"].is_object() {
+            self.json["asset"] = serde_json::json!({"version": "2.0"});
+        }
+        let asset = &mut self.json["asset"];
+        let old = asset["generator"].as_str().map(str::to_owned);
+        let ours = |g: &str| g.starts_with("kimilti") || g.starts_with("kipir");
+        if let Some(old) = old.filter(|g| !ours(g)) {
+            if !asset["extras"].is_object() {
+                asset["extras"] = serde_json::json!({});
+            }
+            asset["extras"]["source_generator"] = old.into();
+        }
+        asset["generator"] = crate::credit::generator().into();
     }
 
     pub fn nodes(&self) -> Result<Vec<Node>, String> {
@@ -544,7 +564,7 @@ impl Glb {
             .or_insert_with(|| json!([]))
             .as_array_mut()
             .expect("array");
-        arr.push(json!({"name": name, "translation": t, "extras": {"kipir_bone": true}}));
+        arr.push(json!({"name": name, "translation": t, "extras": {"kimilti_bone": true}}));
         let i = arr.len() - 1;
         match parent {
             Some((p, _)) => match self.json["nodes"][p]

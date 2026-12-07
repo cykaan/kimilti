@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
-//! `kipir build`: model with Forma-TR and animate with kipir in one step. Forma runs as a separate
-//! program (`forma eval`); kipir only reads the `.glb` it writes, so the two stay independent.
+//! `kimilti build`: model with Forma-TR and animate with kımıltı in one step. Forma runs as a separate
+//! program (`forma eval`); kımıltı only reads the `.glb` it writes, so the two stay independent.
 
 use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
@@ -12,7 +12,7 @@ pub fn split_combined(src: &str) -> Option<(String, String)> {
     for line in lines.by_ref() {
         let t = crate::lang::fold(line.trim());
         let core = t.trim_matches('-').trim();
-        if t.starts_with("---") && matches!(core, "hareket" | "motion" | "kipir") {
+        if t.starts_with("---") && matches!(core, "hareket" | "motion" | "kimilti" | "kipir") {
             let motion: Vec<&str> = lines.collect();
             return Some((model, motion.join("\n")));
         }
@@ -49,7 +49,7 @@ pub fn find_forma(explicit: Option<&str>) -> Result<PathBuf, String> {
 /// Run `forma eval --scene` on `model` and return the `.glb` bytes. `dir` is where relative
 /// paths in the model (textures, loads) are resolved.
 pub fn run_forma(forma: &Path, model: &str, dir: &Path) -> Result<Vec<u8>, String> {
-    let tmp = std::env::temp_dir().join(format!("kipir-{}-{}.glb", std::process::id(), nanos()));
+    let tmp = std::env::temp_dir().join(format!("kimilti-{}-{}.glb", std::process::id(), nanos()));
     let mut child = Command::new(forma)
         .args(["eval", "--scene", "--json", "-o"])
         .arg(&tmp)

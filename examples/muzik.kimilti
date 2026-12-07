@@ -7,7 +7,7 @@ kalp = sphere(0.45) | mat("pembe", color=(0.95, 0.35, 0.55)) | move(3, 0, 0.45)
 
 --- hareket ---
 # Müziğe göre: zamanlar vuruşla yazılır (4v = 4. vuruş). Şarkı --muzik ile verilir;
-# kipir temposunu ve ilk vuruşu kendisi bulur. Süre yazılmazsa şarkı kadar sürer.
+# kımıltı temposunu ve ilk vuruşu kendisi bulur. Süre yazılmazsa şarkı kadar sürer.
 top: zıpla 1, 0v..1v, tekrar
 kalp: nabız 0.3, 0v..1v, tekrar
 tabela: salla x 20, 0v..4v, menteşe=alt, tekrar

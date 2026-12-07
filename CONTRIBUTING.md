@@ -3,7 +3,7 @@
 Katkılar memnuniyetle karşılanır: hata düzeltmeleri, yeni hareketler, örnekler, hata bildirimleri.
 Contributions are welcome: fixes, new motions, examples, bug reports.
 
-- **Lisans / Licence:** kipir, GNU Affero General Public License v3.0 or later ile lisanslıdır
+- **Lisans / Licence:** kımıltı, GNU Affero General Public License v3.0 or later ile lisanslıdır
   (LICENSE). Her pull request için [CLA](CLA.md)'yı kabul etmek gerekir (pull request'teki
   kutuyu işaretlemek yeterli). Every pull request needs agreement to the CLA.
 - **Göndermeden önce / Before sending:** `cargo fmt`, `cargo clippy -- -D warnings`, `cargo test`.

@@ -13,7 +13,7 @@ sag_on_kol = box(0.11, 0.11, 0.32) | mat("gri", color=(0.6, 0.62, 0.66)) | move(
 
 --- hareket ---
 # Ayaklar vuruşlara basar: adım=2v (iki vuruşta bir tam adım), yarım vuruş önce başlar.
-# kipir build yuru_ritim.kipir -o yuru_ritim.glb --muzik ritim_sarki.mp3
+# kimilti build yuru_ritim.kimilti -o yuru_ritim.glb --muzik ritim_sarki.mp3
 süre 8
 bağla kafa -> govde
 govde: yürü (9,0,0), -0.5v..11.5v, adım=2v, bacaklar=sol_uyluk sag_uyluk, dizler=sol_baldir sag_baldir, kollar=sol_kol sag_kol, dirsekler=sol_on_kol sag_on_kol

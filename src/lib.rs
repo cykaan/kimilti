@@ -1,11 +1,12 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
-//! kipir: adds keyframe motion to `.glb` scenes from a short text script, headless and fast.
+//! kımıltı (kimilti): adds keyframe motion to `.glb` scenes from a short text script, headless and fast.
 //! Made as a companion to Forma-TR (github.com/cykaan/forma-tr): it reads the `.glb` files Forma
 //! exports and talks to Forma only through those files.
 
 pub mod anim;
 pub mod beat;
 pub mod build;
+pub mod credit;
 pub mod gif;
 pub mod glb;
 pub mod lang;
@@ -50,7 +51,7 @@ impl Default for Options {
             zup: None,
             frames: 8,
             cell: 256,
-            name: "kipir".into(),
+            name: "kimilti".into(),
             gif: None,
             camera: None,
             clip: None,
@@ -225,7 +226,10 @@ pub fn animate(glb_bytes: &[u8], script_src: &str, opts: &Options) -> Result<Out
     report.clips = written;
     report.tempo = script.tempo;
     Ok(Output {
-        glb: glb.to_bytes(),
+        glb: {
+            glb.sign();
+            glb.to_bytes()
+        },
         preview,
         gif,
         report,
@@ -304,7 +308,7 @@ pub fn node_names(glb_bytes: &[u8]) -> Result<Vec<String>, String> {
 
 /// The script language, short enough for an agent's context.
 pub const SPEC: &str = "\
-kipir script: one motion per line, Turkish or English keywords. Coordinates are Forma's (Z-up, metres)
+kımıltı (kimilti) script: one motion per line, Turkish or English keywords. Coordinates are Forma's (Z-up, metres)
 for Forma files, else the file's own. Every motion is relative to the node's rest pose.
   süre|duration <s>            length of the animation (default: end of the last motion)
   klip|clip <name>             start a separate animation (walk, run, idle...); süre, fps and
@@ -351,7 +355,7 @@ options after commas:  a..b (seconds; or just b = 0..b; default whole length)
   yol/path only: kapalı|closed (loop back to the first point)   dön|face[=axis] (turn to face
   the way it moves; the axis is the node's front, default x, e.g. dön=y or dön=-x)
 Points (pivots, look targets) and offsets are written in scene coordinates even for attached
-parts; kipir converts them into the parent's frame.
+parts; kımıltı converts them into the parent's frame.
 Preview through a camera node of the file with --camera <name> (PNG and GIF).
 Later motions of the same kind on a node take over from earlier ones; # starts a comment.
 Example:

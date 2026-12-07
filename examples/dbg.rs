@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 fn main() {
-    let s = kipir::lang::parse("masa: ölçekle 1 2, 0..1, menteşe=alt").unwrap();
+    let s = kimilti::lang::parse("masa: ölçekle 1 2, 0..1, menteşe=alt").unwrap();
     let m = &s.motions[0];
     println!(
         "{:?} ne={} matches={}",
