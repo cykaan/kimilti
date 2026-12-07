@@ -106,6 +106,22 @@ HTML (açık ve koyu temaya kendiliğinden uyar / follows light and dark themes)
 PNG sürümleri de var / PNG versions: `assets/made-with-kimilti.png`, `assets/made-with-kimilti-dark.png`.
 Rozeti ve "Made with kımıltı" ifadesini kullanmak için izin gerekmez ([TRADEMARKS.md](TRADEMARKS.md)).
 
+## Ticari lisans / Commercial licensing
+
+kımıltı, AGPL-3.0-or-later ile herkese ücretsizdir. kımıltı'yı (ya da değiştirilmiş bir sürümünü)
+kaynak kodunu açmadan kapalı bir ürünün veya hizmetin içinde kullanmak isterseniz ayrı bir ticari
+lisans alabilirsiniz. İletişim: github.com/cykaan veya x.com/themightybok.
+
+kımıltı'nın sizin için ürettiği .glb, .gif, .mp4 dosyaları sizindir; onları ticari işlerde
+kullanmak için ticari lisans GEREKMEZ.
+
+kımıltı is free for everyone under AGPL-3.0-or-later. If you want to use kımıltı (or a modified
+version) inside a closed product or service without releasing your source code, a separate
+commercial license is available. Contact: github.com/cykaan or x.com/themightybok.
+
+The .glb, .gif and .mp4 files kımıltı makes for you are yours; you do NOT need a commercial
+license to use them in commercial work.
+
 ## Lisans / License
 
 Copyright (C) 2026 Kaan (github.com/cykaan).
