@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
 use std::io::Read;
 use std::process::ExitCode;
 
@@ -38,7 +39,9 @@ type Fail = (u8, String, bool);
 fn read_input(path: &str) -> Result<Vec<u8>, String> {
     if path == "-" {
         let mut b = Vec::new();
-        std::io::stdin().read_to_end(&mut b).map_err(|e| format!("cannot read stdin: {e}"))?;
+        std::io::stdin()
+            .read_to_end(&mut b)
+            .map_err(|e| format!("cannot read stdin: {e}"))?;
         Ok(b)
     } else {
         std::fs::read(path).map_err(|e| format!("cannot read {path}: {e}"))
@@ -59,13 +62,24 @@ fn run(args: &[String]) -> Result<(), Fail> {
             Ok(())
         }
         Some("tempo") => {
-            let path = args.iter().skip(1).find(|a| !a.starts_with("--")).ok_or_else(|| usage("tempo needs a song (.mp3 or .wav)".into()))?;
-            let audio = kipir::beat::read_audio(&read_input(path).map_err(fail)?).map_err(|e| fail(format!("{path}: {e}")))?;
+            let path = args
+                .iter()
+                .skip(1)
+                .find(|a| !a.starts_with("--"))
+                .ok_or_else(|| usage("tempo needs a song (.mp3 or .wav)".into()))?;
+            let audio = kipir::beat::read_audio(&read_input(path).map_err(fail)?)
+                .map_err(|e| fail(format!("{path}: {e}")))?;
             let s = kipir::beat::analyze(&audio).map_err(|e| fail(format!("{path}: {e}")))?;
             if json {
-                println!("{}", serde_json::json!({"ok": true, "bpm": s.tempo.bpm, "first_beat": s.tempo.first, "length": s.length}));
+                println!(
+                    "{}",
+                    serde_json::json!({"ok": true, "bpm": s.tempo.bpm, "first_beat": s.tempo.first, "length": s.length})
+                );
             } else {
-                println!("tempo={:.1} bpm, first beat at {:.2}s, length {:.1}s", s.tempo.bpm, s.tempo.first, s.length);
+                println!(
+                    "tempo={:.1} bpm, first beat at {:.2}s, length {:.1}s",
+                    s.tempo.bpm, s.tempo.first, s.length
+                );
             }
             Ok(())
         }
@@ -74,7 +88,11 @@ fn run(args: &[String]) -> Result<(), Fail> {
             Ok(())
         }
         Some("nodes") => {
-            let path = args.iter().skip(1).find(|a| !a.starts_with("--")).ok_or_else(|| usage("nodes needs a .glb file".into()))?;
+            let path = args
+                .iter()
+                .skip(1)
+                .find(|a| !a.starts_with("--"))
+                .ok_or_else(|| usage("nodes needs a .glb file".into()))?;
             let names = kipir::node_names(&read_input(path).map_err(fail)?).map_err(fail)?;
             if json {
                 println!("{}", serde_json::json!({"ok": true, "nodes": names}));
@@ -92,55 +110,104 @@ fn run(args: &[String]) -> Result<(), Fail> {
             let mut pos = Vec::new();
             let mut it = args[1..].iter();
             while let Some(a) = it.next() {
-                let mut val = |f: &str| it.next().cloned().ok_or_else(|| usage(format!("{f} needs a value")));
+                let mut val = |f: &str| {
+                    it.next()
+                        .cloned()
+                        .ok_or_else(|| usage(format!("{f} needs a value")))
+                };
                 match a.as_str() {
                     "-o" | "--out" => out = Some(val(a)?),
                     "-p" | "--preview" => preview = Some(val(a)?),
-                    "--frames" => opts.frames = val(a)?.parse().map_err(|_| usage("--frames needs a whole number".into()))?,
-                    "--cell" => opts.cell = val(a)?.parse().map_err(|_| usage("--cell needs a whole number".into()))?,
+                    "--frames" => {
+                        opts.frames = val(a)?
+                            .parse()
+                            .map_err(|_| usage("--frames needs a whole number".into()))?
+                    }
+                    "--cell" => {
+                        opts.cell = val(a)?
+                            .parse()
+                            .map_err(|_| usage("--cell needs a whole number".into()))?
+                    }
                     "--name" => opts.name = val(a)?,
                     "-g" | "--gif" => gif_path = Some(val(a)?),
                     "-c" | "--camera" | "--kamera" => opts.camera = Some(val(a)?),
                     "--clip" | "--klip" => opts.clip = Some(val(a)?),
                     "--forma" if build => forma_path = Some(val(a)?),
-                    "--gif-fps" => gif_fps = val(a)?.parse().map_err(|_| usage("--gif-fps needs a number".into()))?,
-                    "--gif-size" => gif_size = val(a)?.parse().map_err(|_| usage("--gif-size needs a whole number".into()))?,
+                    "--gif-fps" => {
+                        gif_fps = val(a)?
+                            .parse()
+                            .map_err(|_| usage("--gif-fps needs a number".into()))?
+                    }
+                    "--gif-size" => {
+                        gif_size = val(a)?
+                            .parse()
+                            .map_err(|_| usage("--gif-size needs a whole number".into()))?
+                    }
                     "-m" | "--muzik" | "--müzik" | "--music" => {
                         let path = val(a)?;
-                        let audio = kipir::beat::read_audio(&read_input(&path).map_err(fail)?).map_err(|e| fail(format!("{path}: {e}")))?;
-                        opts.song = Some(kipir::beat::analyze(&audio).map_err(|e| fail(format!("{path}: {e}")))?);
+                        let audio = kipir::beat::read_audio(&read_input(&path).map_err(fail)?)
+                            .map_err(|e| fail(format!("{path}: {e}")))?;
+                        opts.song = Some(
+                            kipir::beat::analyze(&audio)
+                                .map_err(|e| fail(format!("{path}: {e}")))?,
+                        );
                     }
                     "--zup" => opts.zup = Some(true),
                     "--yup" => opts.zup = Some(false),
                     "--json" => {}
-                    s if s.starts_with('-') && s != "-" => return Err(usage(format!("unknown option '{s}'"))),
+                    s if s.starts_with('-') && s != "-" => {
+                        return Err(usage(format!("unknown option '{s}'")))
+                    }
                     s => pos.push(s.to_string()),
                 }
             }
             let (glb, src) = if build {
                 let (model, motion, dir) = match pos.as_slice() {
                     [one] => {
-                        let text = String::from_utf8(read_input(one).map_err(fail)?).map_err(|_| fail("file is not UTF-8 text".into()))?;
-                        let (m, k) = kipir::build::split_combined(&text)
-                            .ok_or_else(|| fail(format!("{one}: no '--- hareket ---' line between the model and the motion")))?;
-                        (m, k, std::path::Path::new(one).parent().map(|p| p.to_path_buf()))
+                        let text = String::from_utf8(read_input(one).map_err(fail)?)
+                            .map_err(|_| fail("file is not UTF-8 text".into()))?;
+                        let (m, k) = kipir::build::split_combined(&text).ok_or_else(|| {
+                            fail(format!(
+                                "{one}: no '--- hareket ---' line between the model and the motion"
+                            ))
+                        })?;
+                        (
+                            m,
+                            k,
+                            std::path::Path::new(one).parent().map(|p| p.to_path_buf()),
+                        )
                     }
                     [m, k] => (
-                        String::from_utf8(read_input(m).map_err(fail)?).map_err(|_| fail("model is not UTF-8 text".into()))?,
-                        String::from_utf8(read_input(k).map_err(fail)?).map_err(|_| fail("motion script is not UTF-8 text".into()))?,
+                        String::from_utf8(read_input(m).map_err(fail)?)
+                            .map_err(|_| fail("model is not UTF-8 text".into()))?,
+                        String::from_utf8(read_input(k).map_err(fail)?)
+                            .map_err(|_| fail("motion script is not UTF-8 text".into()))?,
                         std::path::Path::new(m).parent().map(|p| p.to_path_buf()),
                     ),
-                    _ => return Err(usage("build needs <model.forma> <motion.kpr>, or one combined file".into())),
+                    _ => {
+                        return Err(usage(
+                            "build needs <model.forma> <motion.kpr>, or one combined file".into(),
+                        ))
+                    }
                 };
-                let dir = dir.filter(|d| !d.as_os_str().is_empty()).unwrap_or_else(|| ".".into());
+                let dir = dir
+                    .filter(|d| !d.as_os_str().is_empty())
+                    .unwrap_or_else(|| ".".into());
                 let forma = kipir::build::find_forma(forma_path.as_deref()).map_err(fail)?;
-                (kipir::build::run_forma(&forma, &model, &dir).map_err(fail)?, motion)
+                (
+                    kipir::build::run_forma(&forma, &model, &dir).map_err(fail)?,
+                    motion,
+                )
             } else {
                 let [scene, script] = pos.as_slice() else {
-                    return Err(usage("anim needs <scene.glb> <script> (use - to read the script from stdin)".into()));
+                    return Err(usage(
+                        "anim needs <scene.glb> <script> (use - to read the script from stdin)"
+                            .into(),
+                    ));
                 };
                 let glb = read_input(scene).map_err(fail)?;
-                let src = String::from_utf8(read_input(script).map_err(fail)?).map_err(|_| fail("script is not UTF-8 text".into()))?;
+                let src = String::from_utf8(read_input(script).map_err(fail)?)
+                    .map_err(|_| fail("script is not UTF-8 text".into()))?;
                 (glb, src)
             };
             let out = out.ok_or_else(|| usage("anim needs -o <out.glb>".into()))?;
@@ -163,7 +230,11 @@ fn run(args: &[String]) -> Result<(), Fail> {
             let ms = t0.elapsed().as_secs_f64() * 1000.0;
             let r = &res.report;
             if json {
-                let nodes: Vec<_> = r.nodes.iter().map(|(n, m, p)| serde_json::json!({"node": n, "motions": m, "plays": p})).collect();
+                let nodes: Vec<_> = r
+                    .nodes
+                    .iter()
+                    .map(|(n, m, p)| serde_json::json!({"node": n, "motions": m, "plays": p}))
+                    .collect();
                 println!(
                     "{}",
                     serde_json::json!({"ok": true, "ms": ms, "duration": r.duration, "fps": r.fps, "keyframes": r.keys,
@@ -183,7 +254,11 @@ fn run(args: &[String]) -> Result<(), Fail> {
                     println!("tempo={:.1} bpm, first beat at {:.2}s", t.bpm, t.first);
                 }
                 if r.clips.len() > 1 {
-                    let list: Vec<String> = r.clips.iter().map(|(n, d, _)| format!("{n} ({d}s)")).collect();
+                    let list: Vec<String> = r
+                        .clips
+                        .iter()
+                        .map(|(n, d, _)| format!("{n} ({d}s)"))
+                        .collect();
                     println!("clips: {}", list.join(", "));
                 }
                 for (n, m, p) in &r.nodes {

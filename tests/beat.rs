@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
 use kipir::beat::{analyze, read_wav};
 
 /// A 16-bit mono WAV.
@@ -35,12 +36,16 @@ fn song(bpm: f64, first: f64, seconds: f64, hats: bool) -> Vec<u8> {
     let mut x = vec![0.0f32; n];
     for (i, v) in x.iter_mut().enumerate() {
         let t = i as f64 / rate as f64;
-        let chord: f64 = [220.0, 277.2, 329.6].iter().map(|f| (std::f64::consts::TAU * f * t).sin()).sum();
+        let chord: f64 = [220.0, 277.2, 329.6]
+            .iter()
+            .map(|f| (std::f64::consts::TAU * f * t).sin())
+            .sum();
         *v = 0.08 * chord as f32 + 0.01 * noise();
         if t >= first {
             let beat = (t - first) / spb;
             let since = (beat - beat.floor()) * spb;
-            *v += 0.6 * ((-since * 30.0).exp() * (std::f64::consts::TAU * 60.0 * since).sin()) as f32;
+            *v +=
+                0.6 * ((-since * 30.0).exp() * (std::f64::consts::TAU * 60.0 * since).sin()) as f32;
             if hats {
                 let half = ((beat + 0.5) - (beat + 0.5).floor()) * spb;
                 *v += 0.15 * (-half * 80.0).exp() as f32 * noise();
@@ -52,22 +57,36 @@ fn song(bpm: f64, first: f64, seconds: f64, hats: bool) -> Vec<u8> {
 
 #[test]
 fn finds_tempo_and_first_beat() {
-    for (bpm, first, hats) in [(90.0, 0.2, false), (100.0, 0.45, true), (128.0, 0.3, true), (140.0, 0.1, false), (120.0, 0.0, true)] {
+    for (bpm, first, hats) in [
+        (90.0, 0.2, false),
+        (100.0, 0.45, true),
+        (128.0, 0.3, true),
+        (140.0, 0.1, false),
+        (120.0, 0.0, true),
+    ] {
         let s = analyze(&read_wav(&song(bpm, first, 20.0, hats)).unwrap()).unwrap();
         assert!((s.tempo.bpm - bpm).abs() < 0.5, "{bpm}: got {:?}", s.tempo);
-        assert!((s.tempo.first - first).abs() < 0.02, "{bpm} first {first}: got {:?}", s.tempo);
+        assert!(
+            (s.tempo.first - first).abs() < 0.02,
+            "{bpm} first {first}: got {:?}",
+            s.tempo
+        );
         assert!((s.length - 20.0).abs() < 0.01);
     }
 }
 
 #[test]
 fn wav_errors() {
-    assert!(read_wav(b"ID3 not a wav").unwrap_err().contains("not a WAV"));
+    assert!(read_wav(b"ID3 not a wav")
+        .unwrap_err()
+        .contains("not a WAV"));
     let mut b = song(120.0, 0.0, 1.0, false);
     b[34] = 12; // 12-bit samples
     assert!(read_wav(&b).unwrap_err().contains("not supported"));
     let quiet = wav(22050, &vec![0.0; 22050 * 4]);
-    assert!(analyze(&read_wav(&quiet).unwrap()).unwrap_err().contains("too short or too quiet"));
+    assert!(analyze(&read_wav(&quiet).unwrap())
+        .unwrap_err()
+        .contains("too short or too quiet"));
     // Cut short mid-file: still reads what is there.
     let b = song(120.0, 0.0, 3.0, false);
     assert!(read_wav(&b[..b.len() / 2]).is_ok());
@@ -96,7 +115,10 @@ fn sweep() {
 fn hops_land_on_the_songs_beats() {
     use kipir::glb::Glb;
     use serde_json::json;
-    let mut g = Glb { json: json!({"asset": {"version": "2.0", "generator": "test"}}), bin: Vec::new() };
+    let mut g = Glb {
+        json: json!({"asset": {"version": "2.0", "generator": "test"}}),
+        bin: Vec::new(),
+    };
     let tri: Vec<f32> = vec![0.0, 0.0, 0.0, 1.0, 0.0, 0.0, 0.0, 1.0, 0.0];
     let a = g.push_floats(&tri, "VEC3", true);
     g.json["meshes"] = json!([{"primitives": [{"attributes": {"POSITION": a}}]}]);
@@ -104,33 +126,59 @@ fn hops_land_on_the_songs_beats() {
     g.json["scenes"] = json!([{"nodes": [0]}]);
     let glb = g.to_bytes();
     let song = analyze(&read_wav(&song(128.0, 0.3, 12.0, true)).unwrap()).unwrap();
-    let opts = kipir::Options { frames: 0, song: Some(song), ..kipir::Options::default() };
+    let opts = kipir::Options {
+        frames: 0,
+        song: Some(song),
+        ..kipir::Options::default()
+    };
     let out = kipir::animate(&glb, "top: zıpla 1, 0v..1v, tekrar", &opts).unwrap();
     let t = out.report.tempo.unwrap();
-    assert!((t.bpm - 128.0).abs() < 0.5 && (t.first - 0.3).abs() < 0.02, "{t:?}");
-    assert!((out.report.duration - 12.0).abs() < 0.01, "lasts as long as the song");
+    assert!(
+        (t.bpm - 128.0).abs() < 0.5 && (t.first - 0.3).abs() < 0.02,
+        "{t:?}"
+    );
+    assert!(
+        (out.report.duration - 12.0).abs() < 0.01,
+        "lasts as long as the song"
+    );
     let s = kipir::lang::parse_with("top: zıpla 1, 0v..1v, tekrar", Some(t)).unwrap();
-    let s = kipir::lang::Script { duration: Some(12.0), ..s };
+    let s = kipir::lang::Script {
+        duration: Some(12.0),
+        ..s
+    };
     let g = Glb::parse(&glb).unwrap();
     let (p, _) = kipir::anim::plan(&g, &s, false).unwrap();
     let spb = 60.0 / t.bpm;
     for k in [0.0, 5.0, 20.0] {
         let on = p.local_at(0, t.first + k * spb).0[1];
         let mid = p.local_at(0, t.first + (k + 0.5) * spb).0[1];
-        assert!(on.abs() < 1e-6 && (mid - 1.0).abs() < 1e-6, "beat {k}: {on} {mid}");
+        assert!(
+            on.abs() < 1e-6 && (mid - 1.0).abs() < 1e-6,
+            "beat {k}: {on} {mid}"
+        );
     }
 }
 
 #[test]
 fn reads_mp3_and_finds_its_beat() {
     // 12 s of a stereo rock beat at 96 bpm, first beat at 0.35 s, encoded at 64 kbps.
-    let mp3 = std::fs::read(concat!(env!("CARGO_MANIFEST_DIR"), "/tests/data/rock_96bpm.mp3")).unwrap();
+    let mp3 = std::fs::read(concat!(
+        env!("CARGO_MANIFEST_DIR"),
+        "/tests/data/rock_96bpm.mp3"
+    ))
+    .unwrap();
     let a = kipir::beat::read_audio(&mp3).unwrap();
     assert!((a.samples.len() as f64 / a.rate as f64 - 12.0).abs() < 0.05);
     let s = analyze(&a).unwrap();
-    assert!((s.tempo.bpm - 96.0).abs() < 0.6 && (s.tempo.first - 0.35).abs() < 0.03, "{:?}", s.tempo);
+    assert!(
+        (s.tempo.bpm - 96.0).abs() < 0.6 && (s.tempo.first - 0.35).abs() < 0.03,
+        "{:?}",
+        s.tempo
+    );
     // Damaged or foreign files fail with a message, never a crash.
-    assert!(kipir::beat::read_audio(b"OggS\0\0\0").unwrap_err().contains("not an MP3 or WAV"));
+    assert!(kipir::beat::read_audio(b"OggS\0\0\0")
+        .unwrap_err()
+        .contains("not an MP3 or WAV"));
     let mut cut = mp3.clone();
     cut.truncate(mp3.len() / 3);
     for i in (2000..cut.len()).step_by(997) {
@@ -143,9 +191,10 @@ fn reads_mp3_and_finds_its_beat() {
     assert!((d.tempo.unwrap().bpm - 2.0 * s.tempo.bpm).abs() < 1e-9);
     let h = kipir::lang::parse_with("tempo yarım\ntop: zıpla, 1v..2v", t).unwrap();
     assert!((h.motions[0].start - (s.tempo.first + 120.0 / s.tempo.bpm)).abs() < 1e-9);
-    assert!(kipir::lang::parse("tempo yarım\ntop: zıpla").unwrap_err().contains("--muzik"));
+    assert!(kipir::lang::parse("tempo yarım\ntop: zıpla")
+        .unwrap_err()
+        .contains("--muzik"));
 }
-
 
 /// Hip-hop with triplet hi-hats: kick on 1 and 3, snare on 2 and 4, hats three to a beat.
 fn triplet_song(bpm: f64, first: f64, seconds: f64) -> Vec<u8> {
@@ -168,7 +217,8 @@ fn triplet_song(bpm: f64, first: f64, seconds: f64) -> Vec<u8> {
         let k = beat.floor() as i64;
         let since = (beat - beat.floor()) * spb;
         if k % 2 == 0 {
-            *v += 0.7 * ((-since * 20.0).exp() * (std::f64::consts::TAU * 55.0 * since).sin()) as f32;
+            *v +=
+                0.7 * ((-since * 20.0).exp() * (std::f64::consts::TAU * 55.0 * since).sin()) as f32;
         } else {
             *v += 0.4 * (-since * 25.0).exp() as f32 * noise();
         }
@@ -186,7 +236,11 @@ fn triplet_hats_keep_the_kick_tempo() {
         let s = analyze(&read_wav(&triplet_song(bpm, first, 20.0)).unwrap()).unwrap();
         let spb = 60.0 / bpm;
         let d = ((s.tempo.first - first) / spb).rem_euclid(1.0);
-        assert!((s.tempo.bpm - bpm).abs() < 0.6 && d.min(1.0 - d) * spb < 0.03, "{bpm}: {:?}", s.tempo);
+        assert!(
+            (s.tempo.bpm - bpm).abs() < 0.6 && d.min(1.0 - d) * spb < 0.03,
+            "{bpm}: {:?}",
+            s.tempo
+        );
     }
 }
 
@@ -197,10 +251,22 @@ fn finds_drum_hits_on_time() {
     let s = analyze(&read_wav(&triplet_song(120.0, 0.25, 12.0)).unwrap()).unwrap();
     let beats: Vec<f64> = (0..22).map(|k| 0.25 + k as f64 * 0.5).collect();
     let found = |b: f64| s.hits.iter().any(|h| (h.0 - b).abs() < 0.025);
-    assert!(beats.iter().step_by(2).all(|&b| found(b)), "every bass drum found within 25 ms: {:?}", s.hits);
-    assert!(beats.iter().filter(|&&b| found(b)).count() >= 18, "most snares too: {:?}", s.hits);
+    assert!(
+        beats.iter().step_by(2).all(|&b| found(b)),
+        "every bass drum found within 25 ms: {:?}",
+        s.hits
+    );
+    assert!(
+        beats.iter().filter(|&&b| found(b)).count() >= 18,
+        "most snares too: {:?}",
+        s.hits
+    );
     // The soft triplet hi-hats between are not hits.
-    let extra = s.hits.iter().filter(|h| beats.iter().all(|b| (h.0 - b).abs() > 0.05)).count();
+    let extra = s
+        .hits
+        .iter()
+        .filter(|h| beats.iter().all(|b| (h.0 - b).abs() > 0.05))
+        .count();
     assert!(extra <= 3, "{} extra hits: {:?}", extra, s.hits); // a loud hi-hat now and then
     assert!(s.hits.iter().all(|h| h.1 > 0.0 && h.1 <= 1.0));
 }

@@ -58,4 +58,15 @@ Yol örneği: `examples/pist.forma` + `examples/pist.kpr` (pistte dönen araba, 
 
 ## Lisans / License
 
-MIT veya Apache-2.0, size hangisi uygunsa.
+Copyright (C) 2026 Kaan (github.com/cykaan).
+
+kipir, GNU Affero General Public License 3. sürüm ya da (isterseniz) daha sonraki bir sürümle
+lisanslı özgür yazılımdır ([LICENSE](LICENSE)); HİÇBİR GARANTİ olmadan dağıtılır. Değiştirilmiş
+bir kipir'i başkalarına (ağ üzerinden de) çalıştırırsanız, onlara kaynak kodunu sunmanız gerekir.
+kipir'in sizin için ürettiği `.glb`, `.gif`, `.mp4` dosyaları bu lisansa tabi değildir.
+Katkılar [Katkıcı Lisans Sözleşmesi](CLA.md) ile kabul edilir ([CONTRIBUTING.md](CONTRIBUTING.md));
+"kipir" adı ve logosu kodla birlikte lisanslanmaz ([TRADEMARKS.md](TRADEMARKS.md)).
+
+kipir is free software under the GNU Affero General Public License v3.0 or later. The files it
+makes for you are not covered by it. Contributions go under the [CLA](CLA.md); the name is not
+licensed with the code.

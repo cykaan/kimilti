@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
 //! Small vector, quaternion and matrix helpers (f64, column vectors, glTF conventions).
 
 pub type V3 = [f64; 3];
@@ -22,7 +23,11 @@ pub fn dot(a: V3, b: V3) -> f64 {
     a[0] * b[0] + a[1] * b[1] + a[2] * b[2]
 }
 pub fn cross(a: V3, b: V3) -> V3 {
-    [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]]
+    [
+        a[1] * b[2] - a[2] * b[1],
+        a[2] * b[0] - a[0] * b[2],
+        a[0] * b[1] - a[1] * b[0],
+    ]
 }
 pub fn len(a: V3) -> f64 {
     dot(a, a).sqrt()
@@ -70,7 +75,9 @@ pub fn q_norm(q: Q) -> Q {
     }
 }
 
-pub const M_ID: M4 = [1.0, 0.0, 0.0, 0.0, 0.0, 1.0, 0.0, 0.0, 0.0, 0.0, 1.0, 0.0, 0.0, 0.0, 0.0, 1.0];
+pub const M_ID: M4 = [
+    1.0, 0.0, 0.0, 0.0, 0.0, 1.0, 0.0, 0.0, 0.0, 0.0, 1.0, 0.0, 0.0, 0.0, 0.0, 1.0,
+];
 
 /// T * R * S, the glTF node transform.
 pub fn m_trs(t: V3, r: Q, s: V3) -> M4 {
@@ -130,23 +137,49 @@ pub fn m_decompose(m: &M4) -> (V3, Q, V3) {
     if dot(cross(c0, c1), c2) < 0.0 {
         s[0] = -s[0];
     }
-    let inv = |v: V3, k: f64| if k.abs() > 1e-12 { scale(v, 1.0 / k) } else { v };
+    let inv = |v: V3, k: f64| {
+        if k.abs() > 1e-12 {
+            scale(v, 1.0 / k)
+        } else {
+            v
+        }
+    };
     let (r0, r1, r2) = (inv(c0, s[0]), inv(c1, s[1]), inv(c2, s[2]));
     // Rotation matrix (columns r0 r1 r2) to quaternion.
     let (m00, m11, m22) = (r0[0], r1[1], r2[2]);
     let tr = m00 + m11 + m22;
     let q = if tr > 0.0 {
         let k = (tr + 1.0).sqrt() * 2.0;
-        [(r1[2] - r2[1]) / k, (r2[0] - r0[2]) / k, (r0[1] - r1[0]) / k, 0.25 * k]
+        [
+            (r1[2] - r2[1]) / k,
+            (r2[0] - r0[2]) / k,
+            (r0[1] - r1[0]) / k,
+            0.25 * k,
+        ]
     } else if m00 > m11 && m00 > m22 {
         let k = (1.0 + m00 - m11 - m22).sqrt() * 2.0;
-        [0.25 * k, (r1[0] + r0[1]) / k, (r2[0] + r0[2]) / k, (r1[2] - r2[1]) / k]
+        [
+            0.25 * k,
+            (r1[0] + r0[1]) / k,
+            (r2[0] + r0[2]) / k,
+            (r1[2] - r2[1]) / k,
+        ]
     } else if m11 > m22 {
         let k = (1.0 + m11 - m00 - m22).sqrt() * 2.0;
-        [(r1[0] + r0[1]) / k, 0.25 * k, (r2[1] + r1[2]) / k, (r2[0] - r0[2]) / k]
+        [
+            (r1[0] + r0[1]) / k,
+            0.25 * k,
+            (r2[1] + r1[2]) / k,
+            (r2[0] - r0[2]) / k,
+        ]
     } else {
         let k = (1.0 + m22 - m00 - m11).sqrt() * 2.0;
-        [(r2[0] + r0[2]) / k, (r2[1] + r1[2]) / k, 0.25 * k, (r0[1] - r1[0]) / k]
+        [
+            (r2[0] + r0[2]) / k,
+            (r2[1] + r1[2]) / k,
+            0.25 * k,
+            (r0[1] - r1[0]) / k,
+        ]
     };
     (t, q_norm(q), s)
 }
@@ -154,7 +187,8 @@ pub fn m_decompose(m: &M4) -> (V3, Q, V3) {
 /// Inverse of an affine matrix (last row 0 0 0 1); `None` when it is singular.
 pub fn m_inverse(m: &M4) -> Option<M4> {
     let a = |r: usize, c: usize| m[c * 4 + r];
-    let det = a(0, 0) * (a(1, 1) * a(2, 2) - a(1, 2) * a(2, 1)) - a(0, 1) * (a(1, 0) * a(2, 2) - a(1, 2) * a(2, 0))
+    let det = a(0, 0) * (a(1, 1) * a(2, 2) - a(1, 2) * a(2, 1))
+        - a(0, 1) * (a(1, 0) * a(2, 2) - a(1, 2) * a(2, 0))
         + a(0, 2) * (a(1, 0) * a(2, 1) - a(1, 1) * a(2, 0));
     if det.abs() < 1e-15 || !det.is_finite() {
         return None;

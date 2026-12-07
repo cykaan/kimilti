@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
 //! Finding the beat of a song: read a `.wav`, measure where the sound gets suddenly louder
 //! (drum hits, plucked notes), and find the steady pulse in those moments.
 //!
@@ -46,12 +47,16 @@ pub fn read_audio(b: &[u8]) -> Result<Audio, String> {
     if b.starts_with(b"ID3") || nanomp3::detect(b) {
         return read_mp3(b);
     }
-    Err("not an MP3 or WAV file (convert other formats, like m4a or ogg, to mp3 or wav first)".into())
+    Err(
+        "not an MP3 or WAV file (convert other formats, like m4a or ogg, to mp3 or wav first)"
+            .into(),
+    )
 }
 
 /// Decodes an MP3 and mixes it down to one channel.
 pub fn read_mp3(b: &[u8]) -> Result<Audio, String> {
-    let mut r = nanomp3::Reader::<_, f32>::new(std::io::Cursor::new(b)).map_err(|e| format!("cannot read MP3: {e:?}"))?;
+    let mut r = nanomp3::Reader::<_, f32>::new(std::io::Cursor::new(b))
+        .map_err(|e| format!("cannot read MP3: {e:?}"))?;
     let rate = r.sample_rate();
     let channels = r.channels().map(|c| c.num() as usize).unwrap_or(0);
     if channels == 0 || !(4000..=384_000).contains(&rate) {
@@ -61,7 +66,9 @@ pub fn read_mp3(b: &[u8]) -> Result<Audio, String> {
     let mut samples = Vec::new();
     let mut buf = vec![0f32; 4096 * channels];
     loop {
-        let n = r.read(&mut buf).map_err(|e| format!("MP3 is damaged: {e:?}"))?;
+        let n = r
+            .read(&mut buf)
+            .map_err(|e| format!("MP3 is damaged: {e:?}"))?;
         if n == 0 {
             break;
         }
@@ -125,7 +132,9 @@ pub fn read_wav(b: &[u8]) -> Result<Audio, String> {
         })
     };
     if !matches!((format, bits), (1, 8 | 16 | 24 | 32) | (3, 32 | 64)) {
-        return Err(format!("WAV sample format not supported (format {format}, {bits} bits); use 16-bit PCM"));
+        return Err(format!(
+            "WAV sample format not supported (format {format}, {bits} bits); use 16-bit PCM"
+        ));
     }
     let frame = width * channels;
     let n = (d1 - d0) / frame;
@@ -154,12 +163,18 @@ pub fn analyze(audio: &Audio) -> Result<Song, String> {
     let [bass, mid, treble] = onsets(audio);
     // Tempo from every kind of hit; where the beat falls, from the drums that usually mark it
     // (bass first, then the middle), so hi-hats between beats do not pull it off by half a beat.
-    let raw: Vec<f64> = (0..bass.len()).map(|i| bass[i] + mid[i] + treble[i]).collect();
+    let raw: Vec<f64> = (0..bass.len())
+        .map(|i| bass[i] + mid[i] + treble[i])
+        .collect();
     // Softened a little, so hits a fraction of a frame apart still line up.
     let env = soften(&raw);
-    let beat: Vec<f64> = (0..bass.len()).map(|i| 2.0 * bass[i] + mid[i] + 0.5 * treble[i]).collect();
+    let beat: Vec<f64> = (0..bass.len())
+        .map(|i| 2.0 * bass[i] + mid[i] + 0.5 * treble[i])
+        .collect();
     if length < 2.0 || env.len() < (ENV_RATE * 2.0) as usize || env.iter().all(|&v| v <= 0.0) {
-        return Err("song is too short or too quiet to find a beat (needs a few seconds of sound)".into());
+        return Err(
+            "song is too short or too quiet to find a beat (needs a few seconds of sound)".into(),
+        );
     }
     // Self-similarity of the curve at a time shift: high when hits repeat that far apart.
     let ac = |lag: f64| -> f64 {
@@ -206,7 +221,11 @@ pub fn analyze(audio: &Audio) -> Result<Song, String> {
     // hi-hats really are triplets. How the drums are accented settles it: in twos and fours
     // (straight) or in threes (triplets).
     let a1 = ac(period);
-    if a1 > 0.0 && ac(period / 3.0) > 0.6 * a1 && ac(period / 2.0) < 0.6 * a1 && period * 2.0 / 3.0 >= lo {
+    if a1 > 0.0
+        && ac(period / 3.0) > 0.6 * a1
+        && ac(period / 2.0) < 0.6 * a1
+        && period * 2.0 / 3.0 >= lo
+    {
         let c = period * 2.0 / 3.0;
         let (mut b, mut bs) = (c, f64::MIN);
         let mut l = c - 0.5;
@@ -217,7 +236,12 @@ pub fn analyze(audio: &Audio) -> Result<Song, String> {
             }
             l += 0.02;
         }
-        if grouping(&[&bass, &mid, &treble], period / 3.0, best_phase(&beat, period / 3.0)) == 2 {
+        if grouping(
+            &[&bass, &mid, &treble],
+            period / 3.0,
+            best_phase(&beat, period / 3.0),
+        ) == 2
+        {
             period = b;
         }
     }
@@ -241,7 +265,11 @@ pub fn analyze(audio: &Audio) -> Result<Song, String> {
             off += peak_near(&drums, t + period / 2.0);
             t += period;
         }
-        if on > 0.0 { off / on } else { 0.0 }
+        if on > 0.0 {
+            off / on
+        } else {
+            0.0
+        }
     };
     // A half-as-fast beat needs every other beat to differ from the ones between (strong and
     // weak beats), not a steady pulse of equal hits.
@@ -250,15 +278,25 @@ pub fn analyze(audio: &Audio) -> Result<Song, String> {
         let (mut even, mut odd, mut t, mut k) = (0.0, 0.0, p, 0);
         while t < beat.len() as f64 - 1.0 {
             let v = peak_near(&drums, t);
-            if k % 2 == 0 { even += v } else { odd += v }
+            if k % 2 == 0 {
+                even += v
+            } else {
+                odd += v
+            }
             t += period;
             k += 1;
         }
-        if even + odd > 0.0 { (even - odd).abs() / (even + odd) } else { 0.0 }
+        if even + odd > 0.0 {
+            (even - odd).abs() / (even + odd)
+        } else {
+            0.0
+        }
     };
     for l in [period / 2.0, period * 2.0] {
         let bpm = 60.0 * ENV_RATE / l;
-        if (55.0..=210.0).contains(&bpm) && (l > period && alternation > 0.2 || l < period && between > 0.7) {
+        if (55.0..=210.0).contains(&bpm)
+            && (l > period && alternation > 0.2 || l < period && between > 0.7)
+        {
             let s = level(l);
             if s > best.1 {
                 best = (l, s);
@@ -271,12 +309,26 @@ pub fn analyze(audio: &Audio) -> Result<Song, String> {
     // (beat number -> time) through them.
     let (mut pts, mut k, mut t) = (Vec::new(), 0usize, ph.0);
     while t < beat.len() as f64 - 1.0 {
-        let (a, b) = ((t - period * 0.2).max(0.0) as usize, ((t + period * 0.2) as usize).min(beat.len() - 1));
-        if let Some(i) = (a..=b).max_by(|&i, &j| beat[i].total_cmp(&beat[j])).filter(|&i| beat[i] > 0.0) {
+        let (a, b) = (
+            (t - period * 0.2).max(0.0) as usize,
+            ((t + period * 0.2) as usize).min(beat.len() - 1),
+        );
+        if let Some(i) = (a..=b)
+            .max_by(|&i, &j| beat[i].total_cmp(&beat[j]))
+            .filter(|&i| beat[i] > 0.0)
+        {
             // Sub-frame peak position from the neighbours.
-            let (l, c, r) = (beat[i.saturating_sub(1)], beat[i], beat[(i + 1).min(beat.len() - 1)]);
+            let (l, c, r) = (
+                beat[i.saturating_sub(1)],
+                beat[i],
+                beat[(i + 1).min(beat.len() - 1)],
+            );
             let d = l - 2.0 * c + r;
-            let off = if d.abs() > 1e-12 { (0.5 * (l - r) / d).clamp(-0.5, 0.5) } else { 0.0 };
+            let off = if d.abs() > 1e-12 {
+                (0.5 * (l - r) / d).clamp(-0.5, 0.5)
+            } else {
+                0.0
+            };
             pts.push((k as f64, i as f64 + off, c));
         }
         k += 1;
@@ -301,7 +353,10 @@ pub fn analyze(audio: &Audio) -> Result<Song, String> {
     if period - phase < 3.0 {
         phase = 0.0;
     }
-    let tempo = Tempo { bpm: 60.0 * ENV_RATE / period, first: phase / ENV_RATE };
+    let tempo = Tempo {
+        bpm: 60.0 * ENV_RATE / period,
+        first: phase / ENV_RATE,
+    };
     // Drum hits: the bass drum's clear peaks that fall on the beat's grid (its halves,
     // quarters or thirds), set exactly onto it; stray rumble between is left out.
     let spb = tempo.spb();
@@ -318,13 +373,23 @@ pub fn analyze(audio: &Audio) -> Result<Song, String> {
         })
         .filter(|&(t, _)| t >= 0.0)
         .collect();
-    Ok(Song { tempo, length, hits })
+    Ok(Song {
+        tempo,
+        length,
+        hits,
+    })
 }
 
 /// A curve softened a little, so hits a fraction of a frame apart still line up.
 fn soften(raw: &[f64]) -> Vec<f64> {
     let k = [0.06, 0.24, 0.4, 0.24, 0.06];
-    (0..raw.len()).map(|i| (0..5).map(|j| k[j] * raw.get((i + j).wrapping_sub(2)).copied().unwrap_or(0.0)).sum()).collect()
+    (0..raw.len())
+        .map(|i| {
+            (0..5)
+                .map(|j| k[j] * raw.get((i + j).wrapping_sub(2)).copied().unwrap_or(0.0))
+                .sum()
+        })
+        .collect()
 }
 
 /// The clear peaks of a hit curve: louder than what is around them (the second before and
@@ -352,7 +417,13 @@ fn hits(v: &[f64]) -> Vec<(f64, f64)> {
         let local = (pre[b] - pre[a]) / (b - a) as f64;
         let (pa, pb) = (i.saturating_sub(r), (i + r + 1).min(n));
         let top = v[pa..pb].iter().copied().fold(0.0, f64::max);
-        if v[i] > 0.4 * loud && v[i] > 2.0 * local && v[i] >= top && out.last().is_none_or(|&(t, _): &(f64, f64)| i as f64 / ENV_RATE - t > 0.1) {
+        if v[i] > 0.4 * loud
+            && v[i] > 2.0 * local
+            && v[i] >= top
+            && out
+                .last()
+                .is_none_or(|&(t, _): &(f64, f64)| i as f64 / ENV_RATE - t > 0.1)
+        {
             out.push((i as f64 / ENV_RATE, (v[i] / loud).min(1.0)));
         }
     }
@@ -389,10 +460,20 @@ fn grouping(bands: &[&Vec<f64>], step: f64, phase: f64) -> usize {
     };
     let (mut two, mut three) = (0.0, 0.0);
     for v in bands {
-        two += [2, 4, 8].map(|q| strength(v, q)).into_iter().fold(0.0, f64::max);
-        three += [3, 6].map(|q| strength(v, q)).into_iter().fold(0.0, f64::max);
+        two += [2, 4, 8]
+            .map(|q| strength(v, q))
+            .into_iter()
+            .fold(0.0, f64::max);
+        three += [3, 6]
+            .map(|q| strength(v, q))
+            .into_iter()
+            .fold(0.0, f64::max);
     }
-    if two > three { 2 } else { 3 }
+    if two > three {
+        2
+    } else {
+        3
+    }
 }
 
 /// Where a comb of beats `period` apart catches the most hits.
@@ -417,7 +498,10 @@ fn best_phase(beat: &[f64], period: f64) -> f64 {
 }
 
 fn peak_near(v: &[f64], t: f64) -> f64 {
-    let (a, b) = ((t - 2.0).max(0.0) as usize, ((t + 2.0) as usize).min(v.len() - 1));
+    let (a, b) = (
+        (t - 2.0).max(0.0) as usize,
+        ((t + 2.0) as usize).min(v.len() - 1),
+    );
     v[a..=b.max(a)].iter().cloned().fold(0.0, f64::max)
 }
 
@@ -435,9 +519,16 @@ fn backbeat(bass: &[f64], mid: &[f64], period: f64, phase: f64) -> f64 {
     if b.len() < 8 {
         return 0.0;
     }
-    let (db, dm): (Vec<f64>, Vec<f64>) = b.windows(2).zip(m.windows(2)).map(|(x, y)| (x[1] - x[0], y[1] - y[0])).unzip();
+    let (db, dm): (Vec<f64>, Vec<f64>) = b
+        .windows(2)
+        .zip(m.windows(2))
+        .map(|(x, y)| (x[1] - x[0], y[1] - y[0]))
+        .unzip();
     let n = db.len() as f64;
-    let (sb, sm) = ((db.iter().map(|x| x * x).sum::<f64>() / n).sqrt(), (dm.iter().map(|x| x * x).sum::<f64>() / n).sqrt());
+    let (sb, sm) = (
+        (db.iter().map(|x| x * x).sum::<f64>() / n).sqrt(),
+        (dm.iter().map(|x| x * x).sum::<f64>() / n).sqrt(),
+    );
     if sb < 1e-9 || sm < 1e-9 {
         return 0.0;
     }
@@ -462,7 +553,9 @@ fn onsets(a: &Audio) -> [Vec<f64>; 3] {
     let size = if a.rate > 24_000 { 2048 } else { 1024 };
     let x = &a.samples;
     let frames = x.len() / hop;
-    let window: Vec<f64> = (0..size).map(|i| 0.5 - 0.5 * (std::f64::consts::TAU * i as f64 / size as f64).cos()).collect();
+    let window: Vec<f64> = (0..size)
+        .map(|i| 0.5 - 0.5 * (std::f64::consts::TAU * i as f64 / size as f64).cos())
+        .collect();
     let bins = size / 2;
     let hz = a.rate as f64 / size as f64;
     let band = |k: usize| match k as f64 * hz {
@@ -477,7 +570,10 @@ fn onsets(a: &Audio) -> [Vec<f64>; 3] {
         let centre = f * hop;
         for i in 0..size {
             let j = (centre + i).checked_sub(size / 2);
-            re[i] = j.and_then(|j| x.get(j)).map(|&v| v as f64 * window[i]).unwrap_or(0.0);
+            re[i] = j
+                .and_then(|j| x.get(j))
+                .map(|&v| v as f64 * window[i])
+                .unwrap_or(0.0);
             im[i] = 0.0;
         }
         fft(&mut re, &mut im);

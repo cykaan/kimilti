@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
 use kipir::anim::plan;
 use kipir::glb::Glb;
 use kipir::lang::{parse, Kind};
@@ -24,7 +25,10 @@ fn cubes(nodes: &[(&str, V3)], forma: bool) -> Vec<u8> {
     let ta = g.push_floats(&tri_pos, "VEC3", true);
     let _ = pa;
     g.json["meshes"] = json!([{"primitives": [{"attributes": {"POSITION": ta}}]}]);
-    let ns: Vec<Value> = nodes.iter().map(|(n, t)| json!({"name": n, "mesh": 0, "translation": t})).collect();
+    let ns: Vec<Value> = nodes
+        .iter()
+        .map(|(n, t)| json!({"name": n, "mesh": 0, "translation": t}))
+        .collect();
     g.json["scenes"] = json!([{"nodes": (0..nodes.len()).collect::<Vec<_>>()}]);
     g.json["nodes"] = json!(ns);
     g.to_bytes()
@@ -43,9 +47,12 @@ fn close(a: V3, b: V3) -> bool {
 
 #[test]
 fn turkish_and_english_scripts_mean_the_same() {
-    let tr = parse("süre 2\nkapı: Döndür z 0 90, 0..1.5, yumuşak, menteşe=alt, tekrar=2\n").unwrap();
-    let en = parse("duration 2\nkapı: rotate z 0 90, 0..1.5, smooth, pivot=bottom, repeat=2\n").unwrap();
-    let ascii = parse("sure 2\nkapı: dondur z 0 90, 0s..1.5s, yumusak, mentese=alt, tekrar=2\n").unwrap();
+    let tr =
+        parse("süre 2\nkapı: Döndür z 0 90, 0..1.5, yumuşak, menteşe=alt, tekrar=2\n").unwrap();
+    let en =
+        parse("duration 2\nkapı: rotate z 0 90, 0..1.5, smooth, pivot=bottom, repeat=2\n").unwrap();
+    let ascii =
+        parse("sure 2\nkapı: dondur z 0 90, 0s..1.5s, yumusak, mentese=alt, tekrar=2\n").unwrap();
     for s in [&en, &ascii] {
         assert_eq!(format!("{:?}", tr.motions), format!("{:?}", s.motions));
         assert_eq!(tr.duration, s.duration);
@@ -80,7 +87,14 @@ fn forma_files_take_z_up_offsets() {
 fn pingpong_and_repeat_come_back() {
     let glb = cubes(&[("top", [0.0; 3])], false);
     let sc = "süre 2\ntop: git (0,1,0), 0..0.5, git-gel, tekrar";
-    for (t, y) in [(0.0, 0.0), (0.5, 1.0), (1.0, 0.0), (1.25, 0.5), (1.5, 1.0), (2.0, 0.0)] {
+    for (t, y) in [
+        (0.0, 0.0),
+        (0.5, 1.0),
+        (1.0, 0.0),
+        (1.25, 0.5),
+        (1.5, 1.0),
+        (2.0, 0.0),
+    ] {
         let (p, _, _) = local_at(&glb, sc, 0, t);
         assert!((p[1] - y).abs() < 1e-9, "t={t}: {p:?}");
     }
@@ -103,7 +117,10 @@ fn bottom_pivot_keeps_the_base_on_the_floor() {
 fn output_is_well_formed_and_deterministic() {
     let glb = cubes(&[("a", [0.0; 3]), ("b", [2.0, 0.0, 0.0])], false);
     let sc = "süre 1\nfps 10\na: döndür y 360, 0..1\nb: git (0,1,0), 0..0.35, aniden";
-    let opts = Options { frames: 4, ..Options::default() };
+    let opts = Options {
+        frames: 4,
+        ..Options::default()
+    };
     let one = animate(&glb, sc, &opts).unwrap();
     let two = animate(&glb, sc, &opts).unwrap();
     assert_eq!(one.glb, two.glb);
@@ -112,7 +129,10 @@ fn output_is_well_formed_and_deterministic() {
 
     let g = Glb::parse(&one.glb).unwrap();
     let j = &g.json;
-    assert_eq!(j["buffers"][0]["byteLength"].as_u64().unwrap() as usize, g.bin.len());
+    assert_eq!(
+        j["buffers"][0]["byteLength"].as_u64().unwrap() as usize,
+        g.bin.len()
+    );
     let anim = &j["animations"][0];
     assert_eq!(anim["name"], "kipir");
     assert_eq!(anim["channels"].as_array().unwrap().len(), 6);
@@ -120,7 +140,10 @@ fn output_is_well_formed_and_deterministic() {
         let input = &j["accessors"][s["input"].as_u64().unwrap() as usize];
         let output = &j["accessors"][s["output"].as_u64().unwrap() as usize];
         assert_eq!(input["count"], output["count"]);
-        assert!(input["min"][0].as_f64().unwrap() >= 0.0 && input["max"][0].as_f64().unwrap() <= 1.0 + 1e-6);
+        assert!(
+            input["min"][0].as_f64().unwrap() >= 0.0
+                && input["max"][0].as_f64().unwrap() <= 1.0 + 1e-6
+        );
     }
     // Every bufferView stays inside the binary chunk.
     for v in j["bufferViews"].as_array().unwrap() {
@@ -145,7 +168,10 @@ fn helpful_errors() {
     let glb = cubes(&[("kapi", [0.0; 3]), ("masa", [0.0; 3])], false);
     let e = |s: &str| animate(&glb, s, &Options::default()).err().unwrap();
     let err = e("pencere: döndür z 90");
-    assert!(err.contains("no node named 'pencere'") && err.contains("kapi") && err.contains("masa"), "{err}");
+    assert!(
+        err.contains("no node named 'pencere'") && err.contains("kapi") && err.contains("masa"),
+        "{err}"
+    );
     assert!(e("kapi: döndür z 90, tekrar").contains("süre"));
     assert!(e("kapi: uç (0,0,1)").contains("unknown motion"));
     assert!(e("kapi: döndür q 90").contains("not an axis"));
@@ -163,9 +189,13 @@ fn path_runs_at_constant_speed_and_closes() {
     let (p0, _, _) = local_at(&glb, sc, 0, 0.0);
     let (p4, _, _) = local_at(&glb, sc, 0, 4.0);
     assert!(close(p0, [0.0; 3]) && close(p4, [0.0; 3]), "{p0:?} {p4:?}");
-    let pts: Vec<V3> = (0..=40).map(|k| local_at(&glb, sc, 0, k as f64 * 0.1).0).collect();
+    let pts: Vec<V3> = (0..=40)
+        .map(|k| local_at(&glb, sc, 0, k as f64 * 0.1).0)
+        .collect();
     let steps: Vec<f64> = pts.windows(2).map(|w| len(sub(w[1], w[0]))).collect();
-    let (lo, hi) = steps.iter().fold((f64::MAX, 0.0f64), |(a, b), &s| (a.min(s), b.max(s)));
+    let (lo, hi) = steps
+        .iter()
+        .fold((f64::MAX, 0.0f64), |(a, b), &s| (a.min(s), b.max(s)));
     assert!(hi / lo < 1.15, "speed varies: {lo} .. {hi}");
     // The curve passes through the given points.
     let pass = |q: V3| pts.iter().any(|p| len(sub(*p, q)) < 0.05);
@@ -179,7 +209,10 @@ fn path_faces_the_way_it_moves() {
     let (_, r, _) = local_at(&glb, "kus: yol (0,0,0) (0,0,10), 0..1, dön", 0, 0.5);
     let f = q_rot(r, [1.0, 0.0, 0.0]);
     let up = q_rot(r, [0.0, 1.0, 0.0]);
-    assert!(close(f, [0.0, 0.0, 1.0]) && close(up, [0.0, 1.0, 0.0]), "{f:?} {up:?}");
+    assert!(
+        close(f, [0.0, 0.0, 1.0]) && close(up, [0.0, 1.0, 0.0]),
+        "{f:?} {up:?}"
+    );
     // A chosen forward axis: dön=-z means the node's -Z leads.
     let (_, r, _) = local_at(&glb, "kus: yol (0,0,0) (10,0,0), 0..1, dön=-z", 0, 0.5);
     assert!(close(q_rot(r, [0.0, 0.0, -1.0]), [1.0, 0.0, 0.0]));
@@ -195,7 +228,10 @@ fn path_pingpong_and_errors() {
     let sc = "top: yol (0,0,0) (2,0,0) (2,2,0), 0..1, git-gel";
     let (end, _, _) = local_at(&glb, sc, 0, 1.0);
     let (back, _, _) = local_at(&glb, sc, 0, 2.0);
-    assert!(close(end, [2.0, 2.0, 0.0]) && close(back, [0.0; 3]), "{end:?} {back:?}");
+    assert!(
+        close(end, [2.0, 2.0, 0.0]) && close(back, [0.0; 3]),
+        "{end:?} {back:?}"
+    );
     let e = |s: &str| animate(&glb, s, &Options::default()).err().unwrap();
     assert!(e("top: yol (1,2,3)").contains("at least 2 points"));
     assert!(e("top: git (0,0,1), kapalı").contains("only applies to yol"));
@@ -295,12 +331,24 @@ fn lzw_decode(data: &[u8], min: u32, n: usize) -> Vec<u8> {
 #[test]
 fn animated_gif_decodes_and_moves() {
     let glb = cubes(&[("top", [0.0; 3]), ("zemin", [3.0, -1.0, 0.0])], false);
-    let opts = Options { frames: 0, gif: Some((10.0, 96)), ..Options::default() };
-    let out = animate(&glb, "süre 2\ntop: yol (0,0,0) (2,1,0) (4,0,0), 0..2, dön", &opts).unwrap();
+    let opts = Options {
+        frames: 0,
+        gif: Some((10.0, 96)),
+        ..Options::default()
+    };
+    let out = animate(
+        &glb,
+        "süre 2\ntop: yol (0,0,0) (2,1,0) (4,0,0), 0..2, dön",
+        &opts,
+    )
+    .unwrap();
     let (w, h, frames, delay) = decode_gif(out.gif.as_ref().unwrap());
     assert_eq!((w, h, delay), (96, 96, 10));
     assert_eq!(frames.len(), 20, "2 s at 10 fps");
-    assert_ne!(frames[0], frames[10], "the picture should change as the node moves");
+    assert_ne!(
+        frames[0], frames[10],
+        "the picture should change as the node moves"
+    );
     assert!(out.preview.is_none());
 }
 
@@ -314,7 +362,11 @@ fn look_keeps_facing_a_point_or_a_moving_node() {
     let sc = "süre 1\ntop: git (0,0,5), 0..1\nkafa: bak top, 0..1";
     let (pos, r, _) = local_at(&glb, sc, 0, 1.0);
     let want = norm(sub([5.5, 0.5, 5.5], pos));
-    assert!(close(q_rot(r, [1.0, 0.0, 0.0]), want), "{:?} vs {want:?}", q_rot(r, [1.0, 0.0, 0.0]));
+    assert!(
+        close(q_rot(r, [1.0, 0.0, 0.0]), want),
+        "{:?} vs {want:?}",
+        q_rot(r, [1.0, 0.0, 0.0])
+    );
     // Two nodes looking at each other do not recurse.
     let sc = "süre 1\nkafa: bak top, 0..1\ntop: bak kafa, 0..1";
     let _ = local_at(&glb, sc, 1, 0.5);
@@ -326,11 +378,23 @@ fn look_keeps_facing_a_point_or_a_moving_node() {
 #[test]
 fn camera_view_preview() {
     let mut g = Glb::parse(&cubes(&[("kutu", [0.0; 3])], false)).unwrap();
-    g.json["cameras"] = json!([{"type": "perspective", "perspective": {"yfov": 0.8, "znear": 0.05}}]);
-    g.json["nodes"].as_array_mut().unwrap().push(json!({"name": "kam", "camera": 0, "translation": [0.5, 0.5, 6.0]}));
-    g.json["scenes"][0]["nodes"].as_array_mut().unwrap().push(json!(1));
+    g.json["cameras"] =
+        json!([{"type": "perspective", "perspective": {"yfov": 0.8, "znear": 0.05}}]);
+    g.json["nodes"]
+        .as_array_mut()
+        .unwrap()
+        .push(json!({"name": "kam", "camera": 0, "translation": [0.5, 0.5, 6.0]}));
+    g.json["scenes"][0]["nodes"]
+        .as_array_mut()
+        .unwrap()
+        .push(json!(1));
     let glb = g.to_bytes();
-    let mut opts = Options { frames: 2, gif: Some((5.0, 64)), camera: Some("kam".into()), ..Options::default() };
+    let mut opts = Options {
+        frames: 2,
+        gif: Some((5.0, 64)),
+        camera: Some("kam".into()),
+        ..Options::default()
+    };
     // Camera moves through the cube: the near plane must clip, not crash.
     let out = animate(&glb, "kam: git (0,0,0) (0,0,-6), 0..1", &opts).unwrap();
     assert!(out.preview.unwrap().starts_with(b"\x89PNG"));
@@ -338,22 +402,40 @@ fn camera_view_preview() {
     assert_ne!(frames[0], frames[3]);
     opts.camera = Some("yok".into());
     let err = animate(&glb, "kam: git (0,0,-1)", &opts).err().unwrap();
-    assert!(err.contains("no camera named 'yok'") && err.contains("kam"), "{err}");
+    assert!(
+        err.contains("no camera named 'yok'") && err.contains("kam"),
+        "{err}"
+    );
 }
 
 /// World positions of every node's origin at time t after running a script.
 fn world_after(glb: &[u8], script: &str, t: f64) -> (Vec<String>, Vec<M4>) {
-    let out = animate(glb, script, &Options { frames: 0, ..Options::default() }).unwrap();
+    let out = animate(
+        glb,
+        script,
+        &Options {
+            frames: 0,
+            ..Options::default()
+        },
+    )
+    .unwrap();
     let g = Glb::parse(&out.glb).unwrap();
     let sc = parse(script).unwrap();
     let (p, _) = plan(&g, &sc, false).unwrap();
-    (p.nodes.iter().map(|n| n.name.clone()).collect(), p.world_at(t))
+    (
+        p.nodes.iter().map(|n| n.name.clone()).collect(),
+        p.world_at(t),
+    )
 }
 
 #[test]
 fn attached_parts_follow_their_parent_without_shear() {
     // A long thin "upper arm" (scaled node, like Forma exports) and a forearm attached to it.
-    let mut g = Glb::parse(&cubes(&[("ust", [0.0; 3]), ("alt", [2.0, 0.0, 0.0])], false)).unwrap();
+    let mut g = Glb::parse(&cubes(
+        &[("ust", [0.0; 3]), ("alt", [2.0, 0.0, 0.0])],
+        false,
+    ))
+    .unwrap();
     g.json["nodes"][0]["scale"] = json!([2.0, 0.25, 0.25]);
     let glb = g.to_bytes();
     let sc = "bağla alt -> ust
@@ -364,37 +446,69 @@ ust: döndür z 0 90, 0..1, menteşe=(0,0,0)";
     let o = m_point(&w[alt], [0.0; 3]);
     assert!(close(o, [0.0, 2.0, 0.0]), "{o:?}");
     // No shear: its unit axes stay unit length and perpendicular.
-    let (x, y) = (m_dir(&w[alt], [1.0, 0.0, 0.0]), m_dir(&w[alt], [0.0, 1.0, 0.0]));
-    assert!((len(x) - 1.0).abs() < 1e-9 && (len(y) - 1.0).abs() < 1e-9 && dot(x, y).abs() < 1e-9, "{x:?} {y:?}");
+    let (x, y) = (
+        m_dir(&w[alt], [1.0, 0.0, 0.0]),
+        m_dir(&w[alt], [0.0, 1.0, 0.0]),
+    );
+    assert!(
+        (len(x) - 1.0).abs() < 1e-9 && (len(y) - 1.0).abs() < 1e-9 && dot(x, y).abs() < 1e-9,
+        "{x:?} {y:?}"
+    );
     // At rest nothing moved: the attached part keeps its place.
     let (_, w0) = world_after(&glb, sc, 0.0);
     assert!(close(m_point(&w0[alt], [0.0; 3]), [2.0, 0.0, 0.0]));
     let ust = names.iter().position(|n| n == "ust").unwrap();
-    let shape = names.iter().position(|n| n == "ust_sekil").expect("the scaled mesh moved to a shape child");
-    assert!(close(m_dir(&w0[shape], [1.0, 0.0, 0.0]), [2.0, 0.0, 0.0]) && close(m_point(&w0[ust], [0.0; 3]), [0.0; 3]));
+    let shape = names
+        .iter()
+        .position(|n| n == "ust_sekil")
+        .expect("the scaled mesh moved to a shape child");
+    assert!(
+        close(m_dir(&w0[shape], [1.0, 0.0, 0.0]), [2.0, 0.0, 0.0])
+            && close(m_point(&w0[ust], [0.0; 3]), [0.0; 3])
+    );
 }
 
 #[test]
 fn attach_errors_and_validity() {
-    let glb = cubes(&[("a", [0.0; 3]), ("b", [1.0, 0.0, 0.0]), ("c", [2.0, 0.0, 0.0])], false);
+    let glb = cubes(
+        &[
+            ("a", [0.0; 3]),
+            ("b", [1.0, 0.0, 0.0]),
+            ("c", [2.0, 0.0, 0.0]),
+        ],
+        false,
+    );
     let e = |s: &str| animate(&glb, s, &Options::default()).err().unwrap();
     assert!(e("bağla a -> a").contains("itself"));
     assert!(e("bağla a -> b\nbağla b -> a").contains("loop"));
     assert!(e("bağla a").contains("two nodes"));
     assert!(e("bağla a -> yok").contains("no node named 'yok'"));
     // A chain alone (no motion) is a valid script, and the result keeps one root per chain.
-    let out = animate(&glb, "attach c to b\nattach b to a", &Options { frames: 0, ..Options::default() }).unwrap();
+    let out = animate(
+        &glb,
+        "attach c to b\nattach b to a",
+        &Options {
+            frames: 0,
+            ..Options::default()
+        },
+    )
+    .unwrap();
     let g = Glb::parse(&out.glb).unwrap();
     assert_eq!(g.json["scenes"][0]["nodes"], json!([0]));
 }
 
 /// A thin strip along +X from 0 to 2 (non-indexed triangles), as one node named "kol".
 fn strip() -> Vec<u8> {
-    let mut g = Glb { json: json!({"asset": {"version": "2.0"}}), bin: Vec::new() };
+    let mut g = Glb {
+        json: json!({"asset": {"version": "2.0"}}),
+        bin: Vec::new(),
+    };
     let mut pos = Vec::new();
     for k in 0..8 {
         let (x0, x1) = (k as f32 * 0.25, (k + 1) as f32 * 0.25);
-        pos.extend([x0, 0.0, 0.0, x1, 0.0, 0.0, x1, 0.1, 0.0, x0, 0.0, 0.0, x1, 0.1, 0.0, x0, 0.1, 0.0]);
+        pos.extend([
+            x0, 0.0, 0.0, x1, 0.0, 0.0, x1, 0.1, 0.0, x0, 0.0, 0.0, x1, 0.1, 0.0, x0, 0.1, 0.0,
+        ]);
     }
     let a = g.push_floats(&pos, "VEC3", true);
     g.json["meshes"] = json!([{"primitives": [{"attributes": {"POSITION": a}}]}]);
@@ -406,10 +520,20 @@ fn strip() -> Vec<u8> {
 #[test]
 fn skinned_strip_bends_at_the_elbow() {
     let sc = "kemik ust (0,0,0) (1,0,0)\nkemik alt (1,0,0) (2,0,0) -> ust\nderi kol: ust alt\nalt: döndür z 0 90, 0..1";
-    let out = animate(&strip(), sc, &Options { frames: 0, ..Options::default() }).unwrap();
+    let out = animate(
+        &strip(),
+        sc,
+        &Options {
+            frames: 0,
+            ..Options::default()
+        },
+    )
+    .unwrap();
     let g = Glb::parse(&out.glb).unwrap();
     assert_eq!(g.json["skins"][0]["joints"].as_array().unwrap().len(), 2);
-    let prims = g.mesh_prims(g.json["nodes"][0]["mesh"].as_u64().unwrap() as usize).unwrap();
+    let prims = g
+        .mesh_prims(g.json["nodes"][0]["mesh"].as_u64().unwrap() as usize)
+        .unwrap();
     let sk = prims[0].skin.as_ref().unwrap();
     for (_, w) in sk {
         assert!((w.iter().sum::<f32>() - 1.0).abs() < 1e-5);
@@ -427,8 +551,12 @@ fn skinned_strip_bends_at_the_elbow() {
         })
     };
     // The tip (2,0,0) swings up to (1,1,0); the shoulder end (0,0,0) stays.
-    let tip = (0..prims[0].pos.len()).find(|&i| close(prims[0].pos[i], [2.0, 0.0, 0.0])).unwrap();
-    let root = (0..prims[0].pos.len()).find(|&i| close(prims[0].pos[i], [0.0, 0.0, 0.0])).unwrap();
+    let tip = (0..prims[0].pos.len())
+        .find(|&i| close(prims[0].pos[i], [2.0, 0.0, 0.0]))
+        .unwrap();
+    let root = (0..prims[0].pos.len())
+        .find(|&i| close(prims[0].pos[i], [0.0, 0.0, 0.0]))
+        .unwrap();
     assert!(close(pose(tip), [1.0, 1.0, 0.0]), "{:?}", pose(tip));
     assert!(close(pose(root), [0.0; 3]));
 }
@@ -447,20 +575,62 @@ fn skin_errors() {
 fn clips_become_separate_animations() {
     let glb = cubes(&[("a", [0.0; 3]), ("b", [2.0, 0.0, 0.0])], false);
     let sc = "klip yuru\nsüre 2\na: git (1,0,0), 0..2\nklip zipla\nb: git (0,1,0), 0..0.5, git-gel";
-    let out = animate(&glb, sc, &Options { frames: 0, ..Options::default() }).unwrap();
+    let out = animate(
+        &glb,
+        sc,
+        &Options {
+            frames: 0,
+            ..Options::default()
+        },
+    )
+    .unwrap();
     let g = Glb::parse(&out.glb).unwrap();
-    let names: Vec<&str> = g.json["animations"].as_array().unwrap().iter().map(|a| a["name"].as_str().unwrap()).collect();
+    let names: Vec<&str> = g.json["animations"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|a| a["name"].as_str().unwrap())
+        .collect();
     assert_eq!(names, ["yuru", "zipla"]);
-    assert_eq!(out.report.clips.iter().map(|c| c.1).collect::<Vec<_>>(), [2.0, 1.0]);
+    assert_eq!(
+        out.report.clips.iter().map(|c| c.1).collect::<Vec<_>>(),
+        [2.0, 1.0]
+    );
     // The preview follows the chosen clip.
-    let opts = Options { frames: 0, clip: Some("zipla".into()), ..Options::default() };
+    let opts = Options {
+        frames: 0,
+        clip: Some("zipla".into()),
+        ..Options::default()
+    };
     assert_eq!(animate(&glb, sc, &opts).unwrap().report.duration, 1.0);
-    let opts = Options { frames: 0, clip: Some("yok".into()), ..Options::default() };
+    let opts = Options {
+        frames: 0,
+        clip: Some("yok".into()),
+        ..Options::default()
+    };
     let err = animate(&glb, sc, &opts).err().unwrap();
-    assert!(err.contains("no clip named 'yok'") && err.contains("yuru"), "{err}");
+    assert!(
+        err.contains("no clip named 'yok'") && err.contains("yuru"),
+        "{err}"
+    );
     // Top-level motions stay a clip of their own, named after --name.
-    let out = animate(&glb, "a: git (1,0,0)\nklip ek\nb: git (1,0,0)", &Options { frames: 0, ..Options::default() }).unwrap();
-    assert_eq!(out.report.clips.iter().map(|c| c.0.as_str()).collect::<Vec<_>>(), ["kipir", "ek"]);
+    let out = animate(
+        &glb,
+        "a: git (1,0,0)\nklip ek\nb: git (1,0,0)",
+        &Options {
+            frames: 0,
+            ..Options::default()
+        },
+    )
+    .unwrap();
+    assert_eq!(
+        out.report
+            .clips
+            .iter()
+            .map(|c| c.0.as_str())
+            .collect::<Vec<_>>(),
+        ["kipir", "ek"]
+    );
     let e = |s: &str| animate(&glb, s, &Options::default()).err().unwrap();
     assert!(e("klip bos\nklip dolu\na: git (1,0,0)").contains("clip 'bos' has no motions"));
     assert!(e("klip x\na: git (1,0,0)\nklip x\nb: git (1,0,0)").contains("twice"));
@@ -486,21 +656,36 @@ fn ready_made_motions() {
     assert!(close(at("top: zıpla 2, 0..1", 0.5).0, [0.0, 2.0, 0.0]));
     assert!(close(at("top: zıpla 2, 0..1", 1.0).0, [0.0; 3]));
     let forma = cubes(&[("top", [0.0; 3])], true);
-    assert!(close(local_at(&forma, "top: jump 2, 0..1", 0, 0.5).0, [0.0, 2.0, 0.0]), "Forma +Z is glTF +Y");
+    assert!(
+        close(
+            local_at(&forma, "top: jump 2, 0..1", 0, 0.5).0,
+            [0.0, 2.0, 0.0]
+        ),
+        "Forma +Z is glTF +Y"
+    );
     // salla: +angle at a quarter, -angle at three quarters, back at the end.
     let ang = |t: f64| {
         let r = at("top: salla z 30, 0..1, menteşe=köken", t).1;
         2.0 * r[2].atan2(r[3]).to_degrees()
     };
-    assert!((ang(0.25) - 30.0).abs() < 1e-6 && (ang(0.75) + 30.0).abs() < 1e-6 && ang(1.0).abs() < 1e-6);
+    assert!(
+        (ang(0.25) - 30.0).abs() < 1e-6 && (ang(0.75) + 30.0).abs() < 1e-6 && ang(1.0).abs() < 1e-6
+    );
     // nabız: 25% bigger right after the beat starts, easing back to normal by the end.
     assert!((at("top: nabız 0.25, 0..1", 0.08).2[0] - 1.25).abs() < 1e-9);
     assert!(at("top: nabız 0.25, 0..1", 0.5).2[0] < 1.1);
     assert!((at("top: pulse 0.25, 0..1", 1.0).2[0] - 1.0).abs() < 1e-9);
     // titre: moves a little, never more than the amplitude, rests at both ends.
-    let shake: Vec<V3> = (0..=20).map(|k| at("top: titre 0.1, 0..1", k as f64 / 20.0).0).collect();
+    let shake: Vec<V3> = (0..=20)
+        .map(|k| at("top: titre 0.1, 0..1", k as f64 / 20.0).0)
+        .collect();
     assert!(close(shake[0], [0.0; 3]) && close(shake[20], [0.0; 3]));
-    assert!(shake.iter().any(|p| len(*p) > 0.02) && shake.iter().all(|p| p.iter().all(|c| c.abs() <= 0.1 + 1e-9)));
+    assert!(
+        shake.iter().any(|p| len(*p) > 0.02)
+            && shake
+                .iter()
+                .all(|p| p.iter().all(|c| c.abs() <= 0.1 + 1e-9))
+    );
     let e = |s: &str| animate(&glb, s, &Options::default()).err().unwrap();
     assert!(e("top: zıpla 1, yumuşak").contains("has its own"));
     assert!(e("top: salla q 10").contains("not an axis"));
@@ -519,47 +704,116 @@ fn combined_file_splits_at_the_motion_line() {
 #[test]
 fn build_runs_forma_when_available() {
     // Only where Forma-TR is installed (CI may not have it).
-    let Ok(forma) = kipir::build::find_forma(None) else { return };
-    let glb = kipir::build::run_forma(&forma, "a = box(1, 1, 1)\nb = sphere(0.5) | move(2, 0, 0)\n", std::path::Path::new(".")).unwrap();
-    let out = animate(&glb, "b: zıpla 1, 0..1", &Options { frames: 0, ..Options::default() }).unwrap();
+    let Ok(forma) = kipir::build::find_forma(None) else {
+        return;
+    };
+    let glb = kipir::build::run_forma(
+        &forma,
+        "a = box(1, 1, 1)\nb = sphere(0.5) | move(2, 0, 0)\n",
+        std::path::Path::new("."),
+    )
+    .unwrap();
+    let out = animate(
+        &glb,
+        "b: zıpla 1, 0..1",
+        &Options {
+            frames: 0,
+            ..Options::default()
+        },
+    )
+    .unwrap();
     assert_eq!(out.report.nodes.len(), 1);
-    let err = kipir::build::run_forma(&forma, "x = box(1,1,1) | cut(box(3,3,3))", std::path::Path::new(".")).unwrap_err();
-    assert!(err.starts_with("model (forma):") && err.contains("empty result"), "{err}");
+    let err = kipir::build::run_forma(
+        &forma,
+        "x = box(1,1,1) | cut(box(3,3,3))",
+        std::path::Path::new("."),
+    )
+    .unwrap_err();
+    assert!(
+        err.starts_with("model (forma):") && err.contains("empty result"),
+        "{err}"
+    );
 }
 
 #[test]
 fn walk_cycle_alternates_legs_and_keeps_feet_on_the_ground() {
     // Y-up file: a body cube on top of two leg cubes (each 1 long), walking 4 along +X in 2 s.
-    let glb = cubes(&[("govde", [0.0, 1.0, 0.0]), ("sol", [0.0, 0.0, 0.0]), ("sag", [0.0, 0.0, 0.0]), ("zemin", [5.0, -1.0, 0.0])], false);
+    let glb = cubes(
+        &[
+            ("govde", [0.0, 1.0, 0.0]),
+            ("sol", [0.0, 0.0, 0.0]),
+            ("sag", [0.0, 0.0, 0.0]),
+            ("zemin", [5.0, -1.0, 0.0]),
+        ],
+        false,
+    );
     let script = "süre 2\ngovde: yürü (4,0,0), 0..2, bacaklar=sol sag, adım=1";
-    let foot = |names: &[String], w: &[M4], n: &str| m_point(&w[names.iter().position(|x| x == n).unwrap()], [0.5, 0.0, 0.5]);
+    let foot = |names: &[String], w: &[M4], n: &str| {
+        m_point(
+            &w[names.iter().position(|x| x == n).unwrap()],
+            [0.5, 0.0, 0.5],
+        )
+    };
     let dip = 1.0 - 25f64.to_radians().cos();
     // A quarter stride in: legs fully spread the first way, body at its lowest.
     let (names, w) = world_after(&glb, script, 0.25);
-    let body = m_point(&w[names.iter().position(|x| x == "govde").unwrap()], [0.0; 3]);
-    assert!((body[0] - 0.5).abs() < 1e-6 && (body[1] - (1.0 - dip)).abs() < 1e-6, "{body:?}");
+    let body = m_point(
+        &w[names.iter().position(|x| x == "govde").unwrap()],
+        [0.0; 3],
+    );
+    assert!(
+        (body[0] - 0.5).abs() < 1e-6 && (body[1] - (1.0 - dip)).abs() < 1e-6,
+        "{body:?}"
+    );
     let (l, r) = (foot(&names, &w, "sol"), foot(&names, &w, "sag"));
-    assert!(l[0] > body[0] + 0.3 && r[0] < body[0] + 0.2, "left forward, right back: {l:?} {r:?}");
-    assert!(l[1].abs() < 1e-6 && r[1].abs() < 1e-6, "feet touch the ground: {l:?} {r:?}");
+    assert!(
+        l[0] > body[0] + 0.3 && r[0] < body[0] + 0.2,
+        "left forward, right back: {l:?} {r:?}"
+    );
+    assert!(
+        l[1].abs() < 1e-6 && r[1].abs() < 1e-6,
+        "feet touch the ground: {l:?} {r:?}"
+    );
     // Three quarters in: the other way round.
     let (names, w) = world_after(&glb, script, 0.75);
     let (l, r) = (foot(&names, &w, "sol"), foot(&names, &w, "sag"));
     assert!(r[0] > l[0] + 0.3, "{l:?} {r:?}");
     // Legs pass each other with the body at full height; the walk ends standing at the goal.
     let (names, w) = world_after(&glb, script, 2.0);
-    let body = m_point(&w[names.iter().position(|x| x == "govde").unwrap()], [0.0; 3]);
+    let body = m_point(
+        &w[names.iter().position(|x| x == "govde").unwrap()],
+        [0.0; 3],
+    );
     assert!(close(body, [4.0, 1.0, 0.0]), "{body:?}");
     // The floor is left alone.
-    let out = animate(&glb, script, &Options { frames: 0, ..Options::default() }).unwrap();
+    let out = animate(
+        &glb,
+        script,
+        &Options {
+            frames: 0,
+            ..Options::default()
+        },
+    )
+    .unwrap();
     assert!(out.report.nodes.iter().all(|(n, _, _)| n != "zemin"));
 }
 
 #[test]
 fn walk_errors() {
-    let glb = cubes(&[("govde", [0.0, 1.0, 0.0]), ("sol", [0.0; 3]), ("sag", [0.0; 3])], false);
+    let glb = cubes(
+        &[
+            ("govde", [0.0, 1.0, 0.0]),
+            ("sol", [0.0; 3]),
+            ("sag", [0.0; 3]),
+        ],
+        false,
+    );
     for (script, want) in [
         ("govde: yürü, 0..2, bacaklar=sol", "two parts"),
-        ("govde: yürü, 0..2, bacaklar=sol sag, tekrar", "repeats its steps"),
+        (
+            "govde: yürü, 0..2, bacaklar=sol sag, tekrar",
+            "repeats its steps",
+        ),
         ("govde: yürü, 0..2, yumuşak", "own"),
         ("govde: yürü, 0..2, açı=120", "between 0 and 80"),
         ("govde: yürü (0,0,0) (1,0,0)", "optional distance"),
@@ -567,12 +821,21 @@ fn walk_errors() {
         let e = parse(script).unwrap_err();
         assert!(e.contains(want), "{script}: {e}");
     }
-    let opts = Options { frames: 0, ..Options::default() };
-    let e = animate(&glb, "govde: yürü, 0..2, bacaklar=sol yok", &opts).err().unwrap();
+    let opts = Options {
+        frames: 0,
+        ..Options::default()
+    };
+    let e = animate(&glb, "govde: yürü, 0..2, bacaklar=sol yok", &opts)
+        .err()
+        .unwrap();
     assert!(e.contains("no node named 'yok'"), "{e}");
-    let e = animate(&glb, "govde: yürü, 0..2, bacaklar=sol govde", &opts).err().unwrap();
+    let e = animate(&glb, "govde: yürü, 0..2, bacaklar=sol govde", &opts)
+        .err()
+        .unwrap();
     assert!(e.contains("walking body itself"), "{e}");
-    let e = animate(&glb, "govde: yürü, 0..2, yön=y", &opts).err().unwrap();
+    let e = animate(&glb, "govde: yürü, 0..2, yön=y", &opts)
+        .err()
+        .unwrap();
     assert!(e.contains("straight up"), "{e}");
 }
 
@@ -592,9 +855,19 @@ fn walk_bends_knees_in_the_swing_and_elbows_forward() {
         false,
     );
     let script = "süre 2\ngovde: yürü (4,0,0), 0..2, bacaklar=su ru, dizler=sb rb, kollar=sk govde2, dirsekler=sok x";
-    assert!(animate(&glb, script, &Options { frames: 0, ..Options::default() }).is_err());
+    assert!(animate(
+        &glb,
+        script,
+        &Options {
+            frames: 0,
+            ..Options::default()
+        }
+    )
+    .is_err());
     let script = "süre 2\ngovde: yürü (4,0,0), 0..2, bacaklar=su ru, dizler=sb rb";
-    let pt = |names: &[String], w: &[M4], n: &str, p: V3| m_point(&w[names.iter().position(|x| x == n).unwrap()], p);
+    let pt = |names: &[String], w: &[M4], n: &str, p: V3| {
+        m_point(&w[names.iter().position(|x| x == n).unwrap()], p)
+    };
     let (bottom, top) = ([0.5, 0.0, 0.5], [0.5, 1.0, 0.5]);
     // Legs fully spread: both knees straight, both feet on the ground (dip from the whole leg).
     let (names, w) = world_after(&glb, script, 0.25);
@@ -606,7 +879,10 @@ fn walk_bends_knees_in_the_swing_and_elbows_forward() {
     // standing leg is straight and carries the body at full height.
     let (names, w) = world_after(&glb, script, 1.0);
     let (knee, foot) = (pt(&names, &w, "sb", top), pt(&names, &w, "sb", bottom));
-    assert!(foot[0] < knee[0] - 0.5 && foot[1] > 0.2, "knee bends back: {knee:?} {foot:?}");
+    assert!(
+        foot[0] < knee[0] - 0.5 && foot[1] > 0.2,
+        "knee bends back: {knee:?} {foot:?}"
+    );
     let stand = pt(&names, &w, "rb", bottom);
     assert!(stand[1].abs() < 1e-6, "{stand:?}");
     // The walk ends standing straight.
@@ -619,15 +895,34 @@ fn walk_bends_knees_in_the_swing_and_elbows_forward() {
     let (elbow, hand) = (pt(&names, &w, "sok", top), pt(&names, &w, "sok", bottom));
     assert!(hand[0] > elbow[0] + 0.2, "{elbow:?} {hand:?}");
     let e = parse("govde: yürü, dizler=a b").map(|_| ()).and_then(|_| {
-        animate(&glb, "govde: yürü, dizler=sb rb", &Options { frames: 0, ..Options::default() }).map(|_| ())
+        animate(
+            &glb,
+            "govde: yürü, dizler=sb rb",
+            &Options {
+                frames: 0,
+                ..Options::default()
+            },
+        )
+        .map(|_| ())
     });
     assert!(e.unwrap_err().contains("need bacaklar"));
 }
 
 #[test]
 fn run_leaves_the_ground_and_walk_turns_along_a_path() {
-    let glb = cubes(&[("govde", [0.0, 2.0, 0.0]), ("su", [0.0, 1.0, 0.0]), ("ru", [0.0, 1.0, 0.0]), ("sb", [0.0; 3]), ("rb", [0.0; 3])], false);
-    let pt = |names: &[String], w: &[M4], n: &str, p: V3| m_point(&w[names.iter().position(|x| x == n).unwrap()], p);
+    let glb = cubes(
+        &[
+            ("govde", [0.0, 2.0, 0.0]),
+            ("su", [0.0, 1.0, 0.0]),
+            ("ru", [0.0, 1.0, 0.0]),
+            ("sb", [0.0; 3]),
+            ("rb", [0.0; 3]),
+        ],
+        false,
+    );
+    let pt = |names: &[String], w: &[M4], n: &str, p: V3| {
+        m_point(&w[names.iter().position(|x| x == n).unwrap()], p)
+    };
     let bottom = [0.5, 0.0, 0.5];
     // A run: legs spread with both feet in the air, the body lifted by a tenth of the leg (2).
     let run = "süre 1.4\ngovde: koş (6,0,0), 0..1.4, bacaklar=su ru, dizler=sb rb";
@@ -644,19 +939,30 @@ fn run_leaves_the_ground_and_walk_turns_along_a_path() {
     // there, and the legs swing along that new heading.
     let path = "süre 4\ngovde: yürü yol (0,0,0) (3,0,0) (3,0,3), 0..4, bacaklar=su ru";
     let (names, w) = world_after(&glb, path, 4.0);
-    assert!(close(pt(&names, &w, "govde", [0.0; 3]), [3.0, 2.0, 3.0]) || {
-        // The body turns about its centre, so its origin swings around; check the centre.
-        let c = pt(&names, &w, "govde", [0.5, 0.5, 0.5]);
-        close(c, [3.5, 2.5, 3.5])
-    });
+    assert!(
+        close(pt(&names, &w, "govde", [0.0; 3]), [3.0, 2.0, 3.0]) || {
+            // The body turns about its centre, so its origin swings around; check the centre.
+            let c = pt(&names, &w, "govde", [0.5, 0.5, 0.5]);
+            close(c, [3.5, 2.5, 3.5])
+        }
+    );
     let (names, w) = world_after(&glb, path, 3.75);
-    let front = sub(pt(&names, &w, "govde", [1.0, 0.5, 0.5]), pt(&names, &w, "govde", [0.0, 0.5, 0.5]));
+    let front = sub(
+        pt(&names, &w, "govde", [1.0, 0.5, 0.5]),
+        pt(&names, &w, "govde", [0.0, 0.5, 0.5]),
+    );
     assert!(front[2] > 0.9, "faces +Z: {front:?}");
     let (l, r) = (pt(&names, &w, "su", bottom), pt(&names, &w, "ru", bottom));
     let d = sub(l, r);
     let along = dot(d, norm(front)).abs();
-    assert!(along > 0.5 && (len(d).powi(2) - along * along).max(0.0).sqrt() < 1e-6, "legs swing along the heading: {l:?} {r:?}");
-    for (script, want) in [("govde: koş (1,0,0) (2,0,0)", "optional distance or a path"), ("govde: yürü yol (1,0,0)", "2 to 256")] {
+    assert!(
+        along > 0.5 && (len(d).powi(2) - along * along).max(0.0).sqrt() < 1e-6,
+        "legs swing along the heading: {l:?} {r:?}"
+    );
+    for (script, want) in [
+        ("govde: koş (1,0,0) (2,0,0)", "optional distance or a path"),
+        ("govde: yürü yol (1,0,0)", "2 to 256"),
+    ] {
         let e = parse(script).unwrap_err();
         assert!(e.contains(want), "{script}: {e}");
     }
@@ -665,9 +971,19 @@ fn run_leaves_the_ground_and_walk_turns_along_a_path() {
 #[test]
 fn devam_carries_on_from_the_last_movement() {
     let glb = cubes(&[("kutu", [0.0; 3])], false);
-    let (t, _, _) = local_at(&glb, "kutu: git (2,0,0), 0..1\nkutu: git (0,3,0), 1..2, devam", 0, 2.0);
+    let (t, _, _) = local_at(
+        &glb,
+        "kutu: git (2,0,0), 0..1\nkutu: git (0,3,0), 1..2, devam",
+        0,
+        2.0,
+    );
     assert!(close(t, [2.0, 3.0, 0.0]), "{t:?}");
-    let (t, _, _) = local_at(&glb, "kutu: git (2,0,0), 0..1\nkutu: git (0,3,0), 1..2", 0, 2.0);
+    let (t, _, _) = local_at(
+        &glb,
+        "kutu: git (2,0,0), 0..1\nkutu: git (0,3,0), 1..2",
+        0,
+        2.0,
+    );
     assert!(close(t, [0.0, 3.0, 0.0]), "{t:?}");
     // A hop after a move lands where the move ended; a path carries on from there too.
     let (t, _, _) = local_at(&glb, "kutu: git (2,0,0), 0..1\nkutu: zıpla, 1..2, devam\nkutu: yol (0,0,0) (1,0,0) (1,0,1), 2..3, sonra", 0, 1.5);
@@ -681,24 +997,48 @@ fn devam_carries_on_from_the_last_movement() {
 #[test]
 fn walk_then_run_around_a_corner() {
     // Y-up file: ground is X/Z. Walk 4 along +X, then run 4 along +Z from where the walk ended.
-    let glb = cubes(&[("govde", [0.0, 2.0, 0.0]), ("su", [0.0, 1.0, 0.0]), ("ru", [0.0, 1.0, 0.0])], false);
+    let glb = cubes(
+        &[
+            ("govde", [0.0, 2.0, 0.0]),
+            ("su", [0.0, 1.0, 0.0]),
+            ("ru", [0.0, 1.0, 0.0]),
+        ],
+        false,
+    );
     let script = "süre 4\ngovde: yürü (4,0,0), 0..2, bacaklar=su ru\ngovde: koş (0,0,4), 2..4, devam, bacaklar=su ru";
-    let pt = |names: &[String], w: &[M4], n: &str, p: V3| m_point(&w[names.iter().position(|x| x == n).unwrap()], p);
+    let pt = |names: &[String], w: &[M4], n: &str, p: V3| {
+        m_point(&w[names.iter().position(|x| x == n).unwrap()], p)
+    };
     let (names, w) = world_after(&glb, script, 4.0);
     let centre = pt(&names, &w, "govde", [0.5, 0.5, 0.5]);
     assert!(close(centre, [4.5, 2.5, 4.5]), "{centre:?}");
     // Running along +Z the body faces +Z, and the legs swing along it.
     let (names, w) = world_after(&glb, script, 3.0 + 0.7 / 4.0);
-    let front = sub(pt(&names, &w, "govde", [1.0, 0.5, 0.5]), pt(&names, &w, "govde", [0.0, 0.5, 0.5]));
+    let front = sub(
+        pt(&names, &w, "govde", [1.0, 0.5, 0.5]),
+        pt(&names, &w, "govde", [0.0, 0.5, 0.5]),
+    );
     assert!(close(front, [0.0, 0.0, 1.0]), "{front:?}");
-    let d = sub(pt(&names, &w, "su", [0.5, 0.0, 0.5]), pt(&names, &w, "ru", [0.5, 0.0, 0.5]));
+    let d = sub(
+        pt(&names, &w, "su", [0.5, 0.0, 0.5]),
+        pt(&names, &w, "ru", [0.5, 0.0, 0.5]),
+    );
     assert!(d[0].abs() < 1e-6 && d[2].abs() > 0.5, "{d:?}");
 }
 
 #[test]
 fn smooth_hand_over_between_walks() {
-    let glb = cubes(&[("govde", [0.0, 2.0, 0.0]), ("su", [0.0, 1.0, 0.0]), ("ru", [0.0, 1.0, 0.0])], false);
-    let pt = |names: &[String], w: &[M4], n: &str, p: V3| m_point(&w[names.iter().position(|x| x == n).unwrap()], p);
+    let glb = cubes(
+        &[
+            ("govde", [0.0, 2.0, 0.0]),
+            ("su", [0.0, 1.0, 0.0]),
+            ("ru", [0.0, 1.0, 0.0]),
+        ],
+        false,
+    );
+    let pt = |names: &[String], w: &[M4], n: &str, p: V3| {
+        m_point(&w[names.iter().position(|x| x == n).unwrap()], p)
+    };
     // Speed: a walk at 1/s flowing into a run at 3/s meet at 2/s, with no jump.
     let script = "süre 4\ngovde: yürü (2,0,0), 0..2, bacaklar=su ru\ngovde: koş (6,0,0), 2..4, devam, bacaklar=su ru";
     let x = |t: f64| {
@@ -707,14 +1047,23 @@ fn smooth_hand_over_between_walks() {
     };
     let h = 1e-3;
     let (before, after) = ((x(2.0) - x(2.0 - h)) / h, (x(2.0 + h) - x(2.0)) / h);
-    assert!((before - 2.0).abs() < 0.02 && (after - 2.0).abs() < 0.02, "{before} {after}");
+    assert!(
+        (before - 2.0).abs() < 0.02 && (after - 2.0).abs() < 0.02,
+        "{before} {after}"
+    );
     assert!((x(4.0) - 8.5).abs() < 1e-6 && (x(0.0) - 0.5).abs() < 1e-6);
     // Facing: after walking round to +Z, walking on the spot keeps facing +Z and steps along it.
     let script = "süre 6\ngovde: yürü yol (0,0,0) (3,0,0) (3,0,3), 0..4, bacaklar=su ru\ngovde: yürü, 4..6, devam, bacaklar=su ru";
     let (names, w) = world_after(&glb, script, 4.25);
-    let front = sub(pt(&names, &w, "govde", [1.0, 0.5, 0.5]), pt(&names, &w, "govde", [0.0, 0.5, 0.5]));
+    let front = sub(
+        pt(&names, &w, "govde", [1.0, 0.5, 0.5]),
+        pt(&names, &w, "govde", [0.0, 0.5, 0.5]),
+    );
     assert!(front[2] > 0.9, "{front:?}");
-    let d = sub(pt(&names, &w, "su", [0.5, 0.0, 0.5]), pt(&names, &w, "ru", [0.5, 0.0, 0.5]));
+    let d = sub(
+        pt(&names, &w, "su", [0.5, 0.0, 0.5]),
+        pt(&names, &w, "ru", [0.5, 0.0, 0.5]),
+    );
     assert!(dot(d, norm(front)).abs() > 0.5, "{d:?} {front:?}");
     // No jump in place or facing at the hand-over.
     let (n1, w1) = world_after(&glb, script, 4.0 - 1e-4);
@@ -732,18 +1081,33 @@ fn times_can_count_beats() {
     assert_eq!((s.motions[0].start, s.motions[0].end), (1.0, Some(2.0)));
     // The first beat can come a little after the start.
     let s = parse("tempo 100 0.3\nkutu: zıpla, 0v..1vuruş, tekrar").unwrap();
-    assert!((s.motions[0].start - 0.3).abs() < 1e-12 && (s.motions[0].end.unwrap() - 0.9).abs() < 1e-12);
+    assert!(
+        (s.motions[0].start - 0.3).abs() < 1e-12 && (s.motions[0].end.unwrap() - 0.9).abs() < 1e-12
+    );
     // A walk's stride in beats.
     let s = parse("bpm 60\ngovde: yürü, 0..4, adım=2v").unwrap();
-    let Kind::Walk(w) = &s.motions[0].kind else { panic!() };
+    let Kind::Walk(w) = &s.motions[0].kind else {
+        panic!()
+    };
     assert_eq!(w.stride, 2.0);
     // A song's beat, which a tempo line overrides but whose first beat it keeps.
-    let song = Some(kipir::beat::Tempo { bpm: 128.0, first: 0.25 });
+    let song = Some(kipir::beat::Tempo {
+        bpm: 128.0,
+        first: 0.25,
+    });
     let s = kipir::lang::parse_with("kutu: zıpla, 1v..2v", song).unwrap();
     assert!((s.motions[0].start - (0.25 + 60.0 / 128.0)).abs() < 1e-12);
     let s = kipir::lang::parse_with("tempo 64\nkutu: zıpla, 1v..2v", song).unwrap();
-    assert!((s.motions[0].start - 1.1875).abs() < 1e-12, "{}", s.motions[0].start);
-    for (src, want) in [("kutu: git (1,0,0), 0..4v", "tempo 120"), ("tempo 1000\nkutu: zıpla", "between 20 and 400"), ("süre 4v\nkutu: zıpla", "counts beats")] {
+    assert!(
+        (s.motions[0].start - 1.1875).abs() < 1e-12,
+        "{}",
+        s.motions[0].start
+    );
+    for (src, want) in [
+        ("kutu: git (1,0,0), 0..4v", "tempo 120"),
+        ("tempo 1000\nkutu: zıpla", "between 20 and 400"),
+        ("süre 4v\nkutu: zıpla", "counts beats"),
+    ] {
         let e = parse(src).unwrap_err();
         assert!(e.contains(want), "{src}: {e}");
     }
@@ -753,11 +1117,18 @@ fn times_can_count_beats() {
 fn davula_plays_on_each_drum_hit() {
     let glb = cubes(&[("kalp", [0.0; 3])], false);
     let song = kipir::beat::Song {
-        tempo: kipir::beat::Tempo { bpm: 120.0, first: 0.0 },
+        tempo: kipir::beat::Tempo {
+            bpm: 120.0,
+            first: 0.0,
+        },
         length: 3.0,
         hits: vec![(0.5, 1.0), (1.0, 0.3), (2.25, 1.0)],
     };
-    let opts = Options { frames: 0, song: Some(song.clone()), ..Options::default() };
+    let opts = Options {
+        frames: 0,
+        song: Some(song.clone()),
+        ..Options::default()
+    };
     let out = animate(&glb, "kalp: nabız 0.4, davula", &opts).unwrap();
     assert_eq!(out.report.nodes[0].2, 3, "one play per hit");
     assert!((out.report.duration - 3.0).abs() < 1e-9);
@@ -767,7 +1138,18 @@ fn davula_plays_on_each_drum_hit() {
     let g = Glb::parse(&out.glb).unwrap();
     let names: Vec<String> = g.nodes().unwrap().iter().map(|n| n.name.clone()).collect();
     assert_eq!(names, ["kalp"]);
-    let e = animate(&glb, "kalp: nabız 0.4, davula", &Options { frames: 0, ..Options::default() }).err().unwrap();
+    let e = animate(
+        &glb,
+        "kalp: nabız 0.4, davula",
+        &Options {
+            frames: 0,
+            ..Options::default()
+        },
+    )
+    .err()
+    .unwrap();
     assert!(e.contains("--muzik"), "{e}");
-    assert!(parse("top: yürü, davula").unwrap_err().contains("each drum hit"));
+    assert!(parse("top: yürü, davula")
+        .unwrap_err()
+        .contains("each drum hit"));
 }

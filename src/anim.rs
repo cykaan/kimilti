@@ -1,10 +1,11 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
 //! Turning a script into per-node timelines, evaluating them, and baking them into the `.glb`.
 
 use crate::glb::{Glb, Node};
 use crate::lang::{Bend, Ease, Kind, LookAt, Motion, Path, Pivot, Script, Walk};
-use std::sync::Arc;
 use crate::math::*;
 use serde_json::json;
+use std::sync::Arc;
 
 /// One play of a motion on the timeline.
 #[derive(Debug, Clone)]
@@ -86,8 +87,15 @@ impl Seg {
         };
         match (&self.kind, &self.curve) {
             (Kind::Move(p, q), _) => m_trs(lerp(*p, *q, u), QI, [1.0; 3]),
-            (Kind::Shake(amp), _) => m_trs(shake(*amp, t - self.start, self.end - self.start), QI, [1.0; 3]),
-            (Kind::Walk(w), Some(c)) => face(m_trs(add(c.at(self.travel(u)).0, walk_offset(w, u)), QI, [1.0; 3]), self.own_facing(u)),
+            (Kind::Shake(amp), _) => m_trs(
+                shake(*amp, t - self.start, self.end - self.start),
+                QI,
+                [1.0; 3],
+            ),
+            (Kind::Walk(w), Some(c)) => face(
+                m_trs(add(c.at(self.travel(u)).0, walk_offset(w, u)), QI, [1.0; 3]),
+                self.own_facing(u),
+            ),
             (Kind::Walk(w), None) => m_trs(walk_offset(w, u), QI, [1.0; 3]),
             (Kind::Path(_), Some(c)) => face(m_trs(c.at(u).0, QI, [1.0; 3]), self.own_facing(u)),
             _ => M_ID,
@@ -126,7 +134,11 @@ impl Curve {
             ctrl.pop();
         }
         let n = ctrl.len();
-        let spans = if path.closed && n > 2 { n } else { n.saturating_sub(1) };
+        let spans = if path.closed && n > 2 {
+            n
+        } else {
+            n.saturating_sub(1)
+        };
         let at = |i: isize| -> V3 {
             if path.closed && n > 2 {
                 ctrl[i.rem_euclid(n as isize) as usize]
@@ -137,7 +149,12 @@ impl Curve {
         const STEPS: usize = 48;
         let mut pts = vec![ctrl[0]];
         for k in 0..spans {
-            let (p0, p1, p2, p3) = (at(k as isize - 1), at(k as isize), at(k as isize + 1), at(k as isize + 2));
+            let (p0, p1, p2, p3) = (
+                at(k as isize - 1),
+                at(k as isize),
+                at(k as isize + 1),
+                at(k as isize + 2),
+            );
             for j in 1..=STEPS {
                 pts.push(catmull_rom(p0, p1, p2, p3, j as f64 / STEPS as f64));
             }
@@ -147,7 +164,11 @@ impl Curve {
             let l = cum.last().unwrap() + len(sub(w[1], w[0]));
             cum.push(l);
         }
-        Curve { pts, cum, face: path.face }
+        Curve {
+            pts,
+            cum,
+            face: path.face,
+        }
     }
 
     fn total(&self) -> f64 {
@@ -164,7 +185,11 @@ impl Curve {
         let i = self.cum.partition_point(|&c| c < d).clamp(1, n - 1);
         let (a, b) = (self.pts[i - 1], self.pts[i]);
         let span = self.cum[i] - self.cum[i - 1];
-        let t = if span > 0.0 { (d - self.cum[i - 1]) / span } else { 0.0 };
+        let t = if span > 0.0 {
+            (d - self.cum[i - 1]) / span
+        } else {
+            0.0
+        };
         (lerp(a, b, t), norm(sub(b, a)))
     }
 }
@@ -175,9 +200,18 @@ fn shake(amp: f64, t: f64, span: f64) -> V3 {
     if span <= 0.0 || !(0.0..=span).contains(&t) {
         return [0.0; 3];
     }
-    let env = (std::f64::consts::PI * t / span).sin().min((8.0 * t / span).min(1.0));
-    let w = |f1: f64, f2: f64, ph: f64| 0.6 * (std::f64::consts::TAU * f1 * t + ph).sin() + 0.4 * (std::f64::consts::TAU * f2 * t + 2.0 * ph).sin();
-    [amp * env * w(5.3, 8.9, 0.0), amp * env * w(6.1, 7.7, 1.3), amp * env * w(4.7, 9.4, 2.6)]
+    let env = (std::f64::consts::PI * t / span)
+        .sin()
+        .min((8.0 * t / span).min(1.0));
+    let w = |f1: f64, f2: f64, ph: f64| {
+        0.6 * (std::f64::consts::TAU * f1 * t + ph).sin()
+            + 0.4 * (std::f64::consts::TAU * f2 * t + 2.0 * ph).sin()
+    };
+    [
+        amp * env * w(5.3, 8.9, 0.0),
+        amp * env * w(6.1, 7.7, 1.3),
+        amp * env * w(4.7, 9.4, 2.6),
+    ]
 }
 
 fn catmull_rom(p0: V3, p1: V3, p2: V3, p3: V3, t: f64) -> V3 {
@@ -286,14 +320,20 @@ fn node_bounds(glb: &Glb, nodes: &[Node], i: usize) -> Option<(V3, V3)> {
 
 fn own_bounds(glb: &Glb, nodes: &[Node], i: usize, parent: &M4) -> Option<(V3, V3)> {
     let m = m_mul(parent, &local_matrix(&nodes[i]));
-    let mut acc = nodes[i].mesh.and_then(|mi| glb.mesh_bounds(mi)).map(|b| box_through(&m, b));
+    let mut acc = nodes[i]
+        .mesh
+        .and_then(|mi| glb.mesh_bounds(mi))
+        .map(|b| box_through(&m, b));
     for (c, cn) in nodes.iter().enumerate() {
         let shape = glb.json["nodes"][c]["extras"]["kipir_shape"].as_bool() == Some(true);
         if cn.parent == Some(i) && shape {
             if let Some(b) = own_bounds(glb, nodes, c, &m) {
                 acc = Some(match acc {
                     None => b,
-                    Some(a) => ([0, 1, 2].map(|k| a.0[k].min(b.0[k])), [0, 1, 2].map(|k| a.1[k].max(b.1[k]))),
+                    Some(a) => (
+                        [0, 1, 2].map(|k| a.0[k].min(b.0[k])),
+                        [0, 1, 2].map(|k| a.1[k].max(b.1[k])),
+                    ),
                 });
             }
         }
@@ -321,20 +361,39 @@ fn box_through(m: &M4, (lo, hi): (V3, V3)) -> (V3, V3) {
 }
 
 pub fn find_node(nodes: &[Node], name: &str) -> Result<usize, String> {
-    let hits: Vec<usize> = nodes.iter().enumerate().filter(|(_, n)| n.name == name).map(|(i, _)| i).collect();
+    let hits: Vec<usize> = nodes
+        .iter()
+        .enumerate()
+        .filter(|(_, n)| n.name == name)
+        .map(|(i, _)| i)
+        .collect();
     match hits.as_slice() {
         [i] => Ok(*i),
         [] => {
-            if let Some(i) = name.strip_prefix('#').and_then(|s| s.parse::<usize>().ok()).filter(|&i| i < nodes.len()) {
+            if let Some(i) = name
+                .strip_prefix('#')
+                .and_then(|s| s.parse::<usize>().ok())
+                .filter(|&i| i < nodes.len())
+            {
                 return Ok(i);
             }
             let mut names: Vec<&str> = nodes.iter().map(|n| n.name.as_str()).take(40).collect();
             if nodes.len() > 40 {
                 names.push("...");
             }
-            Err(format!("no node named '{name}' (nodes: {})", names.join(", ")))
+            Err(format!(
+                "no node named '{name}' (nodes: {})",
+                names.join(", ")
+            ))
         }
-        _ => Err(format!("{} nodes are named '{name}'; use #index instead ({})", hits.len(), hits.iter().map(|i| format!("#{i}")).collect::<Vec<_>>().join(", "))),
+        _ => Err(format!(
+            "{} nodes are named '{name}'; use #index instead ({})",
+            hits.len(),
+            hits.iter()
+                .map(|i| format!("#{i}"))
+                .collect::<Vec<_>>()
+                .join(", ")
+        )),
     }
 }
 
@@ -345,12 +404,18 @@ pub fn plan(glb: &Glb, script: &Script, zup: bool) -> Result<(Plan, Vec<String>)
     let mut finite_end = 0.0f64;
     // (Written with `matches!`: comparing `Option<Option<u32>>` with `==` miscompiled at
     // opt-level "s" on rustc 1.97.)
-    for m in script.motions.iter().filter(|m| !matches!(m.repeat, Some(None))) {
+    for m in script
+        .motions
+        .iter()
+        .filter(|m| !matches!(m.repeat, Some(None)))
+    {
         let one = match &m.kind {
             Kind::Walk(w) => w.stride,
             _ => 1.0,
         };
-        let end = m.end.unwrap_or(script.duration.unwrap_or(one).max(m.start + 1e-3));
+        let end = m
+            .end
+            .unwrap_or(script.duration.unwrap_or(one).max(m.start + 1e-3));
         let plays = match (m.repeat, m.pingpong) {
             (Some(Some(n)), _) => n as f64,
             (None, true) => 2.0,
@@ -362,7 +427,11 @@ pub fn plan(glb: &Glb, script: &Script, zup: bool) -> Result<(Plan, Vec<String>)
         Some(d) => d,
         None if finite_end > 0.0 => finite_end,
         None if script.motions.is_empty() => 1.0,
-        None => return Err("tekrar/repeat without a count needs a length: add a line like  süre 4".into()),
+        None => {
+            return Err(
+                "tekrar/repeat without a count needs a length: add a line like  süre 4".into(),
+            )
+        }
     };
     let fps = script.fps.unwrap_or(30.0);
 
@@ -377,23 +446,38 @@ pub fn plan(glb: &Glb, script: &Script, zup: bool) -> Result<(Plan, Vec<String>)
     for m in &motions {
         let at = |e: String| format!("line {}: {e}", m.line);
         let ni = find_node(&nodes, &m.node).map_err(at)?;
-        let end = m.end.unwrap_or(if script.duration.is_some() { duration } else { m.start + 1.0 });
+        let end = m.end.unwrap_or(if script.duration.is_some() {
+            duration
+        } else {
+            m.start + 1.0
+        });
         if end <= m.start {
-            return Err(at(format!("motion starts at {}s, after the animation ends", m.start)));
+            return Err(at(format!(
+                "motion starts at {}s, after the animation ends",
+                m.start
+            )));
         }
         if m.start >= duration {
-            warnings.push(format!("line {}: starts at {}s, after the animation ends at {duration}s", m.line, m.start));
+            warnings.push(format!(
+                "line {}: starts at {}s, after the animation ends at {duration}s",
+                m.line, m.start
+            ));
         }
         let span = end - m.start;
         let plays = match (m.repeat, m.pingpong) {
             (Some(Some(n)), _) => n as usize,
-            (Some(None), _) => (((duration - m.start) / span).ceil().max(1.0) as usize).min(100_000),
+            (Some(None), _) => {
+                (((duration - m.start) / span).ceil().max(1.0) as usize).min(100_000)
+            }
             (None, true) => 2,
             (None, false) => 1,
         };
         // Script coordinates are the scene's (world, at rest); a node attached to a parent moves
         // in that parent's frame, so its points and directions are taken into it.
-        let inv = nodes[ni].parent.and_then(|p| m_inverse(&rest_world(&nodes, p))).unwrap_or(M_ID);
+        let inv = nodes[ni]
+            .parent
+            .and_then(|p| m_inverse(&rest_world(&nodes, p)))
+            .unwrap_or(M_ID);
         let pt = |p: V3| m_point(&inv, to_file(p, zup));
         let vc = |v: V3| m_dir(&inv, to_file(v, zup));
         let joint = || -> Option<V3> {
@@ -439,25 +523,46 @@ pub fn plan(glb: &Glb, script: &Script, zup: bool) -> Result<(Plan, Vec<String>)
             }),
             Kind::Look(l) => Kind::Look(l.clone()),
             // Hop straight up the scene's up axis (Forma: +Z in script, glTF: +Y).
-            Kind::Hop(h) => Kind::Move([0.0; 3], vc(if zup { [0.0, 0.0, *h] } else { [0.0, *h, 0.0] })),
+            Kind::Hop(h) => Kind::Move(
+                [0.0; 3],
+                vc(if zup { [0.0, 0.0, *h] } else { [0.0, *h, 0.0] }),
+            ),
             Kind::Shake(a) => Kind::Shake(*a),
             Kind::Walk(w) => Kind::Walk(Box::new(Walk {
                 to: [0.0; 3],
                 sink: vc(w.sink),
                 // A straight walk is a two-point path, so the body turns to face where it goes.
-                path: w.path.clone().or_else(|| (len(w.to) > 1e-9).then(|| Path { points: vec![[0.0; 3], w.to], closed: false, face: None })).as_ref().map(|p| Path {
-                    points: p.points.iter().map(|&q| vc(q)).collect(),
-                    closed: p.closed,
-                    face: Some(to_file(w.dir.unwrap_or([1.0, 0.0, 0.0]), zup)),
-                }),
+                path: w
+                    .path
+                    .clone()
+                    .or_else(|| {
+                        (len(w.to) > 1e-9).then(|| Path {
+                            points: vec![[0.0; 3], w.to],
+                            closed: false,
+                            face: None,
+                        })
+                    })
+                    .as_ref()
+                    .map(|p| Path {
+                        points: p.points.iter().map(|&q| vc(q)).collect(),
+                        closed: p.closed,
+                        face: Some(to_file(w.dir.unwrap_or([1.0, 0.0, 0.0]), zup)),
+                    }),
                 ..(**w).clone()
             })),
-            Kind::Bend(b) => Kind::Bend(Bend { axis: norm(vc(b.axis)), ..b.clone() }),
+            Kind::Bend(b) => Kind::Bend(Bend {
+                axis: norm(vc(b.axis)),
+                ..b.clone()
+            }),
         };
         let aim = match &m.kind {
             Kind::Look(l) => {
                 let is_camera = glb.json["nodes"][ni].get("camera").is_some();
-                let front = l.front.map(|f| to_file(f, zup)).unwrap_or(if is_camera { [0.0, 0.0, -1.0] } else { [1.0, 0.0, 0.0] });
+                let front = l.front.map(|f| to_file(f, zup)).unwrap_or(if is_camera {
+                    [0.0, 0.0, -1.0]
+                } else {
+                    [1.0, 0.0, 0.0]
+                });
                 let target = match &l.at {
                     LookAt::Point(p) => AimTarget::Point(pt(*p)),
                     LookAt::Node(name) => {
@@ -471,7 +576,9 @@ pub fn plan(glb: &Glb, script: &Script, zup: bool) -> Result<(Plan, Vec<String>)
                                 m.line, m.node
                             ));
                         }
-                        let centre = node_bounds(glb, &nodes, ti).map(|(lo, hi)| scale(add(lo, hi), 0.5)).unwrap_or(nodes[ti].t);
+                        let centre = node_bounds(glb, &nodes, ti)
+                            .map(|(lo, hi)| scale(add(lo, hi), 0.5))
+                            .unwrap_or(nodes[ti].t);
                         AimTarget::Node(ti, sub(centre, nodes[ti].t))
                     }
                 };
@@ -518,9 +625,25 @@ pub fn plan(glb: &Glb, script: &Script, zup: bool) -> Result<(Plan, Vec<String>)
                 Kind::Walk(w) => w.path.as_ref().map(|p| Arc::new(Curve::new(p))),
                 _ => None,
             };
-            let seg = Seg { start: s, end: s + span, ease: m.ease, kind, pivot, curve, aim: aim.clone(), base: [0.0; 3], chain: m.chain, speed: (1.0, 1.0), turn: None };
+            let seg = Seg {
+                start: s,
+                end: s + span,
+                ease: m.ease,
+                kind,
+                pivot,
+                curve,
+                aim: aim.clone(),
+                base: [0.0; 3],
+                chain: m.chain,
+                speed: (1.0, 1.0),
+                turn: None,
+            };
             match seg.kind {
-                Kind::Move(..) | Kind::Path(..) | Kind::Shake(..) | Kind::Hop(..) | Kind::Walk(..) => tr.moves.push(seg),
+                Kind::Move(..)
+                | Kind::Path(..)
+                | Kind::Shake(..)
+                | Kind::Hop(..)
+                | Kind::Walk(..) => tr.moves.push(seg),
                 Kind::Rotate(..) | Kind::Look(..) | Kind::Bend(..) => tr.rots.push(seg),
                 Kind::Scale(..) => tr.scales.push(seg),
             }
@@ -549,7 +672,9 @@ pub fn plan(glb: &Glb, script: &Script, zup: bool) -> Result<(Plan, Vec<String>)
             if !next.chain || (next.start - prev.end).abs() > 1e-6 {
                 continue;
             }
-            let (Some(v0), Some(v1)) = (prev.walk_speed(), next.walk_speed()) else { continue };
+            let (Some(v0), Some(v1)) = (prev.walk_speed(), next.walk_speed()) else {
+                continue;
+            };
             let vm = 0.5 * (v0 + v1);
             if v0 > 1e-9 {
                 tr.moves[i - 1].speed.1 = (vm / v0).clamp(0.0, 2.5);
@@ -578,7 +703,15 @@ pub fn plan(glb: &Glb, script: &Script, zup: bool) -> Result<(Plan, Vec<String>)
             tracks.len()
         ));
     }
-    Ok((Plan { nodes, duration, fps, tracks }, warnings))
+    Ok((
+        Plan {
+            nodes,
+            duration,
+            fps,
+            tracks,
+        },
+        warnings,
+    ))
 }
 
 /// Body offset of a walk `u` (0..1) of the way through: steady travel, and a dip at each step
@@ -590,21 +723,50 @@ fn walk_offset(w: &Walk, u: f64) -> V3 {
 
 /// Longest leg of a walk: upper plus lower part, in its parent's units.
 fn leg_length(glb: &Glb, nodes: &[Node], w: &Walk) -> f64 {
-    let height = |name: &str| find_node(nodes, name).ok().and_then(|i| node_bounds(glb, nodes, i)).map(|(lo, hi)| hi[1] - lo[1]).unwrap_or(0.0);
-    w.legs.iter().enumerate().map(|(k, l)| height(l) + w.knees.get(k).map(|s| height(s)).unwrap_or(0.0)).fold(0.0, f64::max)
+    let height = |name: &str| {
+        find_node(nodes, name)
+            .ok()
+            .and_then(|i| node_bounds(glb, nodes, i))
+            .map(|(lo, hi)| hi[1] - lo[1])
+            .unwrap_or(0.0)
+    };
+    w.legs
+        .iter()
+        .enumerate()
+        .map(|(k, l)| height(l) + w.knees.get(k).map(|s| height(s)).unwrap_or(0.0))
+        .fold(0.0, f64::max)
 }
 
 /// Turns a `yürü` line into the body's walk plus a swing for each leg and arm (script coordinates).
-fn expand_walk(glb: &Glb, nodes: &[Node], m: &Motion, w: &Walk, script: &Script, duration: f64, zup: bool) -> Result<Vec<Motion>, String> {
+fn expand_walk(
+    glb: &Glb,
+    nodes: &[Node],
+    m: &Motion,
+    w: &Walk,
+    script: &Script,
+    duration: f64,
+    zup: bool,
+) -> Result<Vec<Motion>, String> {
     let at = |e: String| format!("line {}: {e}", m.line);
-    let end = m.end.unwrap_or(if script.duration.is_some() { duration } else { m.start + w.stride });
+    let end = m.end.unwrap_or(if script.duration.is_some() {
+        duration
+    } else {
+        m.start + w.stride
+    });
     let span = end - m.start;
     if span <= 0.0 {
-        return Err(at(format!("yürü/walk starts at {}s, after the animation ends", m.start)));
+        return Err(at(format!(
+            "yürü/walk starts at {}s, after the animation ends",
+            m.start
+        )));
     }
     let cycles = (span / w.stride).round().clamp(1.0, 100_000.0);
     let stride = span / cycles;
-    let up = if zup { [0.0, 0.0, 1.0] } else { [0.0, 1.0, 0.0] };
+    let up = if zup {
+        [0.0, 0.0, 1.0]
+    } else {
+        [0.0, 1.0, 0.0]
+    };
     // Legs swing across the figure's own front (yön=, default +X); a travelling body turns
     // that front to face where it goes.
     let dir = w.dir.unwrap_or([1.0, 0.0, 0.0]);
@@ -616,12 +778,22 @@ fn expand_walk(glb: &Glb, nodes: &[Node], m: &Motion, w: &Walk, script: &Script,
     let side = norm(cross(norm(flat), up));
     let body = find_node(nodes, &m.node).map_err(at)?;
     if !w.knees.is_empty() && w.legs.is_empty() || !w.elbows.is_empty() && w.arms.is_empty() {
-        return Err(at("dizler/knees need bacaklar=, and dirsekler/elbows need kollar=".into()));
+        return Err(at(
+            "dizler/knees need bacaklar=, and dirsekler/elbows need kollar=".into(),
+        ));
     }
-    for part in w.legs.iter().chain(&w.arms).chain(&w.knees).chain(&w.elbows) {
+    for part in w
+        .legs
+        .iter()
+        .chain(&w.arms)
+        .chain(&w.knees)
+        .chain(&w.elbows)
+    {
         let i = find_node(nodes, part).map_err(at)?;
         if i == body {
-            return Err(at(format!("'{part}' is the walking body itself; name its legs and arms")));
+            return Err(at(format!(
+                "'{part}' is the walking body itself; name its legs and arms"
+            )));
         }
     }
     let bob = match w.bob {
@@ -632,7 +804,11 @@ fn expand_walk(glb: &Glb, nodes: &[Node], m: &Motion, w: &Walk, script: &Script,
         None => leg_length(glb, nodes, w) * (1.0 - w.angle.to_radians().cos()),
     };
     let mut out = vec![Motion {
-        kind: Kind::Walk(Box::new(Walk { sink: scale(up, if w.run { bob } else { -bob }), cycles: cycles as u32, ..w.clone() })),
+        kind: Kind::Walk(Box::new(Walk {
+            sink: scale(up, if w.run { bob } else { -bob }),
+            cycles: cycles as u32,
+            ..w.clone()
+        })),
         end: Some(end),
         ease: Ease::Linear,
         repeat: None,
@@ -750,16 +926,23 @@ impl Plan {
     /// at a node never recurses into another node's aim.
     fn moved_origin(&self, ni: usize, t: f64) -> V3 {
         let n = &self.nodes[ni];
-        let Some((_, tr)) = self.tracks.iter().find(|(i, _)| *i == ni) else { return n.t };
+        let Some((_, tr)) = self.tracks.iter().find(|(i, _)| *i == ni) else {
+            return n.t;
+        };
         match active(&tr.moves, t) {
-            Some((seg, u)) => add(seg.base, match (&seg.kind, &seg.curve) {
-                (Kind::Move(p, q), _) => add(n.t, lerp(*p, *q, u)),
-                (Kind::Shake(a), _) => add(n.t, shake(*a, t - seg.start, seg.end - seg.start)),
-                (Kind::Walk(w), Some(c)) => add(add(n.t, c.at(seg.travel(u)).0), walk_offset(w, u)),
-                (Kind::Walk(w), None) => add(n.t, walk_offset(w, u)),
-                (Kind::Path(_), Some(c)) => add(n.t, c.at(u).0),
-                _ => n.t,
-            }),
+            Some((seg, u)) => add(
+                seg.base,
+                match (&seg.kind, &seg.curve) {
+                    (Kind::Move(p, q), _) => add(n.t, lerp(*p, *q, u)),
+                    (Kind::Shake(a), _) => add(n.t, shake(*a, t - seg.start, seg.end - seg.start)),
+                    (Kind::Walk(w), Some(c)) => {
+                        add(add(n.t, c.at(seg.travel(u)).0), walk_offset(w, u))
+                    }
+                    (Kind::Walk(w), None) => add(n.t, walk_offset(w, u)),
+                    (Kind::Path(_), Some(c)) => add(n.t, c.at(u).0),
+                    _ => n.t,
+                },
+            ),
             None => n.t,
         }
     }
@@ -786,7 +969,9 @@ impl Plan {
 
     fn sample_times(&self, tr: &Track) -> Vec<f64> {
         let frames = (self.duration * self.fps).round().max(1.0) as usize;
-        let mut ts: Vec<f64> = (0..=frames).map(|k| (k as f64 / self.fps).min(self.duration)).collect();
+        let mut ts: Vec<f64> = (0..=frames)
+            .map(|k| (k as f64 / self.fps).min(self.duration))
+            .collect();
         for s in tr.moves.iter().chain(&tr.rots).chain(&tr.scales) {
             for b in [s.start, s.end] {
                 if b <= self.duration {
@@ -817,7 +1002,8 @@ impl Plan {
             for (k, &t) in ts.iter().enumerate() {
                 let (tt, mut r, s) = self.local_at(*ni, t);
                 // Keep quaternions on one hemisphere so interpolation takes the short way.
-                if k > 0 && r[0] * prev[0] + r[1] * prev[1] + r[2] * prev[2] + r[3] * prev[3] < 0.0 {
+                if k > 0 && r[0] * prev[0] + r[1] * prev[1] + r[2] * prev[2] + r[3] * prev[3] < 0.0
+                {
                     r = [-r[0], -r[1], -r[2], -r[3]];
                 }
                 prev = r;
@@ -826,17 +1012,28 @@ impl Plan {
                 sv.extend(s.iter().map(|&v| v as f32));
             }
             keys += ts.len();
-            for (path, data, kind) in [("translation", &tv, "VEC3"), ("rotation", &rv, "VEC4"), ("scale", &sv, "VEC3")] {
+            for (path, data, kind) in [
+                ("translation", &tv, "VEC3"),
+                ("rotation", &rv, "VEC4"),
+                ("scale", &sv, "VEC3"),
+            ] {
                 let out_acc = glb.push_floats(data, kind, false);
-                samplers.push(json!({"input": in_acc, "output": out_acc, "interpolation": "LINEAR"}));
-                channels.push(json!({"sampler": samplers.len() - 1, "target": {"node": ni, "path": path}}));
+                samplers
+                    .push(json!({"input": in_acc, "output": out_acc, "interpolation": "LINEAR"}));
+                channels.push(
+                    json!({"sampler": samplers.len() - 1, "target": {"node": ni, "path": path}}),
+                );
             }
         }
         if channels.is_empty() {
             return 0; // nothing moves (e.g. only bağla lines): glTF forbids an empty animation
         }
         let obj = glb.json.as_object_mut().expect("object");
-        let anims = obj.entry("animations").or_insert_with(|| json!([])).as_array_mut().expect("array");
+        let anims = obj
+            .entry("animations")
+            .or_insert_with(|| json!([]))
+            .as_array_mut()
+            .expect("array");
         anims.push(json!({"name": name, "channels": channels, "samplers": samplers}));
         keys
     }
@@ -855,11 +1052,22 @@ impl Plan {
                 (name.clone(), motions, tr.moves.len() + tr.rots.len() + tr.scales.len())
             })
             .collect();
-        Report { duration: self.duration, fps: self.fps, keys, nodes, warnings, clips: Vec::new(), tempo: None }
+        Report {
+            duration: self.duration,
+            fps: self.fps,
+            keys,
+            nodes,
+            warnings,
+            clips: Vec::new(),
+            tempo: None,
+        }
     }
 }
 
 /// `m` applied about point `p`: T(p) * m * T(-p).
 fn about(p: V3, m: &M4) -> M4 {
-    m_mul(&m_mul(&m_trs(p, QI, [1.0; 3]), m), &m_trs(scale(p, -1.0), QI, [1.0; 3]))
+    m_mul(
+        &m_mul(&m_trs(p, QI, [1.0; 3]), m),
+        &m_trs(scale(p, -1.0), QI, [1.0; 3]),
+    )
 }

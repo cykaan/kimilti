@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
 //! kipir: adds keyframe motion to `.glb` scenes from a short text script, headless and fast.
 //! Made as a companion to Forma-TR (github.com/cykaan/forma-tr): it reads the `.glb` files Forma
 //! exports and talks to Forma only through those files.
@@ -45,7 +46,16 @@ pub struct Options {
 
 impl Default for Options {
     fn default() -> Self {
-        Options { zup: None, frames: 8, cell: 256, name: "kipir".into(), gif: None, camera: None, clip: None, song: None }
+        Options {
+            zup: None,
+            frames: 8,
+            cell: 256,
+            name: "kipir".into(),
+            gif: None,
+            camera: None,
+            clip: None,
+            song: None,
+        }
     }
 }
 
@@ -55,15 +65,24 @@ pub fn animate(glb_bytes: &[u8], script_src: &str, opts: &Options) -> Result<Out
     let zup = opts.zup.unwrap_or_else(|| glb.from_forma());
     // Bones first (so bağla and motions can name them), then attachments, then skins.
     let to_file = |v: math::V3| if zup { [v[0], v[2], -v[1]] } else { v };
-    let mut bone_ix: std::collections::HashMap<String, (usize, math::V3, math::V3)> = std::collections::HashMap::new();
+    let mut bone_ix: std::collections::HashMap<String, (usize, math::V3, math::V3)> =
+        std::collections::HashMap::new();
     for b in &script.bones {
         let at = |e: String| format!("line {}: {e}", b.line);
         let nodes = glb.nodes()?;
         if bone_ix.contains_key(&b.name) || nodes.iter().any(|n| n.name == b.name) {
-            return Err(at(format!("there is already a node or bone named '{}'", b.name)));
+            return Err(at(format!(
+                "there is already a node or bone named '{}'",
+                b.name
+            )));
         }
         let parent = match &b.parent {
-            Some(p) => Some(bone_ix.get(p).map(|&(i, h, _)| (i, h)).ok_or_else(|| at(format!("parent bone '{p}' must be defined above")))?),
+            Some(p) => Some(
+                bone_ix
+                    .get(p)
+                    .map(|&(i, h, _)| (i, h))
+                    .ok_or_else(|| at(format!("parent bone '{p}' must be defined above")))?,
+            ),
             None => None,
         };
         let (head, tail) = (to_file(b.head), to_file(b.tail));
@@ -78,17 +97,38 @@ pub fn animate(glb_bytes: &[u8], script_src: &str, opts: &Options) -> Result<Out
         glb.reparent(ci, pi).map_err(at)?;
     }
     // A walking body carries its legs and arms: loose parts are attached to it (as with bağla).
-    let walks = script.motions.iter().chain(script.clips.iter().flat_map(|(_, c)| c.motions.iter()));
+    let walks = script
+        .motions
+        .iter()
+        .chain(script.clips.iter().flat_map(|(_, c)| c.motions.iter()));
     for m in walks {
-        let lang::Kind::Walk(w) = &m.kind else { continue };
+        let lang::Kind::Walk(w) = &m.kind else {
+            continue;
+        };
         let at = |e: String| format!("line {}: {e}", m.line);
         // Upper legs and arms hang from the body, lower ones from the upper ones.
-        let holders = w.legs.iter().chain(&w.arms).map(|_| m.node.clone()).chain(w.legs.iter().cloned()).chain(w.arms.iter().cloned());
-        for (part, holder) in w.legs.iter().chain(&w.arms).chain(&w.knees).chain(&w.elbows).zip(holders) {
+        let holders = w
+            .legs
+            .iter()
+            .chain(&w.arms)
+            .map(|_| m.node.clone())
+            .chain(w.legs.iter().cloned())
+            .chain(w.arms.iter().cloned());
+        for (part, holder) in w
+            .legs
+            .iter()
+            .chain(&w.arms)
+            .chain(&w.knees)
+            .chain(&w.elbows)
+            .zip(holders)
+        {
             let nodes = glb.nodes()?;
             let body = anim::find_node(&nodes, &holder).map_err(at)?;
             let pi = anim::find_node(&nodes, part).map_err(at)?;
-            if pi != body && nodes[pi].parent.is_none() && !script.attach.iter().any(|(_, c, _)| c == part) {
+            if pi != body
+                && nodes[pi].parent.is_none()
+                && !script.attach.iter().any(|(_, c, _)| c == part)
+            {
                 glb.reparent(pi, body).map_err(at)?;
             }
         }
@@ -102,7 +142,12 @@ pub fn animate(glb_bytes: &[u8], script_src: &str, opts: &Options) -> Result<Out
         }
         let list = bones
             .iter()
-            .map(|b| bone_ix.get(b).copied().ok_or_else(|| at(format!("no bone named '{b}' (define it with a kemik line)"))))
+            .map(|b| {
+                bone_ix
+                    .get(b)
+                    .copied()
+                    .ok_or_else(|| at(format!("no bone named '{b}' (define it with a kemik line)")))
+            })
             .collect::<Result<Vec<_>, _>>()?;
         glb.skin_node(ni, &list).map_err(at)?;
     }
@@ -113,10 +158,16 @@ pub fn animate(glb_bytes: &[u8], script_src: &str, opts: &Options) -> Result<Out
     }
     clips.extend(script.clips.iter().map(|(n, c)| (n.clone(), c)));
     let shown = match &opts.clip {
-        Some(want) => clips
-            .iter()
-            .position(|(n, _)| n == want)
-            .ok_or_else(|| format!("no clip named '{want}' (clips: {})", clips.iter().map(|c| c.0.as_str()).collect::<Vec<_>>().join(", ")))?,
+        Some(want) => clips.iter().position(|(n, _)| n == want).ok_or_else(|| {
+            format!(
+                "no clip named '{want}' (clips: {})",
+                clips
+                    .iter()
+                    .map(|c| c.0.as_str())
+                    .collect::<Vec<_>>()
+                    .join(", ")
+            )
+        })?,
         None => 0,
     };
     let mut plans = Vec::with_capacity(clips.len());
@@ -124,7 +175,9 @@ pub fn animate(glb_bytes: &[u8], script_src: &str, opts: &Options) -> Result<Out
         // With a song, a clip with no süre lasts as long as the song.
         // Motions that follow the drums become one play per drum hit.
         let with_song;
-        let clip: &lang::Script = if clip.motions.iter().any(|m| m.on_hits) || (opts.song.is_some() && clip.duration.is_none()) {
+        let clip: &lang::Script = if clip.motions.iter().any(|m| m.on_hits)
+            || (opts.song.is_some() && clip.duration.is_none())
+        {
             let mut c = (*clip).clone();
             if let Some(s) = &opts.song {
                 c.duration = c.duration.or(Some(s.length.min(3600.0)));
@@ -135,7 +188,13 @@ pub fn animate(glb_bytes: &[u8], script_src: &str, opts: &Options) -> Result<Out
         } else {
             clip
         };
-        let (plan, warnings) = anim::plan(&glb, clip, zup).map_err(|e| if clips.len() > 1 { format!("clip '{name}': {e}") } else { e })?;
+        let (plan, warnings) = anim::plan(&glb, clip, zup).map_err(|e| {
+            if clips.len() > 1 {
+                format!("clip '{name}': {e}")
+            } else {
+                e
+            }
+        })?;
         plans.push((plan, warnings));
     }
     let mut written = Vec::new();
@@ -148,7 +207,13 @@ pub fn animate(glb_bytes: &[u8], script_src: &str, opts: &Options) -> Result<Out
         None => render::View::Iso(ISO_VIEW),
     };
     let preview = if opts.frames > 0 {
-        Some(render::contact_sheet(&glb, &plan, opts.frames, opts.cell, &view)?)
+        Some(render::contact_sheet(
+            &glb,
+            &plan,
+            opts.frames,
+            opts.cell,
+            &view,
+        )?)
     } else {
         None
     };
@@ -159,23 +224,45 @@ pub fn animate(glb_bytes: &[u8], script_src: &str, opts: &Options) -> Result<Out
     let mut report = plan.report(written[shown].2, warnings, clips[shown].1);
     report.clips = written;
     report.tempo = script.tempo;
-    Ok(Output { glb: glb.to_bytes(), preview, gif, report })
+    Ok(Output {
+        glb: glb.to_bytes(),
+        preview,
+        gif,
+        report,
+    })
 }
 
 /// Replaces each `davula` motion with one play per drum hit in its time range: as long as the
 /// gap to the next hit (at most half a second), as big as the hit is loud.
-fn follow_hits(motions: &[lang::Motion], song: Option<&beat::Song>) -> Result<Vec<lang::Motion>, String> {
+fn follow_hits(
+    motions: &[lang::Motion],
+    song: Option<&beat::Song>,
+) -> Result<Vec<lang::Motion>, String> {
     let mut out = Vec::new();
     for m in motions {
         if !m.on_hits {
             out.push(m.clone());
             continue;
         }
-        let song = song.ok_or_else(|| format!("line {}: davula/drums follows a song's drum hits; give the song with --muzik", m.line))?;
+        let song = song.ok_or_else(|| {
+            format!(
+                "line {}: davula/drums follows a song's drum hits; give the song with --muzik",
+                m.line
+            )
+        })?;
         let (from, to) = (m.start, m.end.unwrap_or(f64::INFINITY));
-        let hits: Vec<(f64, f64)> = song.hits.iter().copied().filter(|&(t, _)| t >= from && t < to).collect();
+        let hits: Vec<(f64, f64)> = song
+            .hits
+            .iter()
+            .copied()
+            .filter(|&(t, _)| t >= from && t < to)
+            .collect();
         for (k, &(t, strength)) in hits.iter().enumerate() {
-            let next = hits.get(k + 1).map(|h| h.0).unwrap_or(f64::INFINITY).min(to);
+            let next = hits
+                .get(k + 1)
+                .map(|h| h.0)
+                .unwrap_or(f64::INFINITY)
+                .min(to);
             let len = (next - t).min(0.5);
             if len < 0.03 {
                 continue;
@@ -184,12 +271,23 @@ fn follow_hits(motions: &[lang::Motion], song: Option<&beat::Song>) -> Result<Ve
             let kind = match &m.kind {
                 lang::Kind::Move(a, b) => lang::Kind::Move(math::scale(*a, g), math::scale(*b, g)),
                 lang::Kind::Rotate(ax, a, b) => lang::Kind::Rotate(*ax, a * g, b * g),
-                lang::Kind::Scale(a, b) => lang::Kind::Scale(a.map(|v| 1.0 + (v - 1.0) * g), b.map(|v| 1.0 + (v - 1.0) * g)),
+                lang::Kind::Scale(a, b) => lang::Kind::Scale(
+                    a.map(|v| 1.0 + (v - 1.0) * g),
+                    b.map(|v| 1.0 + (v - 1.0) * g),
+                ),
                 lang::Kind::Hop(h) => lang::Kind::Hop(h * g),
                 lang::Kind::Shake(a) => lang::Kind::Shake(a * g),
                 other => other.clone(),
             };
-            out.push(lang::Motion { kind, start: t, end: Some(t + len), repeat: None, pingpong: false, on_hits: false, ..m.clone() });
+            out.push(lang::Motion {
+                kind,
+                start: t,
+                end: Some(t + len),
+                repeat: None,
+                pingpong: false,
+                on_hits: false,
+                ..m.clone()
+            });
         }
     }
     Ok(out)
@@ -197,7 +295,11 @@ fn follow_hits(motions: &[lang::Motion], song: Option<&beat::Song>) -> Result<Ve
 
 /// Node names of a `.glb`, the names a script can move.
 pub fn node_names(glb_bytes: &[u8]) -> Result<Vec<String>, String> {
-    Ok(glb::Glb::parse(glb_bytes)?.nodes()?.into_iter().map(|n| n.name).collect())
+    Ok(glb::Glb::parse(glb_bytes)?
+        .nodes()?
+        .into_iter()
+        .map(|n| n.name)
+        .collect())
 }
 
 /// The script language, short enough for an agent's context.

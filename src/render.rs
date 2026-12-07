@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
 //! CPU preview: the animation as a grid of frames in one PNG, so an agent can check its work.
 
 use crate::anim::Plan;
@@ -22,7 +23,8 @@ impl Fb {
 
     /// Flat triangle with depth test, clipped to the cell `(x0, y0, x1, y1)`.
     fn tri(&mut self, p: [[f64; 3]; 3], c: [u8; 3], cell: (i32, i32, i32, i32)) {
-        let area = (p[1][0] - p[0][0]) * (p[2][1] - p[0][1]) - (p[2][0] - p[0][0]) * (p[1][1] - p[0][1]);
+        let area =
+            (p[1][0] - p[0][0]) * (p[2][1] - p[0][1]) - (p[2][0] - p[0][0]) * (p[1][1] - p[0][1]);
         if area.abs() < 1e-9 {
             return;
         }
@@ -142,49 +144,85 @@ impl<'a> Stage<'a> {
         let (view_dir, cam) = match view {
             View::Iso(d) => (*d, None),
             View::Camera(name) => {
-                let ci = plan.nodes.iter().position(|n| &n.name == name).ok_or_else(|| {
-                    let cams: Vec<&str> = plan
-                        .nodes
-                        .iter()
-                        .enumerate()
-                        .filter(|(i, _)| glb.json["nodes"][*i].get("camera").is_some())
-                        .map(|(_, n)| n.name.as_str())
-                        .collect();
-                    format!("no camera named '{name}' (cameras: {})", if cams.is_empty() { "none".to_string() } else { cams.join(", ") })
-                })?;
+                let ci = plan
+                    .nodes
+                    .iter()
+                    .position(|n| &n.name == name)
+                    .ok_or_else(|| {
+                        let cams: Vec<&str> = plan
+                            .nodes
+                            .iter()
+                            .enumerate()
+                            .filter(|(i, _)| glb.json["nodes"][*i].get("camera").is_some())
+                            .map(|(_, n)| n.name.as_str())
+                            .collect();
+                        format!(
+                            "no camera named '{name}' (cameras: {})",
+                            if cams.is_empty() {
+                                "none".to_string()
+                            } else {
+                                cams.join(", ")
+                            }
+                        )
+                    })?;
                 let persp = glb.json["nodes"][ci]["camera"]
                     .as_u64()
                     .and_then(|c| glb.json["cameras"].get(c as usize))
                     .map(|c| c["perspective"].clone());
-                let yfov = persp.as_ref().and_then(|p| p["yfov"].as_f64()).filter(|f| *f > 0.01 && *f < 3.1).unwrap_or(0.8);
-                let near = persp.as_ref().and_then(|p| p["znear"].as_f64()).filter(|z| *z > 0.0).unwrap_or(0.05);
+                let yfov = persp
+                    .as_ref()
+                    .and_then(|p| p["yfov"].as_f64())
+                    .filter(|f| *f > 0.01 && *f < 3.1)
+                    .unwrap_or(0.8);
+                let near = persp
+                    .as_ref()
+                    .and_then(|p| p["znear"].as_f64())
+                    .filter(|z| *z > 0.0)
+                    .unwrap_or(0.05);
                 ([0.0, 0.0, -1.0], Some((ci, (0.5 * yfov).tan(), near)))
             }
         };
         let fwd = norm(view_dir);
         let right = norm(cross(fwd, [0.0, 1.0, 0.0]));
         let up = cross(right, fwd);
-        let light = norm(add(add(scale(right, 0.4), scale(up, 0.8)), scale(fwd, -0.45)));
+        let light = norm(add(
+            add(scale(right, 0.4), scale(up, 0.8)),
+            scale(fwd, -0.45),
+        ));
         let mut skins = HashMap::new();
         for ni in 0..plan.nodes.len() {
             if let Some(sk) = glb.skin_of(ni)? {
                 skins.insert(ni, sk);
             }
         }
-        Ok(Stage { plan, prims, right, up, fwd, light, cam, skins })
+        Ok(Stage {
+            plan,
+            prims,
+            right,
+            up,
+            fwd,
+            light,
+            cam,
+            skins,
+        })
     }
 
     fn tris_at(&self, t: f64) -> Vec<Tri> {
         let world = self.plan.world_at(t);
         let mut list = Vec::new();
         for (ni, n) in self.plan.nodes.iter().enumerate() {
-            let Some(ps) = n.mesh.and_then(|m| self.prims.get(&m)) else { continue };
+            let Some(ps) = n.mesh.and_then(|m| self.prims.get(&m)) else {
+                continue;
+            };
             // A skinned mesh follows its joints: each vertex is the weighted sum of where its
             // joints carry it (the node's own transform is not used, as glTF specifies).
-            let joint_m: Option<Vec<M4>> = self
-                .skins
-                .get(&ni)
-                .map(|(joints, ibm)| joints.iter().zip(ibm).map(|(&j, b)| m_mul(&world[j], b)).collect());
+            let joint_m: Option<Vec<M4>> = self.skins.get(&ni).map(|(joints, ibm)| {
+                joints
+                    .iter()
+                    .zip(ibm)
+                    .map(|(&j, b)| m_mul(&world[j], b))
+                    .collect()
+            });
             for p in ps {
                 let pts: Vec<V3> = match (&joint_m, &p.skin) {
                     (Some(jm), Some(sk)) => p
@@ -206,7 +244,14 @@ impl<'a> Stage<'a> {
                     _ => p.pos.iter().map(|&v| m_point(&world[ni], v)).collect(),
                 };
                 for tri in &p.idx {
-                    list.push(([pts[tri[0] as usize], pts[tri[1] as usize], pts[tri[2] as usize]], p.color));
+                    list.push((
+                        [
+                            pts[tri[0] as usize],
+                            pts[tri[1] as usize],
+                            pts[tri[2] as usize],
+                        ],
+                        p.color,
+                    ));
                 }
             }
         }
@@ -239,7 +284,8 @@ impl<'a> Stage<'a> {
     /// Draw the moment `t` into the square `cell` of `fb`, with a time label.
     fn draw(&self, fb: &mut Fb, t: f64, b: Bounds, x0: i32, y0: i32, cell: usize) {
         let pad = 22.0;
-        let s = ((cell as f64 - 12.0) / (b.u.1 - b.u.0).max(1e-9)).min((cell as f64 - pad - 8.0) / (b.v.1 - b.v.0).max(1e-9));
+        let s = ((cell as f64 - 12.0) / (b.u.1 - b.u.0).max(1e-9))
+            .min((cell as f64 - pad - 8.0) / (b.v.1 - b.v.0).max(1e-9));
         let dspan = (b.d.1 - b.d.0).max(1e-9);
         let rect = (x0, y0, x0 + cell as i32, y0 + cell as i32);
         for y in 0..cell {
@@ -260,8 +306,15 @@ impl<'a> Stage<'a> {
             let n = norm(cross(sub(tri[1], tri[0]), sub(tri[2], tri[0])));
             let lum = 0.35 + 0.65 * dot(n, self.light).abs();
             // glTF colours are linear; show them in sRGB.
-            let c = [0, 1, 2].map(|i| ((col[i] * lum).clamp(0.0, 1.0).powf(1.0 / 2.2) * 255.0) as u8);
-            let p = tri.map(|v| [ox + dot(v, self.right) * s, oy - dot(v, self.up) * s, (dot(v, self.fwd) - b.d.0) / dspan]);
+            let c =
+                [0, 1, 2].map(|i| ((col[i] * lum).clamp(0.0, 1.0).powf(1.0 / 2.2) * 255.0) as u8);
+            let p = tri.map(|v| {
+                [
+                    ox + dot(v, self.right) * s,
+                    oy - dot(v, self.up) * s,
+                    (dot(v, self.fwd) - b.d.0) / dspan,
+                ]
+            });
             fb.tri(p, c, rect);
         }
         fb.text(x0 + 8, y0 + 8, &format!("t={t:.2}s"), [70, 82, 102]);
@@ -269,20 +322,36 @@ impl<'a> Stage<'a> {
 
     /// Perspective view from camera node `ci` at time `t`; triangles are clipped at the near plane.
     #[allow(clippy::too_many_arguments)]
-    fn draw_through_camera(&self, fb: &mut Fb, t: f64, ci: usize, tan_half: f64, near: f64, rect: (i32, i32, i32, i32), cell: usize) {
+    fn draw_through_camera(
+        &self,
+        fb: &mut Fb,
+        t: f64,
+        ci: usize,
+        tan_half: f64,
+        near: f64,
+        rect: (i32, i32, i32, i32),
+        cell: usize,
+    ) {
         let world = self.plan.world_at(t);
         let m = &world[ci];
         let eye = m_point(m, [0.0; 3]);
         let right = norm(m_dir(m, [1.0, 0.0, 0.0]));
         let up = norm(m_dir(m, [0.0, 1.0, 0.0]));
         let back = norm(m_dir(m, [0.0, 0.0, 1.0]));
-        let light = norm(add(add(scale(right, 0.4), scale(up, 0.8)), scale(back, 0.45)));
+        let light = norm(add(
+            add(scale(right, 0.4), scale(up, 0.8)),
+            scale(back, 0.45),
+        ));
         let f = 0.5 * cell as f64 / tan_half;
-        let (cx, cy) = (rect.0 as f64 + 0.5 * cell as f64, rect.1 as f64 + 0.5 * cell as f64);
+        let (cx, cy) = (
+            rect.0 as f64 + 0.5 * cell as f64,
+            rect.1 as f64 + 0.5 * cell as f64,
+        );
         for (tri, col) in self.tris_at(t) {
             let n = norm(cross(sub(tri[1], tri[0]), sub(tri[2], tri[0])));
             let lum = 0.35 + 0.65 * dot(n, light).abs();
-            let c = [0, 1, 2].map(|i| ((col[i] * lum).clamp(0.0, 1.0).powf(1.0 / 2.2) * 255.0) as u8);
+            let c =
+                [0, 1, 2].map(|i| ((col[i] * lum).clamp(0.0, 1.0).powf(1.0 / 2.2) * 255.0) as u8);
             // Camera space: x right, y up, z = distance in front of the camera.
             let cs: Vec<V3> = tri
                 .iter()
@@ -304,7 +373,16 @@ impl<'a> Stage<'a> {
             if poly.len() < 3 {
                 continue;
             }
-            let proj: Vec<[f64; 3]> = poly.iter().map(|p| [cx + p[0] / p[2] * f, cy - p[1] / p[2] * f, 1.0 - near / p[2]]).collect();
+            let proj: Vec<[f64; 3]> = poly
+                .iter()
+                .map(|p| {
+                    [
+                        cx + p[0] / p[2] * f,
+                        cy - p[1] / p[2] * f,
+                        1.0 - near / p[2],
+                    ]
+                })
+                .collect();
             for k in 1..proj.len() - 1 {
                 fb.tri([proj[0], proj[k], proj[k + 1]], c, rect);
             }
@@ -313,7 +391,13 @@ impl<'a> Stage<'a> {
 }
 
 /// Render `frames` evenly spaced moments of the animation into a PNG grid of `cell`-pixel squares.
-pub fn contact_sheet(glb: &Glb, plan: &Plan, frames: usize, cell: usize, view: &View) -> Result<Vec<u8>, String> {
+pub fn contact_sheet(
+    glb: &Glb,
+    plan: &Plan,
+    frames: usize,
+    cell: usize,
+    view: &View,
+) -> Result<Vec<u8>, String> {
     let frames = frames.clamp(1, 64);
     let cell = cell.clamp(64, 1024);
     let cols = frames.min(4);
@@ -321,10 +405,21 @@ pub fn contact_sheet(glb: &Glb, plan: &Plan, frames: usize, cell: usize, view: &
     let (w, h) = (cols * cell, rows * cell);
     let stage = Stage::new(glb, plan, view)?;
     let times: Vec<f64> = (0..frames)
-        .map(|k| if frames == 1 { 0.0 } else { plan.duration * k as f64 / (frames - 1) as f64 })
+        .map(|k| {
+            if frames == 1 {
+                0.0
+            } else {
+                plan.duration * k as f64 / (frames - 1) as f64
+            }
+        })
         .collect();
     let b = stage.bounds(&times);
-    let mut fb = Fb { w, h, rgb: vec![240; w * h * 3], z: vec![f32::INFINITY; w * h] };
+    let mut fb = Fb {
+        w,
+        h,
+        rgb: vec![240; w * h * 3],
+        z: vec![f32::INFINITY; w * h],
+    };
     for (k, &t) in times.iter().enumerate() {
         let (x0, y0) = ((k % cols * cell) as i32, (k / cols * cell) as i32);
         stage.draw(&mut fb, t, b, x0, y0, cell);
@@ -338,7 +433,13 @@ pub fn contact_sheet(glb: &Glb, plan: &Plan, frames: usize, cell: usize, view: &
 }
 
 /// The animation as a looping GIF: `fps` frames per second, `size` pixels square.
-pub fn animated_gif(glb: &Glb, plan: &Plan, fps: f64, size: usize, view: &View) -> Result<Vec<u8>, String> {
+pub fn animated_gif(
+    glb: &Glb,
+    plan: &Plan,
+    fps: f64,
+    size: usize,
+    view: &View,
+) -> Result<Vec<u8>, String> {
     let fps = fps.clamp(1.0, 50.0);
     let size = size.clamp(64, 1024);
     // GIF delays are whole hundredths of a second: pick the delay, then the frame count that
@@ -346,12 +447,23 @@ pub fn animated_gif(glb: &Glb, plan: &Plan, fps: f64, size: usize, view: &View) 
     let delay_cs = (100.0 / fps).round().max(2.0);
     let n = ((plan.duration * 100.0 / delay_cs).round() as usize).clamp(1, 600);
     let stage = Stage::new(glb, plan, view)?;
-    let times: Vec<f64> = (0..n).map(|k| plan.duration * k as f64 / n as f64).collect();
+    let times: Vec<f64> = (0..n)
+        .map(|k| plan.duration * k as f64 / n as f64)
+        .collect();
     // Frame on a sample of moments (every frame up to 120, else evenly spread).
-    let sample: Vec<f64> = if n <= 120 { times.clone() } else { (0..120).map(|k| times[k * n / 120]).collect() };
+    let sample: Vec<f64> = if n <= 120 {
+        times.clone()
+    } else {
+        (0..120).map(|k| times[k * n / 120]).collect()
+    };
     let b = stage.bounds(&sample);
     let mut gif = crate::gif::Gif::new(size, size, delay_cs as u16);
-    let mut fb = Fb { w: size, h: size, rgb: vec![0; size * size * 3], z: vec![f32::INFINITY; size * size] };
+    let mut fb = Fb {
+        w: size,
+        h: size,
+        rgb: vec![0; size * size * 3],
+        z: vec![f32::INFINITY; size * size],
+    };
     for &t in &times {
         stage.draw(&mut fb, t, b, 0, 0, size);
         gif.frame(&fb.rgb);
@@ -390,7 +502,11 @@ fn crc32(b: &[u8]) -> u32 {
     for &x in b {
         c ^= x as u32;
         for _ in 0..8 {
-            c = if c & 1 != 0 { 0xEDB8_8320 ^ (c >> 1) } else { c >> 1 };
+            c = if c & 1 != 0 {
+                0xEDB8_8320 ^ (c >> 1)
+            } else {
+                c >> 1
+            };
         }
     }
     !c

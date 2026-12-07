@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
 //! Reading and writing binary glTF (`.glb`). The JSON is kept as it is; kipir only adds an
 //! animation, the data it needs, and a credit line.
 
@@ -58,10 +59,18 @@ impl Glb {
         while off + 8 <= bytes.len() {
             let len = u32_at(bytes, off) as usize;
             let kind = u32_at(bytes, off + 4);
-            let end = (off + 8).checked_add(len).filter(|&e| e <= bytes.len()).ok_or(".glb chunk runs past the end")?;
+            let end = (off + 8)
+                .checked_add(len)
+                .filter(|&e| e <= bytes.len())
+                .ok_or(".glb chunk runs past the end")?;
             let chunk = &bytes[off + 8..end];
             match kind {
-                JSON_CHUNK => json = Some(serde_json::from_slice::<Value>(chunk).map_err(|e| format!(".glb JSON: {e}"))?),
+                JSON_CHUNK => {
+                    json = Some(
+                        serde_json::from_slice::<Value>(chunk)
+                            .map_err(|e| format!(".glb JSON: {e}"))?,
+                    )
+                }
                 BIN_CHUNK if bin.is_empty() => bin = chunk.to_vec(),
                 _ => {}
             }
@@ -108,8 +117,14 @@ impl Glb {
         }
         let sm = m_trs([0.0; 3], QI, n.s);
         // Existing children were placed under the scaled node: put that scale into them.
-        for c in self.json["nodes"][i]["children"].as_array().cloned().unwrap_or_default() {
-            let Some(c) = c.as_u64().map(|c| c as usize) else { continue };
+        for c in self.json["nodes"][i]["children"]
+            .as_array()
+            .cloned()
+            .unwrap_or_default()
+        {
+            let Some(c) = c.as_u64().map(|c| c as usize) else {
+                continue;
+            };
             let cn = &nodes[c];
             let (t, r, s) = m_decompose(&m_mul(&sm, &m_trs(cn.t, cn.r, cn.s)));
             let o = self.json["nodes"][c].as_object_mut().ok_or("bad node")?;
@@ -130,7 +145,10 @@ impl Glb {
         let arr = self.json["nodes"].as_array_mut().ok_or("no nodes")?;
         arr.push(shape);
         let k = arr.len() - 1;
-        match self.json["nodes"][i].get_mut("children").and_then(Value::as_array_mut) {
+        match self.json["nodes"][i]
+            .get_mut("children")
+            .and_then(Value::as_array_mut)
+        {
             Some(ch) => ch.push(json!(k)),
             None => self.json["nodes"][i]["children"] = json!([k]),
         }
@@ -148,7 +166,10 @@ impl Glb {
         let mut p = Some(parent);
         while let Some(i) = p {
             if i == child {
-                return Err(format!("'{}' is already below '{}'; attaching would make a loop", nodes[parent].name, nodes[child].name));
+                return Err(format!(
+                    "'{}' is already below '{}'; attaching would make a loop",
+                    nodes[parent].name, nodes[child].name
+                ));
             }
             p = nodes[i].parent;
         }
@@ -182,7 +203,9 @@ impl Glb {
             Some(ch) => ch.push(child_v),
             None => pn["children"] = json!([child]),
         }
-        let cn = self.json["nodes"][child].as_object_mut().ok_or("bad node")?;
+        let cn = self.json["nodes"][child]
+            .as_object_mut()
+            .ok_or("bad node")?;
         cn.remove("matrix");
         cn.insert("translation".into(), json!(t));
         cn.insert("rotation".into(), json!(r));
@@ -191,14 +214,20 @@ impl Glb {
     }
 
     fn arr(&self, key: &str) -> &[Value] {
-        self.json.get(key).and_then(Value::as_array).map(Vec::as_slice).unwrap_or(&[])
+        self.json
+            .get(key)
+            .and_then(Value::as_array)
+            .map(Vec::as_slice)
+            .unwrap_or(&[])
     }
 
     /// Whether the file came from Forma (Z-up scripts, Y-up file).
     pub fn from_forma(&self) -> bool {
         let a = &self.json["asset"];
         a["extras"]["forma_yup"].as_bool().is_some()
-            || a["generator"].as_str().is_some_and(|g| g.starts_with("forma"))
+            || a["generator"]
+                .as_str()
+                .is_some_and(|g| g.starts_with("forma"))
     }
 
     pub fn nodes(&self) -> Result<Vec<Node>, String> {
@@ -224,10 +253,18 @@ impl Glb {
                 if t.len() != 3 || r.len() != 4 || s.len() != 3 {
                     return Err(format!("node {i} has a malformed transform"));
                 }
-                ([t[0], t[1], t[2]], [r[0], r[1], r[2], r[3]], [s[0], s[1], s[2]])
+                (
+                    [t[0], t[1], t[2]],
+                    [r[0], r[1], r[2], r[3]],
+                    [s[0], s[1], s[2]],
+                )
             };
             nodes.push(Node {
-                name: n.get("name").and_then(Value::as_str).map(String::from).unwrap_or_else(|| format!("#{i}")),
+                name: n
+                    .get("name")
+                    .and_then(Value::as_str)
+                    .map(String::from)
+                    .unwrap_or_else(|| format!("#{i}")),
                 parent: None,
                 t,
                 r,
@@ -236,8 +273,17 @@ impl Glb {
             });
         }
         for (i, n) in raw.iter().enumerate() {
-            for c in n.get("children").and_then(Value::as_array).into_iter().flatten() {
-                let c = c.as_u64().map(|c| c as usize).filter(|&c| c < nodes.len()).ok_or(format!("node {i} has a bad child"))?;
+            for c in n
+                .get("children")
+                .and_then(Value::as_array)
+                .into_iter()
+                .flatten()
+            {
+                let c = c
+                    .as_u64()
+                    .map(|c| c as usize)
+                    .filter(|&c| c < nodes.len())
+                    .ok_or(format!("node {i} has a bad child"))?;
                 if nodes[c].parent.is_some() || c == i {
                     return Err(format!("node {c} has more than one parent"));
                 }
@@ -260,13 +306,19 @@ impl Glb {
     }
 
     fn accessor_f32(&self, idx: usize, comps: usize) -> Result<Vec<f64>, String> {
-        let a = self.arr("accessors").get(idx).ok_or("accessor index out of range")?;
+        let a = self
+            .arr("accessors")
+            .get(idx)
+            .ok_or("accessor index out of range")?;
         let count = a["count"].as_u64().ok_or("accessor without count")? as usize;
         let ctype = a["componentType"].as_u64().unwrap_or(0);
         let Some(bvi) = a.get("bufferView").and_then(Value::as_u64) else {
             return Ok(vec![0.0; count * comps]);
         };
-        let bv = self.arr("bufferViews").get(bvi as usize).ok_or("bufferView index out of range")?;
+        let bv = self
+            .arr("bufferViews")
+            .get(bvi as usize)
+            .ok_or("bufferView index out of range")?;
         if bv["buffer"].as_u64().unwrap_or(0) != 0 {
             return Err("only the .glb's own buffer is supported".into());
         }
@@ -277,8 +329,12 @@ impl Glb {
             5121 => 1,
             _ => return Err(format!("unsupported accessor component type {ctype}")),
         };
-        let stride = bv["byteStride"].as_u64().map(|s| s as usize).unwrap_or(esize * comps);
-        let base = bv["byteOffset"].as_u64().unwrap_or(0) as usize + a["byteOffset"].as_u64().unwrap_or(0) as usize;
+        let stride = bv["byteStride"]
+            .as_u64()
+            .map(|s| s as usize)
+            .unwrap_or(esize * comps);
+        let base = bv["byteOffset"].as_u64().unwrap_or(0) as usize
+            + a["byteOffset"].as_u64().unwrap_or(0) as usize;
         if count > 0 {
             let last = base + stride * (count - 1) + esize * comps;
             if last > self.bin.len() {
@@ -309,11 +365,17 @@ impl Glb {
             if p["mode"].as_u64().unwrap_or(4) != 4 {
                 continue;
             }
-            let Some(pa) = p["attributes"]["POSITION"].as_u64() else { continue };
+            let Some(pa) = p["attributes"]["POSITION"].as_u64() else {
+                continue;
+            };
             let raw = self.accessor_f32(pa as usize, 3)?;
             let pos: Vec<V3> = raw.chunks_exact(3).map(|c| [c[0], c[1], c[2]]).collect();
             let flat: Vec<u32> = match p.get("indices").and_then(Value::as_u64) {
-                Some(ia) => self.accessor_f32(ia as usize, 1)?.into_iter().map(|v| v as u32).collect(),
+                Some(ia) => self
+                    .accessor_f32(ia as usize, 1)?
+                    .into_iter()
+                    .map(|v| v as u32)
+                    .collect(),
                 None => (0..pos.len() as u32).collect(),
             };
             let idx: Vec<[u32; 3]> = flat
@@ -323,13 +385,20 @@ impl Glb {
                 .collect();
             let mut color = [0.8, 0.8, 0.8, 1.0];
             if let Some(mi) = p.get("material").and_then(Value::as_u64) {
-                if let Some(f) = self.arr("materials").get(mi as usize).and_then(|m| m["pbrMetallicRoughness"]["baseColorFactor"].as_array()) {
+                if let Some(f) = self
+                    .arr("materials")
+                    .get(mi as usize)
+                    .and_then(|m| m["pbrMetallicRoughness"]["baseColorFactor"].as_array())
+                {
                     for (k, v) in f.iter().take(4).enumerate() {
                         color[k] = v.as_f64().unwrap_or(color[k]);
                     }
                 }
             }
-            let skin = match (p["attributes"]["JOINTS_0"].as_u64(), p["attributes"]["WEIGHTS_0"].as_u64()) {
+            let skin = match (
+                p["attributes"]["JOINTS_0"].as_u64(),
+                p["attributes"]["WEIGHTS_0"].as_u64(),
+            ) {
                 (Some(j), Some(w)) => {
                     let j = self.accessor_f32(j as usize, 4)?;
                     let w = self.accessor_f32(w as usize, 4)?;
@@ -339,13 +408,23 @@ impl Glb {
                     Some(
                         j.chunks_exact(4)
                             .zip(w.chunks_exact(4))
-                            .map(|(j, w)| ([0, 1, 2, 3].map(|k| j[k] as u16), [0, 1, 2, 3].map(|k| w[k] as f32)))
+                            .map(|(j, w)| {
+                                (
+                                    [0, 1, 2, 3].map(|k| j[k] as u16),
+                                    [0, 1, 2, 3].map(|k| w[k] as f32),
+                                )
+                            })
                             .collect(),
                     )
                 }
                 _ => None,
             };
-            out.push(Prim { pos, idx, color, skin });
+            out.push(Prim {
+                pos,
+                idx,
+                color,
+                skin,
+            });
         }
         Ok(out)
     }
@@ -367,8 +446,13 @@ impl Glb {
 
     /// Joints and inverse bind matrices of node `ni`'s skin, if it has one.
     pub fn skin_of(&self, ni: usize) -> Result<Option<SkinData>, String> {
-        let Some(si) = self.json["nodes"][ni]["skin"].as_u64() else { return Ok(None) };
-        let skin = self.arr("skins").get(si as usize).ok_or("skin index out of range")?;
+        let Some(si) = self.json["nodes"][ni]["skin"].as_u64() else {
+            return Ok(None);
+        };
+        let skin = self
+            .arr("skins")
+            .get(si as usize)
+            .ok_or("skin index out of range")?;
         let joints: Vec<usize> = skin["joints"]
             .as_array()
             .ok_or("skin without joints")?
@@ -378,7 +462,9 @@ impl Glb {
         let ibm = match skin.get("inverseBindMatrices").and_then(Value::as_u64) {
             Some(a) => {
                 let f = self.accessor_f32(a as usize, 16)?;
-                f.chunks_exact(16).map(|c| std::array::from_fn(|k| c[k])).collect()
+                f.chunks_exact(16)
+                    .map(|c| std::array::from_fn(|k| c[k]))
+                    .collect()
             }
             None => vec![M_ID; joints.len()],
         };
@@ -390,26 +476,42 @@ impl Glb {
 
     /// Append raw little-endian data as a new bufferView + accessor; returns the accessor index.
     /// Vertex data is marked as such (`target` 34962), as glTF asks.
-    fn push_raw(&mut self, bytes: &[u8], count: usize, ctype: u32, kind: &str, bounds: Option<(Vec<f32>, Vec<f32>)>) -> usize {
+    fn push_raw(
+        &mut self,
+        bytes: &[u8],
+        count: usize,
+        ctype: u32,
+        kind: &str,
+        bounds: Option<(Vec<f32>, Vec<f32>)>,
+    ) -> usize {
         while !self.bin.len().is_multiple_of(4) {
             self.bin.push(0);
         }
         let offset = self.bin.len();
         self.bin.extend_from_slice(bytes);
         let obj = self.json.as_object_mut().expect("object");
-        let views = obj.entry("bufferViews").or_insert_with(|| json!([])).as_array_mut().expect("array");
+        let views = obj
+            .entry("bufferViews")
+            .or_insert_with(|| json!([]))
+            .as_array_mut()
+            .expect("array");
         let mut bv = json!({"buffer": 0, "byteOffset": offset, "byteLength": bytes.len()});
         if kind != "MAT4" {
             bv["target"] = json!(34962);
         }
         views.push(bv);
         let view = views.len() - 1;
-        let mut acc = json!({"bufferView": view, "componentType": ctype, "count": count, "type": kind});
+        let mut acc =
+            json!({"bufferView": view, "componentType": ctype, "count": count, "type": kind});
         if let Some((lo, hi)) = bounds {
             acc["min"] = json!(lo);
             acc["max"] = json!(hi);
         }
-        let accs = obj.entry("accessors").or_insert_with(|| json!([])).as_array_mut().expect("array");
+        let accs = obj
+            .entry("accessors")
+            .or_insert_with(|| json!([]))
+            .as_array_mut()
+            .expect("array");
         accs.push(acc);
         let n = accs.len() - 1;
         self.sync_buffer_len();
@@ -423,11 +525,21 @@ impl Glb {
             Some((_, ph)) => sub(head, ph),
             None => head,
         };
-        let arr = self.json.as_object_mut().expect("object").entry("nodes").or_insert_with(|| json!([])).as_array_mut().expect("array");
+        let arr = self
+            .json
+            .as_object_mut()
+            .expect("object")
+            .entry("nodes")
+            .or_insert_with(|| json!([]))
+            .as_array_mut()
+            .expect("array");
         arr.push(json!({"name": name, "translation": t, "extras": {"kipir_bone": true}}));
         let i = arr.len() - 1;
         match parent {
-            Some((p, _)) => match self.json["nodes"][p].get_mut("children").and_then(Value::as_array_mut) {
+            Some((p, _)) => match self.json["nodes"][p]
+                .get_mut("children")
+                .and_then(Value::as_array_mut)
+            {
                 Some(ch) => ch.push(json!(i)),
                 None => self.json["nodes"][p]["children"] = json!([i]),
             },
@@ -436,7 +548,10 @@ impl Glb {
                 if self.json["scenes"].as_array().is_none_or(|s| s.is_empty()) {
                     self.json["scenes"] = json!([{"nodes": []}]);
                 }
-                match self.json["scenes"][scene].get_mut("nodes").and_then(Value::as_array_mut) {
+                match self.json["scenes"][scene]
+                    .get_mut("nodes")
+                    .and_then(Value::as_array_mut)
+                {
                     Some(r) => r.push(json!(i)),
                     None => self.json["scenes"][scene]["nodes"] = json!([i]),
                 }
@@ -451,7 +566,9 @@ impl Glb {
     pub fn skin_node(&mut self, ni: usize, bones: &[(usize, V3, V3)]) -> Result<(), String> {
         let nodes = self.nodes()?;
         let n = &nodes[ni];
-        let mi = n.mesh.ok_or_else(|| format!("'{}' has no mesh to skin", n.name))?;
+        let mi = n
+            .mesh
+            .ok_or_else(|| format!("'{}' has no mesh to skin", n.name))?;
         if bones.is_empty() || bones.len() > 255 {
             return Err("deri/skin needs 1 to 255 bones".into());
         }
@@ -467,8 +584,14 @@ impl Glb {
         let mut new_prims = Vec::new();
         for prim in mesh["primitives"].as_array().cloned().unwrap_or_default() {
             let mut prim = prim;
-            let Some(pa) = prim["attributes"]["POSITION"].as_u64() else { continue };
-            let pos: Vec<V3> = self.accessor_f32(pa as usize, 3)?.chunks_exact(3).map(|c| m_point(&world, [c[0], c[1], c[2]])).collect();
+            let Some(pa) = prim["attributes"]["POSITION"].as_u64() else {
+                continue;
+            };
+            let pos: Vec<V3> = self
+                .accessor_f32(pa as usize, 3)?
+                .chunks_exact(3)
+                .map(|c| m_point(&world, [c[0], c[1], c[2]]))
+                .collect();
             let mut pbytes = Vec::with_capacity(pos.len() * 12);
             let (mut lo, mut hi) = (vec![f32::INFINITY; 3], vec![f32::NEG_INFINITY; 3]);
             for v in &pos {
@@ -479,7 +602,8 @@ impl Glb {
                     pbytes.extend_from_slice(&x.to_le_bytes());
                 }
             }
-            prim["attributes"]["POSITION"] = json!(self.push_raw(&pbytes, pos.len(), 5126, "VEC3", Some((lo, hi))));
+            prim["attributes"]["POSITION"] =
+                json!(self.push_raw(&pbytes, pos.len(), 5126, "VEC3", Some((lo, hi))));
             if let Some(na) = prim["attributes"]["NORMAL"].as_u64() {
                 let nrm = self.accessor_f32(na as usize, 3)?;
                 let mut nb = Vec::with_capacity(nrm.len() * 4);
@@ -494,7 +618,8 @@ impl Glb {
                         nb.extend_from_slice(&(x as f32).to_le_bytes());
                     }
                 }
-                prim["attributes"]["NORMAL"] = json!(self.push_raw(&nb, nrm.len() / 3, 5126, "VEC3", None));
+                prim["attributes"]["NORMAL"] =
+                    json!(self.push_raw(&nb, nrm.len() / 3, 5126, "VEC3", None));
             }
             if let Some(o) = prim["attributes"].as_object_mut() {
                 o.remove("TANGENT");
@@ -510,8 +635,10 @@ impl Glb {
                     wb.extend_from_slice(&x.to_le_bytes());
                 }
             }
-            prim["attributes"]["JOINTS_0"] = json!(self.push_raw(&jb, pos.len(), 5123, "VEC4", None));
-            prim["attributes"]["WEIGHTS_0"] = json!(self.push_raw(&wb, pos.len(), 5126, "VEC4", None));
+            prim["attributes"]["JOINTS_0"] =
+                json!(self.push_raw(&jb, pos.len(), 5123, "VEC4", None));
+            prim["attributes"]["WEIGHTS_0"] =
+                json!(self.push_raw(&wb, pos.len(), 5126, "VEC4", None));
             new_prims.push(prim);
         }
         if new_prims.is_empty() {
@@ -530,7 +657,10 @@ impl Glb {
         new_mesh["primitives"] = json!(new_prims);
         new_mesh["name"] = json!(format!("{}_deri", mesh["name"].as_str().unwrap_or(&n.name)));
         // Replace the mesh in place when only this node uses it; otherwise add a copy.
-        let shared = nodes.iter().enumerate().any(|(k, o)| k != ni && o.mesh == Some(mi));
+        let shared = nodes
+            .iter()
+            .enumerate()
+            .any(|(k, o)| k != ni && o.mesh == Some(mi));
         let meshes = self.json["meshes"].as_array_mut().ok_or("no meshes")?;
         let new_mi = if shared {
             meshes.push(new_mesh);
@@ -539,7 +669,14 @@ impl Glb {
             meshes[mi] = new_mesh;
             mi
         };
-        let skins = self.json.as_object_mut().expect("object").entry("skins").or_insert_with(|| json!([])).as_array_mut().expect("array");
+        let skins = self
+            .json
+            .as_object_mut()
+            .expect("object")
+            .entry("skins")
+            .or_insert_with(|| json!([]))
+            .as_array_mut()
+            .expect("array");
         skins.push(json!({"joints": bones.iter().map(|b| b.0).collect::<Vec<_>>(), "inverseBindMatrices": ibm}));
         let skin = skins.len() - 1;
         let node = self.json["nodes"][ni].as_object_mut().ok_or("bad node")?;
@@ -567,7 +704,11 @@ impl Glb {
             self.bin.extend_from_slice(&v.to_le_bytes());
         }
         let obj = self.json.as_object_mut().expect("object");
-        let views = obj.entry("bufferViews").or_insert_with(|| json!([])).as_array_mut().expect("array");
+        let views = obj
+            .entry("bufferViews")
+            .or_insert_with(|| json!([]))
+            .as_array_mut()
+            .expect("array");
         views.push(json!({"buffer": 0, "byteOffset": offset, "byteLength": data.len() * 4}));
         let view = views.len() - 1;
         let mut acc = json!({"bufferView": view, "componentType": 5126, "count": data.len() / comps, "type": kind});
@@ -583,7 +724,11 @@ impl Glb {
             acc["min"] = json!(lo);
             acc["max"] = json!(hi);
         }
-        let accs = obj.entry("accessors").or_insert_with(|| json!([])).as_array_mut().expect("array");
+        let accs = obj
+            .entry("accessors")
+            .or_insert_with(|| json!([]))
+            .as_array_mut()
+            .expect("array");
         accs.push(acc);
         let n = accs.len() - 1;
         self.sync_buffer_len();
@@ -593,13 +738,16 @@ impl Glb {
     fn sync_buffer_len(&mut self) {
         let len = self.bin.len().div_ceil(4) * 4;
         let obj = self.json.as_object_mut().expect("object");
-        let bufs = obj.entry("buffers").or_insert_with(|| json!([])).as_array_mut().expect("array");
+        let bufs = obj
+            .entry("buffers")
+            .or_insert_with(|| json!([]))
+            .as_array_mut()
+            .expect("array");
         if bufs.is_empty() {
             bufs.push(json!({}));
         }
         bufs[0]["byteLength"] = json!(len);
     }
-
 }
 
 /// Up to four nearest bones for a vertex, weighted by inverse fourth power of the distance to each
@@ -611,7 +759,11 @@ fn bone_weights(v: V3, bones: &[(usize, V3, V3)]) -> ([u16; 4], [f32; 4]) {
         .map(|(i, &(_, a, b))| {
             let ab = sub(b, a);
             let l2 = dot(ab, ab);
-            let t = if l2 > 0.0 { (dot(sub(v, a), ab) / l2).clamp(0.0, 1.0) } else { 0.0 };
+            let t = if l2 > 0.0 {
+                (dot(sub(v, a), ab) / l2).clamp(0.0, 1.0)
+            } else {
+                0.0
+            };
             (len(sub(v, add(a, scale(ab, t)))), i)
         })
         .collect();

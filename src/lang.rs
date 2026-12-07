@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
 //! The motion script. One line per motion, Turkish or English keywords:
 //!
 //! ```text
@@ -9,8 +10,8 @@
 //! lamba: ölçekle 1 1.3, 0..0.5, git-gel, tekrar=4
 //! ```
 
-use crate::math::V3;
 pub use crate::beat::Tempo;
+use crate::math::V3;
 
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub enum Ease {
@@ -329,7 +330,9 @@ fn num(w: &str) -> Result<f64, String> {
 /// A count of beats written like `4v`, `4vuruş` or `4beat`.
 fn beats(w: &str) -> Option<f64> {
     let f = fold(w.trim());
-    let n = ["vuruslar", "vurus", "beats", "beat", "v", "b"].iter().find_map(|s| f.strip_suffix(s))?;
+    let n = ["vuruslar", "vurus", "beats", "beat", "v", "b"]
+        .iter()
+        .find_map(|s| f.strip_suffix(s))?;
     n.trim().parse::<f64>().ok().filter(|v| v.is_finite())
 }
 
@@ -357,7 +360,10 @@ fn time_len(w: &str, tempo: Option<Tempo>) -> Result<f64, String> {
 }
 
 fn vec3(w: &str) -> Result<V3, String> {
-    let inner = w.trim().trim_start_matches(['(', '[']).trim_end_matches([')', ']']);
+    let inner = w
+        .trim()
+        .trim_start_matches(['(', '['])
+        .trim_end_matches([')', ']']);
     let parts: Vec<&str> = inner.split(',').map(str::trim).collect();
     if parts.len() != 3 {
         return Err(format!("'{w}' should be a point like (x, y, z)"));
@@ -397,7 +403,12 @@ fn scale_value(w: &str) -> Result<V3, String> {
     }
 }
 
-fn parse_motion(line_no: usize, node: &str, body: &str, tempo: Option<Tempo>) -> Result<Motion, String> {
+fn parse_motion(
+    line_no: usize,
+    node: &str,
+    body: &str,
+    tempo: Option<Tempo>,
+) -> Result<Motion, String> {
     let parts = split_top(body);
     let head = words(parts[0]);
     let Some(verb) = head.first() else {
@@ -408,12 +419,21 @@ fn parse_motion(line_no: usize, node: &str, body: &str, tempo: Option<Tempo>) ->
         "git" | "tasi" | "move" => match args {
             [to] => Kind::Move([0.0; 3], vec3(to)?),
             [from, to] => Kind::Move(vec3(from)?, vec3(to)?),
-            _ => return Err("git/move takes (x,y,z) or (from) (to); for more points use yol/path".into()),
+            _ => {
+                return Err(
+                    "git/move takes (x,y,z) or (from) (to); for more points use yol/path".into(),
+                )
+            }
         },
         "dondur" | "cevir" | "rotate" | "turn" => match args {
             [ax, to] => Kind::Rotate(axis(ax)?, 0.0, num(to)?),
             [ax, from, to] => Kind::Rotate(axis(ax)?, num(from)?, num(to)?),
-            _ => return Err("döndür/rotate takes an axis and an angle: döndür z 90  or  döndür z 0 90".into()),
+            _ => {
+                return Err(
+                    "döndür/rotate takes an axis and an angle: döndür z 90  or  döndür z 0 90"
+                        .into(),
+                )
+            }
         },
         "yol" | "rota" | "path" | "follow" => {
             if args.len() < 2 {
@@ -422,13 +442,30 @@ fn parse_motion(line_no: usize, node: &str, body: &str, tempo: Option<Tempo>) ->
             if args.len() > 256 {
                 return Err("yol/path takes at most 256 points".into());
             }
-            let points = args.iter().map(|a| vec3(a)).collect::<Result<Vec<_>, _>>()?;
-            Kind::Path(Path { points, closed: false, face: None })
+            let points = args
+                .iter()
+                .map(|a| vec3(a))
+                .collect::<Result<Vec<_>, _>>()?;
+            Kind::Path(Path {
+                points,
+                closed: false,
+                face: None,
+            })
         }
         "bak" | "nisan" | "look" | "aim" => match args {
-            [t] if is_vec(t) => Kind::Look(Look { at: LookAt::Point(vec3(t)?), front: None }),
-            [name] => Kind::Look(Look { at: LookAt::Node(name.trim_matches('"').to_string()), front: None }),
-            _ => return Err("bak/look takes a point or a node name: bak (0,0,1)  or  bak araba".into()),
+            [t] if is_vec(t) => Kind::Look(Look {
+                at: LookAt::Point(vec3(t)?),
+                front: None,
+            }),
+            [name] => Kind::Look(Look {
+                at: LookAt::Node(name.trim_matches('"').to_string()),
+                front: None,
+            }),
+            _ => {
+                return Err(
+                    "bak/look takes a point or a node name: bak (0,0,1)  or  bak araba".into(),
+                )
+            }
         },
         // Ready-made motions: one word, sensible defaults.
         "zipla" | "hopla" | "jump" | "hop" => match args {
@@ -438,10 +475,17 @@ fn parse_motion(line_no: usize, node: &str, body: &str, tempo: Option<Tempo>) ->
         },
         "salla" | "sallan" | "wobble" | "sway" => match args {
             [] => Kind::Rotate([0.0, 0.0, 1.0], 0.0, 15.0),
-            [a] if is_vec(a) || a.chars().all(char::is_alphabetic) => Kind::Rotate(axis(a)?, 0.0, 15.0),
+            [a] if is_vec(a) || a.chars().all(char::is_alphabetic) => {
+                Kind::Rotate(axis(a)?, 0.0, 15.0)
+            }
             [a] => Kind::Rotate([0.0, 0.0, 1.0], 0.0, num(a)?),
             [ax, a] => Kind::Rotate(axis(ax)?, 0.0, num(a)?),
-            _ => return Err("salla/wobble takes an optional axis and angle: salla 20  or  salla x 20".into()),
+            _ => {
+                return Err(
+                    "salla/wobble takes an optional axis and angle: salla 20  or  salla x 20"
+                        .into(),
+                )
+            }
         },
         "titre" | "sars" | "shake" | "tremble" => match args {
             [] => Kind::Shake(0.05),
@@ -452,7 +496,11 @@ fn parse_motion(line_no: usize, node: &str, body: &str, tempo: Option<Tempo>) ->
             let k = match args {
                 [] => 0.15,
                 [k] => num(k)?,
-                _ => return Err("nabız/pulse takes an optional growth: nabız 0.2 (20% bigger)".into()),
+                _ => {
+                    return Err(
+                        "nabız/pulse takes an optional growth: nabız 0.2 (20% bigger)".into(),
+                    )
+                }
             };
             Kind::Scale([1.0; 3], [1.0 + k; 3])
         }
@@ -504,7 +552,10 @@ fn parse_motion(line_no: usize, node: &str, body: &str, tempo: Option<Tempo>) ->
             m.end = Some(e);
             continue;
         }
-        if opt.parse::<f64>().is_ok() || num(opt).is_ok() && opt.ends_with('s') || beats(opt).is_some() {
+        if opt.parse::<f64>().is_ok()
+            || num(opt).is_ok() && opt.ends_with('s')
+            || beats(opt).is_some()
+        {
             let e = time_at(opt, tempo)?;
             if e <= 0.0 {
                 return Err(format!("length '{opt}' must be positive"));
@@ -613,7 +664,14 @@ impl Walk {
     }
 
     fn run_to(to: V3) -> Walk {
-        Walk { stride: 0.7, angle: 40.0, knee_angle: 90.0, elbow_angle: 80.0, run: true, ..Walk::default_to(to) }
+        Walk {
+            stride: 0.7,
+            angle: 40.0,
+            knee_angle: 90.0,
+            elbow_angle: 80.0,
+            run: true,
+            ..Walk::default_to(to)
+        }
     }
 
     fn along(mut self, args: &[String], verb: &str) -> Result<Walk, String> {
@@ -638,8 +696,15 @@ impl Walk {
 }
 
 /// Options of `yürü`; returns false for keys it does not know.
-fn walk_option(kind: &mut Kind, key: &str, val: Option<&str>, tempo: Option<Tempo>) -> Result<bool, String> {
-    let Kind::Walk(w) = kind else { return Ok(false) };
+fn walk_option(
+    kind: &mut Kind,
+    key: &str,
+    val: Option<&str>,
+    tempo: Option<Tempo>,
+) -> Result<bool, String> {
+    let Kind::Walk(w) = kind else {
+        return Ok(false);
+    };
     let Some(v) = val else { return Ok(false) };
     let pair = |what: &str| -> Result<Vec<String>, String> {
         let names: Vec<String> = v
@@ -650,14 +715,18 @@ fn walk_option(kind: &mut Kind, key: &str, val: Option<&str>, tempo: Option<Temp
             .map(|w| w.trim_matches('"').to_string())
             .collect();
         if names.len() != 2 || names[0] == names[1] {
-            return Err(format!("{what} takes two parts, left then right: {what}=sol sag"));
+            return Err(format!(
+                "{what} takes two parts, left then right: {what}=sol sag"
+            ));
         }
         Ok(names)
     };
     let angle = |v: &str| -> Result<f64, String> {
         let a = num(v)?;
         if !(0.0..=80.0).contains(&a.abs()) {
-            return Err(format!("swing angle '{v}' should be between 0 and 80 degrees"));
+            return Err(format!(
+                "swing angle '{v}' should be between 0 and 80 degrees"
+            ));
         }
         Ok(a)
     };
@@ -665,11 +734,15 @@ fn walk_option(kind: &mut Kind, key: &str, val: Option<&str>, tempo: Option<Temp
         "bacaklar" | "bacak" | "legs" => w.legs = pair("bacaklar")?,
         "kollar" | "kol" | "arms" => w.arms = pair("kollar")?,
         "dizler" | "diz" | "alt-bacaklar" | "knees" | "shins" => w.knees = pair("dizler")?,
-        "dirsekler" | "dirsek" | "on-kollar" | "elbows" | "forearms" => w.elbows = pair("dirsekler")?,
+        "dirsekler" | "dirsek" | "on-kollar" | "elbows" | "forearms" => {
+            w.elbows = pair("dirsekler")?
+        }
         "diz-aci" | "knee-angle" | "dirsek-aci" | "elbow-angle" => {
             let a = num(v)?;
             if !(0.0..=150.0).contains(&a) {
-                return Err(format!("bend angle '{v}' should be between 0 and 150 degrees"));
+                return Err(format!(
+                    "bend angle '{v}' should be between 0 and 150 degrees"
+                ));
             }
             if matches!(key, "diz-aci" | "knee-angle") {
                 w.knee_angle = a;
@@ -680,7 +753,9 @@ fn walk_option(kind: &mut Kind, key: &str, val: Option<&str>, tempo: Option<Temp
         "adim" | "stride" => {
             let s = time_len(v, tempo)?;
             if !(0.05..=60.0).contains(&s) {
-                return Err(format!("adım/stride is seconds per stride, between 0.05 and 60; got '{v}'"));
+                return Err(format!(
+                    "adım/stride is seconds per stride, between 0.05 and 60; got '{v}'"
+                ));
             }
             w.stride = s;
         }
@@ -716,7 +791,9 @@ pub fn parse_with(src: &str, song: Option<Tempo>) -> Result<Script, String> {
         let err = |e: String| format!("line {n}: {e}");
         let first = fold(line.split_whitespace().next().unwrap_or(""));
         if matches!(first.as_str(), "klip" | "clip") && !line.contains(':') {
-            let name = line[line.find(char::is_whitespace).unwrap_or(line.len())..].trim().trim_matches('"');
+            let name = line[line.find(char::is_whitespace).unwrap_or(line.len())..]
+                .trim()
+                .trim_matches('"');
             if name.is_empty() {
                 return Err(err("klip/clip needs a name: klip yürü".into()));
             }
@@ -749,7 +826,13 @@ pub fn parse_with(src: &str, song: Option<Tempo>) -> Result<Script, String> {
             if parent.as_deref() == Some("") {
                 return Err(err("missing parent bone after ->".into()));
             }
-            sc.bones.push(Bone { line: n, name: name.trim_matches('"').to_string(), head, tail, parent });
+            sc.bones.push(Bone {
+                line: n,
+                name: name.trim_matches('"').to_string(),
+                head,
+                tail,
+                parent,
+            });
             continue;
         }
         if matches!(first.as_str(), "deri" | "skin") {
@@ -759,9 +842,18 @@ pub fn parse_with(src: &str, song: Option<Tempo>) -> Result<Script, String> {
                 .filter(|w| !w.is_empty() && *w != "->")
                 .collect();
             let Some((node, bones)) = w.split_first().filter(|(_, b)| !b.is_empty()) else {
-                return Err(err("deri/skin takes a part and its bones: deri kol: ust_kol on_kol".into()));
+                return Err(err(
+                    "deri/skin takes a part and its bones: deri kol: ust_kol on_kol".into(),
+                ));
             };
-            sc.skins.push((n, node.trim_matches('"').to_string(), bones.iter().map(|b| b.trim_matches('"').to_string()).collect()));
+            sc.skins.push((
+                n,
+                node.trim_matches('"').to_string(),
+                bones
+                    .iter()
+                    .map(|b| b.trim_matches('"').to_string())
+                    .collect(),
+            ));
             continue;
         }
         if matches!(first.as_str(), "bagla" | "attach" | "parent") {
@@ -773,11 +865,18 @@ pub fn parse_with(src: &str, song: Option<Tempo>) -> Result<Script, String> {
             let [child, parent] = parts.as_slice() else {
                 return Err(err("bağla/attach takes two nodes: bağla ön_kol -> üst_kol (ön_kol moves with üst_kol)".into()));
             };
-            sc.attach.push((n, child.trim_matches('"').to_string(), parent.trim_matches('"').to_string()));
+            sc.attach.push((
+                n,
+                child.trim_matches('"').to_string(),
+                parent.trim_matches('"').to_string(),
+            ));
             continue;
         }
         if !line.contains(':') {
-            let val = line.split_whitespace().nth(1).ok_or_else(|| err(format!("'{line}' needs a value")))?;
+            let val = line
+                .split_whitespace()
+                .nth(1)
+                .ok_or_else(|| err(format!("'{line}' needs a value")))?;
             match first.as_str() {
                 "tempo" | "bpm" => {
                     // Twice or half the song's tempo, when the song was read at the wrong speed.
@@ -787,7 +886,11 @@ pub fn parse_with(src: &str, song: Option<Tempo>) -> Result<Script, String> {
                         _ => None,
                     };
                     let bpm = match scale {
-                        Some(k) => song.map(|s| s.bpm * k).ok_or_else(|| err(format!("'tempo {val}' changes a song's tempo; give the song with --muzik")))?,
+                        Some(k) => song.map(|s| s.bpm * k).ok_or_else(|| {
+                            err(format!(
+                                "'tempo {val}' changes a song's tempo; give the song with --muzik"
+                            ))
+                        })?,
                         None => num(val).map_err(err)?,
                     };
                     if !(20.0..=400.0).contains(&bpm) {
@@ -797,7 +900,9 @@ pub fn parse_with(src: &str, song: Option<Tempo>) -> Result<Script, String> {
                         Some(f) => {
                             let f = num(f).map_err(err)?;
                             if !(0.0..=60.0).contains(&f) {
-                                return Err(err("the first beat's time must be between 0 and 60 seconds".into()));
+                                return Err(err(
+                                    "the first beat's time must be between 0 and 60 seconds".into(),
+                                ));
                             }
                             f
                         }
@@ -809,7 +914,9 @@ pub fn parse_with(src: &str, song: Option<Tempo>) -> Result<Script, String> {
                 "sure" | "duration" => {
                     let d = time_at(val, tempo).map_err(err)?;
                     if d <= 0.0 || d > 3600.0 {
-                        return Err(err("süre/duration must be between 0 and 3600 seconds".into()));
+                        return Err(err(
+                            "süre/duration must be between 0 and 3600 seconds".into()
+                        ));
                     }
                     target.duration = Some(d);
                 }
@@ -820,7 +927,11 @@ pub fn parse_with(src: &str, song: Option<Tempo>) -> Result<Script, String> {
                     }
                     target.fps = Some(f);
                 }
-                _ => return Err(err(format!("expected 'node: motion' or süre/fps/tempo, got '{line}'"))),
+                _ => {
+                    return Err(err(format!(
+                        "expected 'node: motion' or süre/fps/tempo, got '{line}'"
+                    )))
+                }
             }
             continue;
         }
@@ -829,7 +940,9 @@ pub fn parse_with(src: &str, song: Option<Tempo>) -> Result<Script, String> {
         if node.is_empty() {
             return Err(err("missing node name before ':'".into()));
         }
-        target.motions.push(parse_motion(n, node, body, tempo).map_err(err)?);
+        target
+            .motions
+            .push(parse_motion(n, node, body, tempo).map_err(err)?);
     }
     sc.tempo = tempo;
     if let Some((name, _)) = sc.clips.iter().find(|(_, c)| c.motions.is_empty()) {

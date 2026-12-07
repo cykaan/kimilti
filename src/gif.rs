@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
 //! A small animated-GIF writer: one fixed 256-colour palette (6x6x6 colour cube plus 40 greys),
 //! LZW-compressed frames, looping forever.
 
@@ -51,7 +52,12 @@ impl Gif {
         }
         // Loop forever.
         out.extend_from_slice(b"\x21\xFF\x0BNETSCAPE2.0\x03\x01\x00\x00\x00");
-        Gif { w, h, delay_cs: delay_cs.max(2), out }
+        Gif {
+            w,
+            h,
+            delay_cs: delay_cs.max(2),
+            out,
+        }
     }
 
     /// Add one frame of `w * h` RGB pixels.
@@ -65,7 +71,10 @@ impl Gif {
         o.extend_from_slice(&(self.w as u16).to_le_bytes());
         o.extend_from_slice(&(self.h as u16).to_le_bytes());
         o.push(0);
-        let px: Vec<u8> = rgb.chunks_exact(3).map(|c| index([c[0], c[1], c[2]])).collect();
+        let px: Vec<u8> = rgb
+            .chunks_exact(3)
+            .map(|c| index([c[0], c[1], c[2]]))
+            .collect();
         o.push(8);
         let data = lzw(&px);
         for chunk in data.chunks(255) {
