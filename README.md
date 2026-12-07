@@ -6,7 +6,10 @@
 kipir, [Forma-TR](https://github.com/cykaan/forma-tr)'nin (aslı: [wrong-nebula/forma](https://github.com/wrong-nebula/forma)) yanında çalışır.
 Forma ile yalnızca `.glb` dosyaları üzerinden konuşur, onun kodunu içermez.
 
-![Önizleme](examples/oda_onizleme.png)
+![kipir ile hareketlendirilmiş bir sahne / a scene animated with kipir](examples/kos_tur.gif)
+
+**Kurulum / Install:** `cargo install --git https://github.com/cykaan/kipir` · Katkıya açık /
+contributions welcome: [CONTRIBUTING.md](CONTRIBUTING.md).
 
 Tek adımda (model + hareket; `forma` programı PATH'te olmalı ya da `--forma` ile verilmeli):
 
