@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
+// kımıltı (kimilti) — Copyright (C) 2026 Kaan (github.com/cykaan)
 //! kımıltı (kimilti): adds keyframe motion to `.glb` scenes from a short text script, headless and fast.
 //! Made as a companion to Forma-TR (github.com/cykaan/forma-tr): it reads the `.glb` files Forma
 //! exports and talks to Forma only through those files.

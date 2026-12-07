@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
+// kımıltı (kimilti) — Copyright (C) 2026 Kaan (github.com/cykaan)
 //! CPU preview: the animation as a grid of frames in one PNG, so an agent can check its work.
 
 use crate::anim::Plan;

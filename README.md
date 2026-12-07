@@ -124,7 +124,7 @@ license to use them in commercial work.
 
 ## Lisans / License
 
-Copyright (C) 2026 Kaan (github.com/cykaan).
+kımıltı (kimilti) — Copyright (C) 2026 Kaan (github.com/cykaan).
 
 kımıltı, GNU Affero General Public License 3. sürüm ya da (isterseniz) daha sonraki bir sürümle
 lisanslı özgür yazılımdır ([LICENSE](LICENSE)); HİÇBİR GARANTİ olmadan dağıtılır. Değiştirilmiş

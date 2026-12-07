@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
+// kımıltı (kimilti) — Copyright (C) 2026 Kaan (github.com/cykaan)
 //! The old `kipir` command: kept for one release so scripts keep working, with a rename notice.
 
 #[path = "main.rs"]

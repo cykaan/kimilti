@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
+// kımıltı (kimilti) — Copyright (C) 2026 Kaan (github.com/cykaan)
 fn main() {
     let s = kimilti::lang::parse("masa: ölçekle 1 2, 0..1, menteşe=alt").unwrap();
     let m = &s.motions[0];

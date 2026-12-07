@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
+// kımıltı (kimilti) — Copyright (C) 2026 Kaan (github.com/cykaan)
 //! Finding the beat of a song: read a `.wav`, measure where the sound gets suddenly louder
 //! (drum hits, plucked notes), and find the steady pulse in those moments.
 //!

@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
+// kımıltı (kimilti) — Copyright (C) 2026 Kaan (github.com/cykaan)
 //! A small animated-GIF writer: one fixed 256-colour palette (6x6x6 colour cube plus 40 greys),
 //! LZW-compressed frames, looping forever.
 
