@@ -1,121 +1,138 @@
+[![A figure walks a curved path, then breaks into a run, animated by kımıltı from a few lines of text](examples/kos_tur.gif)](examples/kos_tur.gif)
+
 # kımıltı
 
-**Forma-TR sahnelerine kısa bir metinle hareket ekleyen küçük, başsız (ekransız) animasyon aracı. Yapay zekâ ajanları için.**
-*A tiny headless tool that adds keyframe motion to `.glb` scenes from a short script, made for AI agents.*
+*kımıltı: Turkish for the faintest movement, the first sign that something is alive.*
 
-kımıltı, [Forma-TR](https://github.com/cykaan/forma-tr)'nin (aslı: [wrong-nebula/forma](https://github.com/wrong-nebula/forma)) yanında çalışır.
-Forma ile yalnızca `.glb` dosyaları üzerinden konuşur, onun kodunu içermez.
+## Your scene sat still. Now it moves.
 
-![kımıltı ile hareketlendirilmiş bir sahne / a scene animated with kımıltı](examples/kos_tur.gif)
+**Sahneye bir satırla hareket.** A tiny tool that adds motion to `.glb` scenes from a few lines of
+text, Turkish or English. Doors swing, wheels spin, figures walk, run and dance to your song.
+Made for AI agents and for people who'd rather write one line than learn a timeline editor.
 
-> Bu projenin eski adı **kipir**'di. Eski `kipir` komutu bu sürümde hâlâ çalışır (bir uyarıyla); bir sonraki sürümde kalkacak.
-> *Formerly called kipir. The old `kipir` command still works in this release, with a notice.*
-
-**Kurulum / Install:** `cargo install --git https://github.com/cykaan/kimilti` · Katkıya açık /
-contributions welcome: [CONTRIBUTING.md](CONTRIBUTING.md).
-
-Tek adımda (model + hareket; `forma` programı PATH'te olmalı ya da `--forma` ile verilmeli):
+[![CI](https://github.com/cykaan/kimilti/actions/workflows/ci.yml/badge.svg)](https://github.com/cykaan/kimilti/actions/workflows/ci.yml)
+[![License: MIT OR Apache-2.0](https://img.shields.io/badge/license-MIT%20OR%20Apache--2.0-blue)](#license)
+[![Made in Türkiye](https://img.shields.io/badge/made%20in-T%C3%BCrkiye-e30a17)](#made-in-türkiye)
 
 ```sh
-kimilti build examples/hazir.kimilti -o hazir.glb --gif hazir.gif        # tek dosya: model, '--- hareket ---', hareket
-kimilti build examples/robot.forma examples/robot_klipler.kpr -o robot.glb
+kimilti anim room.glb room.kpr -o room_moving.glb --gif room.gif
 ```
 
-kımıltı, Forma'yı ayrı bir program olarak çalıştırır ve yalnızca onun yazdığı `.glb` dosyasını okur; iki proje birbirinin koduna bağlı değildir.
-
-İki adımda:
-
-```sh
-forma eval --scene -o oda.glb examples/oda.forma
-kimilti anim oda.glb examples/oda.kpr -o oda_hareketli.glb -p onizleme.png --gif onizleme.gif
-```
-
-```
+```text
 süre 4
-kapi2: döndür z 0 -100, 0.5..2, yumuşak, git-gel, menteşe=(1.05, 2.9, 0)
-pervane: döndür z 360, 0..1, tekrar
-top: git (0,0,0) (0,0,1.2), 0..0.5, yavaşla, git-gel, tekrar
-masa: ölçekle 1 1.15, 3..4, sek, menteşe=alt
+kapi2:   döndür z 0 -100, 0.5..2, yumuşak, git-gel, menteşe=(1.05, 2.9, 0)
+pervane: rotate z 360, 0..1, repeat
+top:     zıpla 1.2, tekrar
 ```
 
-- Çıktı standart glTF animasyonudur; Blender, Unity, Unreal, Godot ve three.js oynatır (Khronos doğrulayıcısı: 0 hata).
-- Yol boyunca hareket: `araba: yol (0,0,0) (5,-4,0) (9,0,0) (5,4,0), 0..6, kapalı, dön` — noktalardan geçen yumuşak bir eğri, sabit hızla; `dön` ile gittiği yöne bakar.
-- Türkçe ve İngilizce anahtar kelimeler (`döndür`/`rotate`, `git`/`move`, `ölçekle`/`scale`, `menteşe`/`pivot`).
-- Forma dosyalarında koordinatlar Forma'daki gibidir (Z yukarı, metre).
-- Kare kare önizleme PNG'si: ajan kendi işini görerek kontrol eder.
-- İskelet zinciri: `bağla on_kol -> ust_kol` ile parçalar birbirine bağlanır; üst kol dönünce ön kol ve el de onunla döner. Koordinatlar yine sahnedeki gibi yazılır. Örnek: `examples/robot.kpr`, `examples/robot.gif`.
-- Hazır hareketler: `top: zıpla 1.2, tekrar`, `tabela: salla x 25`, `kutu: titre 0.06`, `kalp: nabız 0.25, tekrar` — tek kelime, kendi biçimleriyle (nabız vuruşun başında birden büyür, sonra yavaşça söner; müzikle iyi gider). Örnek: `examples/hazir.kpr`, `examples/hazir.gif`.
-- Yürüyüş döngüsü: `govde: yürü (6,0,0), 0..4, bacaklar=sol_bacak sag_bacak, kollar=sol_kol sag_kol` — bacaklar sırayla adım atar, kollar karşı bacakla sallanır, gövde her adımda ayaklar yerden kopmayacak kadar iner. `adım=` (bir tam adımın saniyesi), `açı=` (bacak açısı), `yaylan=` (iniş miktarı), `yön=` (yerinde yürürken bakılan yön) ile ayarlanır; bağlanmamış bacak ve kollar gövdeye kendiliğinden bağlanır. İki parçalı bacak ve kol için `dizler=sol_baldir sag_baldir` ve `dirsekler=sol_on_kol sag_on_kol`: öne savrulan bacağın dizi bükülür (ayak yerden kalkar), yükü taşıyan bacak düz kalır, dirsekler hafif kırık durur; `diz-açı=`, `dirsek-açı=` ile ayarlanır.
-- Dönerek yürüme ve koşu: `govde: yürü yol (0,0,0) (3,-1.6,0) (6,0,0) (3,1.6,0), kapalı, 0..8, bacaklar=...` — figür noktalardan geçen yumuşak yolu izler ve gittiği yöne döner. `koş` aynı ayarları alır; adımlar daha hızlı ve uzun, dizler derin bükülür, kollar kırık sallanır ve iki ayağın da havada olduğu an olur. Düz bir yönde yürürken de figür gittiği yöne döner; `yön=` figürün kendi önünü söyler (varsayılan +X). Örnek: `examples/kos.kimilti` (klipler: `tur`, `koş`, `yuru_kos`), `examples/kos_tur.gif`, `examples/kos.gif`.
-- Art arda hareket: `devam` (ya da `sonra`) bir hareketi, düğümün bir önceki hareketinin bittiği yerden başlatır. `govde: yürü (2.5,0,0), 0..3, ...` ardından `govde: koş yol (0,0,0) (2,-1.2,0) (4.5,0,0), 3..5, devam, ...` — koşu yürüyüşün bittiği yerden başlar. `git`, `yol`, `yürü`, `koş` ve `zıpla` ile çalışır. Figür bir önceki hareketin bıraktığı yöne bakmaya devam eder; arada boşluk olmadan biri ötekine geçen yürüyüş ve koşu hızlarını birden değil yumuşakça değiştirir (geçiş anında ikisinin ortalama hızında buluşurlar). Örnek: `examples/yuru_kos.gif`.
-- Müziğe göre zamanlama: zamanlar vuruşla yazılabilir — `top: zıpla, 0v..1v, tekrar` her vuruşta bir zıplar. `tempo 124` satırı temposu verir; ya da `--muzik sarki.mp3` (veya `.wav`) ile kımıltı şarkının temposunu ve ilk vuruşunu kendisi bulur (süre yazılmazsa animasyon şarkı kadar sürer). `kimilti tempo sarki.mp3` yalnızca temposu söyler. Tempo; davulun bas ve trampet sırasına (backbeat) ve vuruşların ikişer/dörder mi yoksa üçer mi gruplandığına bakarak seçilir (üçleme hi-hat'li şarkılarda yanılmamak için). Yine de yarısı ya da iki katı bulunursa `tempo iki-kat` ya da `tempo yarım` yaz; ilk vuruş şarkıdan alınmaya devam eder (ya da `tempo 172` gibi kendin ver). Örnek: `examples/muzik.kimilti`, `examples/ornek_sarki.wav`, `examples/muzik_sesli.mp4`. Örnek şarkıların hepsi `tools/make_songs.py` ile sıfırdan üretilir (sentetik davul, bas ve akor).
-- Davula uyma: `kalp: nabız 0.35, davula` — şarkının her bas davul vuruşunda bir kez atar; vuruş ne kadar güçlüyse o kadar büyür. Düzenli vuruş ızgarası yerine şarkının kendi davul kalıbını izler (rap/trap'te 808 kalıbı gibi). `zıpla`, `nabız`, `salla`, `titre`, `git`, `döndür`, `ölçekle` ile çalışır; `--muzik` gerekir.
-- Yürüyüş örneği: `examples/yuru.kimilti`, `examples/yuru.gif`.
-- Klipler: `klip bekle`, `klip selamla`, `klip tara` ile aynı dosyaya ayrı animasyonlar yazılır; oyun motoru hangisini isterse onu oynatır. `--clip selamla` önizlemeyi o klipten çizer. Örnek: `examples/robot_klipler.kpr`.
-- Bağlı parçalar varsayılan olarak ebeveyniyle buluştukları yerden (eklemden) döner; menteşe yazmak gerekmez.
-- Esnek deri: tek parça bir gövde kemiklerle bükülür. `kemik ust_kol (0,0,1.1) (1.35,0,1.1)`, `kemik on_kol (1.35,0,1.1) (2.7,0,1.1) -> ust_kol`, `deri kol: ust_kol on_kol` — ağırlıklar otomatik hesaplanır, kol dirsekten kıvrılır. Örnek: `examples/kol.kpr`, `examples/kol.gif`.
-- Kamera: forma-tr'nin `camera(...)` ile koyduğu kameralar da hareket ettirilebilir; `kam: bak araba` ile hep bir nesneye (ya da noktaya) bakar. `--camera kam` önizlemeyi o kameranın gözünden çizer. Örnek: `examples/pist_kamera.kpr`, `examples/pist_kamera.gif`.
-- Hareketli GIF önizleme (`--gif`, `--gif-fps`, `--gif-size`): döngüde oynar, telefonda da açılır. Örnekler: `examples/oda.gif`, `examples/pist.gif`.
-- Aynı girdi her zaman aynı baytları verir. Örnek sahne ~17 ms; program ~0,5 MB.
+The door swings on its hinge, the fan spins, the ball bounces. That's the whole script.
 
-Yol örneği: `examples/pist.forma` + `examples/pist.kpr` (pistte dönen araba, dalgalı rotada uçan kuş). Yol haritası: [ROADMAP.md](ROADMAP.md).
+The output is a standard glTF animation: Blender, Unity, Unreal, Godot and three.js play it.
+Agents check their own work from the frame-by-frame preview and the GIF.
 
-`kimilti spec` dilin tamamını yazdırır; `kimilti nodes sahne.glb` hareket ettirilebilecek parça adlarını listeler.
+| A room comes alive | A car on a track, a camera following it | An arm that bends at the elbow |
+| --- | --- | --- |
+| ![](examples/oda.gif) | ![](examples/pist_kamera.gif) | ![](examples/kol.gif) |
 
-## Kredi / Credit
+> [!IMPORTANT]
+> **No crypto token.** kımıltı has no coin or token and never will. Any token that uses its
+> name or mine (on pump.fun or anywhere else) is not mine: I didn't make it, I don't endorse it,
+> and I take no money from it. Don't buy it.
 
-kımıltı'yla ürettiğin `.glb`, `.gif` ve `.mp4` dosyaları senindir; istediğin gibi kullanabilirsin.
-Kredi vermek zorunlu değil, ama "Made with kımıltı" yazarsan çok seviniriz. Örnek kredi satırı:
+## A real run
 
-> Animation: made with kımıltı — github.com/cykaan/kimilti
+Measured on 14 December 2026, release build, one 2.3 GHz cloud CPU core:
 
-Dosyalar küçük bir imza taşır; görüntüyü değiştirmez, yalnızca dosyanın içine bakan görür:
-`.glb` dosyasında `asset.generator = "kimilti <sürüm>"` (girdi Forma'dan geldiyse eski üretici
-`asset.extras.source_generator` içinde kalır), `.gif` dosyasında bir yorum bloğu
-("Made with kımıltı (kimilti <sürüm>)"). Başarılı bir çıktıdan sonra komut satırında, oturum başına
-bir kez, tek satırlık nazik bir not çıkar; `--quiet`, `--json` ya da `KIMILTI_NO_CREDIT=1` ile
-kapanır. Not, `LANG` (ya da `KIMILTI_LANG`) `tr` ile başlıyorsa Türkçedir.
+| What | Result |
+| --- | --- |
+| The room above: door, fan, ball, table ([`oda.kpr`](examples/oda.kpr)) | animated in **4 ms**, a 51 KB `.glb` |
+| Same, with the looping GIF preview | **215 ms**, a 159 KB GIF that opens on any phone |
+| The whole program | **0.95 MB**, one file, nothing else to install |
+| Same input twice | the same bytes, every time |
 
-The files you make with kımıltı are yours. Credit is never required, but a "Made with kımıltı"
-line is appreciated. The files carry a small signature in their metadata only (never in the
-picture), and a one-line note is shown once per terminal session; turn it off with `--quiet`,
-`--json` or `KIMILTI_NO_CREDIT=1`.
+## What it moves
 
-Rozet / Badge — açık zemin için / for light backgrounds:
-![Made with kımıltı](assets/made-with-kimilti.svg)
-koyu zemin için / for dark backgrounds:
-![Made with kımıltı](assets/made-with-kimilti-dark.svg)
+- **Anything, by name.** `döndür`/`rotate`, `git`/`move`, `ölçekle`/`scale`, with easing,
+  ping-pong, loops and hinges.
+- **Along a path.** A smooth curve through your points at a steady speed, facing where it goes:
+  cars on a track, birds on a wavy route.
+- **Bodies.** Chain parts (`bağla on_kol -> ust_kol`) or bend one mesh with bones and skin;
+  weights are worked out for you.
+- **Walking and running.** `yürü` and `koş` on a straight line or a curved path: legs step,
+  knees bend, arms swing against the legs, and a walk eases into a run without a jolt.
+- **To the music.** Write times in beats (`0v..1v`), or give it a song: `--muzik song.mp3` and
+  kımıltı finds the tempo and the first beat itself. `davula` follows the kick drum, hit by hit.
+- **Ready-made moves.** `zıpla`, `salla`, `titre`, `nabız`: one word each.
+- **Cameras.** Move a camera, make it look at a car (`bak araba`), preview through its eyes.
+- **Several clips in one file.** `klip bekle`, `klip selamla`: the game engine plays the one it
+  wants.
 
-Markdown:
+| Walk to run | To the beat | Ready-made moves |
+| --- | --- | --- |
+| ![](examples/yuru_kos.gif) | ![](examples/muzik.gif) | ![](examples/hazir.gif) |
 
-```markdown
-[![Made with kımıltı](https://raw.githubusercontent.com/cykaan/kimilti/main/assets/made-with-kimilti.svg)](https://github.com/cykaan/kimilti)
+With sound: [`examples/muzik_sesli.mp4`](examples/muzik_sesli.mp4). The sample songs are made from
+scratch by [`tools/make_songs.py`](tools/make_songs.py).
+
+## Commands
+
+```text
+kimilti anim scene.glb motion.kpr -o out.glb      add motion to any .glb
+kimilti build model.forma motion.kpr -o out.glb   model with Forma-TR, then move it
+kimilti build both.kimilti -o out.glb             model and motion in one file
+kimilti nodes scene.glb                           the parts a script can move
+kimilti tempo song.mp3                            a song's tempo and first beat
+kimilti spec                                      the whole script language
 ```
 
-HTML (açık ve koyu temaya kendiliğinden uyar / follows light and dark themes):
+Previews: `-p frames.png`, `--gif preview.gif`, `--camera <node>`, `--clip <name>`. Every motion,
+example and option: [the full guide](docs/REHBER.md) (Turkish and English).
 
-```html
-<a href="https://github.com/cykaan/kimilti">
-  <picture>
-    <source media="(prefers-color-scheme: dark)" srcset="https://raw.githubusercontent.com/cykaan/kimilti/main/assets/made-with-kimilti-dark.svg">
-    <img alt="Made with kımıltı" src="https://raw.githubusercontent.com/cykaan/kimilti/main/assets/made-with-kimilti.svg" height="28">
-  </picture>
-</a>
+## What it won't do
+
+- **It isn't a modelling tool.** Shapes come from [Forma-TR](https://github.com/cykaan/forma-tr)
+  or any `.glb`. kımıltı runs Forma-TR as a separate program and only reads the `.glb` it writes.
+- **It doesn't capture motion.** No video-to-animation and no mocap: motion is what you write.
+- **It isn't a game engine.** It writes standard glTF animation; your engine plays it.
+
+If a motion looks wrong, [open an issue](https://github.com/cykaan/kimilti/issues/new/choose) with
+the script line. New ready-made moves are the most welcome contribution of all
+([CONTRIBUTING.md](CONTRIBUTING.md)).
+
+## Install
+
+```sh
+cargo install --git https://github.com/cykaan/kimilti
 ```
 
-PNG sürümleri de var / PNG versions: `assets/made-with-kimilti.png`, `assets/made-with-kimilti-dark.png`.
-Rozeti ve "Made with kımıltı" ifadesini kullanmak için izin gerekmez ([TRADEMARKS.md](TRADEMARKS.md)).
+`kimilti build` also needs the `forma` program from [Forma-TR](https://github.com/cykaan/forma-tr)
+on your PATH (or `--forma <path>`); `kimilti anim` needs nothing else. Formerly called *kipir*:
+the old command still works in this release, with a notice.
 
-## Lisans / License
+## Standing on
 
-kımıltı (kimilti) — Copyright (c) 2026 Kaan (github.com/cykaan) ve kımıltı katkıcıları.
+[Forma](https://github.com/wrong-nebula/sculta) (now sculta) by
+[wrong-nebula](https://github.com/wrong-nebula), which showed that a heavy 3D tool can be a tiny
+program an agent drives. It had no motion; kımıltı started there. And
+[glTF](https://www.khronos.org/gltf/) by Khronos, the format every engine already reads.
 
-kımıltı, MIT ([LICENSE-MIT](LICENSE-MIT)) veya Apache-2.0 ([LICENSE-APACHE](LICENSE-APACHE))
-lisansıyla (hangisini seçerseniz) herkese ücretsizdir; açık ya da kapalı, ticari ya da değil, her
-projede kullanılabilir. kımıltı'nın sizin için ürettiği `.glb`, `.gif`, `.mp4` dosyaları sizindir.
-Gönderdiğiniz katkılar aynı lisansla kabul edilir ([CONTRIBUTING.md](CONTRIBUTING.md));
-"kımıltı" (ve "kimilti") adı ve logosu kodla birlikte lisanslanmaz ([TRADEMARKS.md](TRADEMARKS.md)).
+## Made in Türkiye
 
-kımıltı (kimilti) is dual-licensed under MIT OR Apache-2.0, at your option; use it in any
-project, open or closed. The files it makes for you are yours. Contributions are licensed the
-same way (sign off your commits); the name is not licensed with the code.
+Made in Türkiye 🇹🇷 by [Kaan](https://github.com/cykaan) ([@themightybok](https://x.com/themightybok)),
+who also makes [Fl0wers](https://github.com/cykaan/fl0wers) (real cities as game levels) and
+[Forma-TR](https://github.com/cykaan/forma-tr) (3D modelling for agents, Turkish first).
+
+The `.glb`, `.gif` and `.mp4` files you make are yours. Credit is never required, but a
+"Made with kımıltı" line makes my day:
+
+[![Made with kımıltı](assets/made-with-kimilti.svg)](https://github.com/cykaan/kimilti)
+
+Badge code and the dark version: [full guide](docs/REHBER.md#kredi--credit).
+
+## License
+
+MIT OR Apache-2.0, at your option ([LICENSE-MIT](LICENSE-MIT), [LICENSE-APACHE](LICENSE-APACHE)).
+Use it in any project, open or closed. The kımıltı name and logo are not licensed with the code
+([TRADEMARKS.md](TRADEMARKS.md)).
+
+© 2026 Kaan and the kımıltı contributors.
