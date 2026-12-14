@@ -1,9 +1,10 @@
 kımıltı (kimilti)
-Copyright (C) 2026 Kaan (github.com/cykaan)
+Copyright (c) 2026 Kaan (github.com/cykaan) and the kımıltı contributors
 
-kımıltı is free software: you can redistribute it and/or modify it under the terms of the
-GNU Affero General Public License as published by the Free Software Foundation, either
-version 3 of the License, or (at your option) any later version. A separate commercial
-licence is also available from the copyright holder (see README.md).
+Licensed under either of
 
-The full licence text is in LICENSE.
+  * Apache License, Version 2.0 (LICENSE-APACHE or https://www.apache.org/licenses/LICENSE-2.0)
+  * MIT license (LICENSE-MIT or https://opensource.org/licenses/MIT)
+
+at your option. The "kımıltı" / "kimilti" name and logo are not licensed with the code
+(see TRADEMARKS.md).

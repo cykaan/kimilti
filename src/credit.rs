@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-or-later
+// SPDX-License-Identifier: MIT OR Apache-2.0
 // kımıltı (kimilti) — Copyright (C) 2026 Kaan (github.com/cykaan)
 //! The quiet signature kımıltı leaves inside the files it writes, and the optional, polite credit
 //! note on the command line. Neither changes what a file looks like; credit is never required.

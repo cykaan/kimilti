@@ -106,33 +106,16 @@ HTML (açık ve koyu temaya kendiliğinden uyar / follows light and dark themes)
 PNG sürümleri de var / PNG versions: `assets/made-with-kimilti.png`, `assets/made-with-kimilti-dark.png`.
 Rozeti ve "Made with kımıltı" ifadesini kullanmak için izin gerekmez ([TRADEMARKS.md](TRADEMARKS.md)).
 
-## Ticari lisans / Commercial licensing
-
-kımıltı, AGPL-3.0-or-later ile herkese ücretsizdir. kımıltı'yı (ya da değiştirilmiş bir sürümünü)
-kaynak kodunu açmadan kapalı bir ürünün veya hizmetin içinde kullanmak isterseniz ayrı bir ticari
-lisans alabilirsiniz. İletişim: github.com/cykaan veya x.com/themightybok.
-
-kımıltı'nın sizin için ürettiği .glb, .gif, .mp4 dosyaları sizindir; onları ticari işlerde
-kullanmak için ticari lisans GEREKMEZ.
-
-kımıltı is free for everyone under AGPL-3.0-or-later. If you want to use kımıltı (or a modified
-version) inside a closed product or service without releasing your source code, a separate
-commercial license is available. Contact: github.com/cykaan or x.com/themightybok.
-
-The .glb, .gif and .mp4 files kımıltı makes for you are yours; you do NOT need a commercial
-license to use them in commercial work.
-
 ## Lisans / License
 
-kımıltı (kimilti) — Copyright (C) 2026 Kaan (github.com/cykaan).
+kımıltı (kimilti) — Copyright (c) 2026 Kaan (github.com/cykaan) ve kımıltı katkıcıları.
 
-kımıltı, GNU Affero General Public License 3. sürüm ya da (isterseniz) daha sonraki bir sürümle
-lisanslı özgür yazılımdır ([LICENSE](LICENSE), [COPYRIGHT](COPYRIGHT)); HİÇBİR GARANTİ olmadan dağıtılır. Değiştirilmiş
-bir kımıltı'yı başkalarına (ağ üzerinden de) çalıştırırsanız, onlara kaynak kodunu sunmanız gerekir.
-kımıltı'nın sizin için ürettiği `.glb`, `.gif`, `.mp4` dosyaları bu lisansa tabi değildir.
-Katkılar [Katkıcı Lisans Sözleşmesi](CLA.md) ile kabul edilir ([CONTRIBUTING.md](CONTRIBUTING.md));
+kımıltı, MIT ([LICENSE-MIT](LICENSE-MIT)) veya Apache-2.0 ([LICENSE-APACHE](LICENSE-APACHE))
+lisansıyla (hangisini seçerseniz) herkese ücretsizdir; açık ya da kapalı, ticari ya da değil, her
+projede kullanılabilir. kımıltı'nın sizin için ürettiği `.glb`, `.gif`, `.mp4` dosyaları sizindir.
+Gönderdiğiniz katkılar aynı lisansla kabul edilir ([CONTRIBUTING.md](CONTRIBUTING.md));
 "kımıltı" (ve "kimilti") adı ve logosu kodla birlikte lisanslanmaz ([TRADEMARKS.md](TRADEMARKS.md)).
 
-kımıltı (kimilti) is free software under the GNU Affero General Public License v3.0 or later. The files it
-makes for you are not covered by it. Contributions go under the [CLA](CLA.md); the name is not
-licensed with the code.
+kımıltı (kimilti) is dual-licensed under MIT OR Apache-2.0, at your option; use it in any
+project, open or closed. The files it makes for you are yours. Contributions are licensed the
+same way (sign off your commits); the name is not licensed with the code.

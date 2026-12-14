@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-or-later
+// SPDX-License-Identifier: MIT OR Apache-2.0
 // kımıltı (kimilti) — Copyright (C) 2026 Kaan (github.com/cykaan)
 //! `kimilti build`: model with Forma-TR and animate with kımıltı in one step. Forma runs as a separate
 //! program (`forma eval`); kımıltı only reads the `.glb` it writes, so the two stay independent.

@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: AGPL-3.0-or-later
+# SPDX-License-Identifier: MIT OR Apache-2.0
 # kımıltı (kimilti) — Copyright (C) 2026 Kaan (github.com/cykaan)
 """Makes the sample songs in examples/ and tests/data/ from scratch (synthesised drums, bass
 and a chord pad), so every sound in this repository is the project's own.

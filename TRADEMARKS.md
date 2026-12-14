@@ -1,6 +1,6 @@
 # The kımıltı name
 
-The code licence (AGPL-3.0-or-later) covers the code, not the name. "kımıltı", its ASCII spelling
+The code licence (MIT OR Apache-2.0) covers the code, not the name. "kımıltı", its ASCII spelling
 "kimilti" (and the earlier name "kipir") and its logo are the project's name and mark, held by
 Kaan (github.com/cykaan).
 

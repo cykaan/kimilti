@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-or-later
+// SPDX-License-Identifier: MIT OR Apache-2.0
 // kımıltı (kimilti) — Copyright (C) 2026 Kaan (github.com/cykaan)
 //! Reading and writing binary glTF (`.glb`). The JSON is kept as it is; kımıltı only adds an
 //! animation, the data it needs, and a credit line.
