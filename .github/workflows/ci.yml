@@ -47,8 +47,8 @@ jobs:
       - name: kimilti build, with a .sculta and a .forma model
         run: |
           export PATH="$PWD/sculta-tr/target/release:$PATH"
-          cargo run --release -q -- build examples/oda.sculta examples/oda.kpr -o /tmp/a.glb
+          cargo run --release -q --bin kimilti -- build examples/oda.sculta examples/oda.kpr -o /tmp/a.glb
           cp examples/oda.sculta /tmp/oda.forma
-          cargo run --release -q -- build /tmp/oda.forma examples/oda.kpr -o /tmp/b.glb
-          cargo run --release -q -- build examples/hazir.kimilti -o /tmp/c.glb
+          cargo run --release -q --bin kimilti -- build /tmp/oda.forma examples/oda.kpr -o /tmp/b.glb
+          cargo run --release -q --bin kimilti -- build examples/hazir.kimilti -o /tmp/c.glb
           cmp /tmp/a.glb /tmp/b.glb
