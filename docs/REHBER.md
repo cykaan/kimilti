@@ -2,10 +2,10 @@
 
 Kısa hâli [README](../README.md)'de. Bu sayfada dilin, örneklerin ve seçeneklerin hepsi var. / Every motion, example and option.
 
-**Forma-TR sahnelerine kısa bir metinle hareket ekleyen küçük, başsız (ekransız) animasyon aracı. Yapay zekâ ajanları için.**
+**Sculta-TR sahnelerine kısa bir metinle hareket ekleyen küçük, başsız (ekransız) animasyon aracı. Yapay zekâ ajanları için.**
 *A tiny headless tool that adds keyframe motion to `.glb` scenes from a short script, made for AI agents.*
 
-kımıltı, [Forma-TR](https://github.com/cykaan/forma-tr)'nin (aslı: [wrong-nebula/forma](https://github.com/wrong-nebula/forma)) yanında çalışır.
+kımıltı, [Sculta-TR](https://github.com/cykaan/sculta-tr)'nin (aslı: [wrong-nebula/forma](https://github.com/wrong-nebula/forma)) yanında çalışır.
 Forma ile yalnızca `.glb` dosyaları üzerinden konuşur, onun kodunu içermez.
 
 ![kımıltı ile hareketlendirilmiş bir sahne / a scene animated with kımıltı](../examples/kos_tur.gif)
@@ -16,7 +16,7 @@ Forma ile yalnızca `.glb` dosyaları üzerinden konuşur, onun kodunu içermez.
 **Kurulum / Install:** `cargo install --git https://github.com/cykaan/kimilti` · Katkıya açık /
 contributions welcome: [CONTRIBUTING.md](../CONTRIBUTING.md).
 
-Tek adımda (model + hareket; `forma` programı PATH'te olmalı ya da `--forma` ile verilmeli):
+Tek adımda (model + hareket; `sculta` programı PATH'te olmalı ya da `--sculta` ile verilmeli):
 
 ```sh
 kimilti build examples/hazir.kimilti -o hazir.glb --gif hazir.gif        # tek dosya: model, '--- hareket ---', hareket
@@ -28,7 +28,7 @@ kımıltı, Forma'yı ayrı bir program olarak çalıştırır ve yalnızca onun
 İki adımda:
 
 ```sh
-forma eval --scene -o oda.glb examples/oda.forma
+sculta eval --scene -o oda.glb examples/oda.forma
 kimilti anim oda.glb examples/oda.kpr -o oda_hareketli.glb -p onizleme.png --gif onizleme.gif
 ```
 
@@ -56,7 +56,7 @@ masa: ölçekle 1 1.15, 3..4, sek, menteşe=alt
 - Klipler: `klip bekle`, `klip selamla`, `klip tara` ile aynı dosyaya ayrı animasyonlar yazılır; oyun motoru hangisini isterse onu oynatır. `--clip selamla` önizlemeyi o klipten çizer. Örnek: `examples/robot_klipler.kpr`.
 - Bağlı parçalar varsayılan olarak ebeveyniyle buluştukları yerden (eklemden) döner; menteşe yazmak gerekmez.
 - Esnek deri: tek parça bir gövde kemiklerle bükülür. `kemik ust_kol (0,0,1.1) (1.35,0,1.1)`, `kemik on_kol (1.35,0,1.1) (2.7,0,1.1) -> ust_kol`, `deri kol: ust_kol on_kol` — ağırlıklar otomatik hesaplanır, kol dirsekten kıvrılır. Örnek: `examples/kol.kpr`, `examples/kol.gif`.
-- Kamera: forma-tr'nin `camera(...)` ile koyduğu kameralar da hareket ettirilebilir; `kam: bak araba` ile hep bir nesneye (ya da noktaya) bakar. `--camera kam` önizlemeyi o kameranın gözünden çizer. Örnek: `examples/pist_kamera.kpr`, `examples/pist_kamera.gif`.
+- Kamera: sculta-tr'nin `camera(...)` ile koyduğu kameralar da hareket ettirilebilir; `kam: bak araba` ile hep bir nesneye (ya da noktaya) bakar. `--camera kam` önizlemeyi o kameranın gözünden çizer. Örnek: `examples/pist_kamera.kpr`, `examples/pist_kamera.gif`.
 - Hareketli GIF önizleme (`--gif`, `--gif-fps`, `--gif-size`): döngüde oynar, telefonda da açılır. Örnekler: `examples/oda.gif`, `examples/pist.gif`.
 - Aynı girdi her zaman aynı baytları verir. Örnek sahne ~17 ms; program ~0,5 MB.
 

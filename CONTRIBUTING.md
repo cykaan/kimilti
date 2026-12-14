@@ -29,7 +29,7 @@ CI runs all of these and scans every commit for secrets.
 - `src/anim.rs`: motions, paths, walks and runs, chains, bones and skin
 - `src/beat.rs`: tempo, first beat and kick-drum detection for `--muzik`
 - `src/glb.rs`, `src/render.rs`, `src/gif.rs`: reading and writing `.glb`, the frame preview, the GIF
-- `src/build.rs`: `kimilti build`, which runs Forma-TR and then adds the motion
+- `src/build.rs`: `kimilti build`, which runs Sculta-TR and then adds the motion
 - `examples/`: scenes, scripts and the GIFs in the README
 - `tests/`: integration tests; `tools/make_songs.py` makes the sample songs from scratch
 - `docs/`: the [full guide](docs/REHBER.md)
@@ -42,8 +42,8 @@ CI runs all of these and scans every commit for secrets.
    English. If it needs a paragraph of options, it probably wants a better default.
 3. **Standard glTF only.** The output must play in Blender, Unity, Unreal, Godot and three.js
    without a plugin.
-4. **No code linking to Forma-TR.** kımıltı runs Forma-TR as a separate program and only reads the
-   `.glb` files it writes. Forma-TR is GPL; kımıltı stays MIT OR Apache-2.0.
+4. **No code linking to Sculta-TR.** kımıltı runs Sculta-TR as a separate program and only reads the
+   `.glb` files it writes. Sculta-TR is GPL; kımıltı stays MIT OR Apache-2.0.
 5. **Small and headless.** No GPU, no window, no network. If your change makes the binary noticeably
    bigger or slower, say so in the PR with the numbers.
 

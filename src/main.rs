@@ -4,13 +4,13 @@ use std::io::Read;
 use std::process::ExitCode;
 
 const HELP: &str = "\
-kımıltı (kimilti) — add motion to .glb scenes from a short script (companion to Forma-TR)
+kımıltı (kimilti) — add motion to .glb scenes from a short script (companion to Sculta-TR)
 
 USAGE:
   kimilti anim <scene.glb> <script.kpr|-> -o <out.glb> [-p preview.png] [--frames 8] [--cell 256]
              [--gif preview.gif] [--gif-fps 15] [--gif-size 320] [--camera <node>] [--clip <name>] [--muzik song.mp3|wav]
              [--zup|--yup] [--name kimilti] [--json] [--quiet]
-  kimilti build <model.forma> <motion.kpr> -o <out.glb> [same options as anim] [--forma <path>]
+  kimilti build <model.forma> <motion.kpr> -o <out.glb> [same options as anim] [--sculta <path>]
   kimilti build <model+motion.kimilti> -o <out.glb> ...   one file: Forma model, then a line
                                        '--- hareket ---', then the motion script
   kimilti nodes <scene.glb> [--json]     list the node names a script can move
@@ -138,7 +138,7 @@ fn run(args: &[String]) -> Result<(), Fail> {
                     "-g" | "--gif" => gif_path = Some(val(a)?),
                     "-c" | "--camera" | "--kamera" => opts.camera = Some(val(a)?),
                     "--clip" | "--klip" => opts.clip = Some(val(a)?),
-                    "--forma" if build => forma_path = Some(val(a)?),
+                    "--sculta" | "--forma" if build => forma_path = Some(val(a)?),
                     "--gif-fps" => {
                         gif_fps = val(a)?
                             .parse()

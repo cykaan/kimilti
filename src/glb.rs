@@ -227,8 +227,13 @@ impl Glb {
     /// output fed back in is still read as Forma's.
     pub fn from_forma(&self) -> bool {
         let a = &self.json["asset"];
-        let forma = |v: &Value| v.as_str().is_some_and(|g| g.starts_with("forma"));
-        a["extras"]["forma_yup"].as_bool().is_some()
+        // Sculta (Forma's new name) and Forma both write Z-up scripts out as Y-up glTF.
+        let forma = |v: &Value| {
+            v.as_str()
+                .is_some_and(|g| g.starts_with("sculta") || g.starts_with("forma"))
+        };
+        a["extras"]["sculta_yup"].as_bool().is_some()
+            || a["extras"]["forma_yup"].as_bool().is_some()
             || forma(&a["generator"])
             || forma(&a["extras"]["source_generator"])
     }

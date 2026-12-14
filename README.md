@@ -79,7 +79,7 @@ scratch by [`tools/make_songs.py`](tools/make_songs.py).
 
 ```text
 kimilti anim scene.glb motion.kpr -o out.glb      add motion to any .glb
-kimilti build model.forma motion.kpr -o out.glb   model with Forma-TR, then move it
+kimilti build model.forma motion.kpr -o out.glb   model with Sculta-TR, then move it
 kimilti build both.kimilti -o out.glb             model and motion in one file
 kimilti nodes scene.glb                           the parts a script can move
 kimilti tempo song.mp3                            a song's tempo and first beat
@@ -91,8 +91,8 @@ example and option: [the full guide](docs/REHBER.md) (Turkish and English).
 
 ## What it won't do
 
-- **It isn't a modelling tool.** Shapes come from [Forma-TR](https://github.com/cykaan/forma-tr)
-  or any `.glb`. kımıltı runs Forma-TR as a separate program and only reads the `.glb` it writes.
+- **It isn't a modelling tool.** Shapes come from [Sculta-TR](https://github.com/cykaan/sculta-tr)
+  or any `.glb`. kımıltı runs Sculta-TR as a separate program and only reads the `.glb` it writes.
 - **It doesn't capture motion.** No video-to-animation and no mocap: motion is what you write.
 - **It isn't a game engine.** It writes standard glTF animation; your engine plays it.
 
@@ -106,8 +106,8 @@ the script line. New ready-made moves are the most welcome contribution of all
 cargo install --git https://github.com/cykaan/kimilti
 ```
 
-`kimilti build` also needs the `forma` program from [Forma-TR](https://github.com/cykaan/forma-tr)
-on your PATH (or `--forma <path>`); `kimilti anim` needs nothing else. Formerly called *kipir*:
+`kimilti build` also needs the `sculta` program from [Sculta-TR](https://github.com/cykaan/sculta-tr)
+on your PATH (or `--sculta <path>`); `kimilti anim` needs nothing else. Formerly called *kipir*:
 the old command still works in this release, with a notice.
 
 ## Standing on
@@ -121,7 +121,7 @@ program an agent drives. It had no motion; kımıltı started there. And
 
 Made in Türkiye 🇹🇷 by [Kaan](https://github.com/cykaan) ([@themightybok](https://x.com/themightybok)),
 who also makes [Fl0wers](https://github.com/cykaan/fl0wers) (real cities as game levels) and
-[Forma-TR](https://github.com/cykaan/forma-tr) (3D modelling for agents, Turkish first).
+[Sculta-TR](https://github.com/cykaan/sculta-tr) (3D modelling for agents, Turkish first).
 
 The `.glb`, `.gif` and `.mp4` files you make are yours. Credit is never required, but a
 "Made with kımıltı" line makes my day:

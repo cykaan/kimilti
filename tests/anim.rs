@@ -704,7 +704,7 @@ fn combined_file_splits_at_the_motion_line() {
 
 #[test]
 fn build_runs_forma_when_available() {
-    // Only where Forma-TR is installed (CI may not have it).
+    // Only where Sculta-TR is installed (CI may not have it).
     let Ok(forma) = kimilti::build::find_forma(None) else {
         return;
     };
@@ -1218,4 +1218,25 @@ fn gif_carries_a_comment_and_credit_note_reads_right() {
     assert!(gif.windows(block.len()).any(|w| w == block.as_slice()));
     assert!(kimilti::credit::note(true).contains("kımıltı"));
     assert!(kimilti::credit::note(false).contains("Made with kımıltı"));
+}
+
+#[test]
+fn sculta_files_are_recognised_like_forma_files() {
+    // Forma was renamed Sculta: its files say "sculta-core" and carry `sculta_yup`.
+    for asset in [
+        json!({"version": "2.0", "generator": "sculta-core 0.4"}),
+        json!({"version": "2.0", "generator": "x", "extras": {"sculta_yup": true}}),
+        json!({"version": "2.0", "generator": "forma-core 0.4"}),
+    ] {
+        let g = Glb {
+            json: json!({ "asset": asset }),
+            bin: Vec::new(),
+        };
+        assert!(g.from_forma(), "{}", g.json);
+    }
+    let g = Glb {
+        json: json!({"asset": {"version": "2.0", "generator": "blender"}}),
+        bin: Vec::new(),
+    };
+    assert!(!g.from_forma());
 }
