@@ -1,18 +1,21 @@
-[![A figure walks a curved path, then breaks into a run, animated by kımıltı from a few lines of text](examples/kos_tur.gif)](examples/kos_tur.gif)
+<p align="center">
+  <img src="assets/logo.png" alt="kımıltı: a little cube with a sprout on top, hopping along an animation curve" width="260">
+</p>
 
-# kımıltı
+<h1 align="center">kımıltı</h1>
 
-*kımıltı: Turkish for the faintest movement, the first sign that something is alive.*
+<p align="center"><em>kımıltı: Turkish for the faintest movement, the first sign that something is alive.</em></p>
 
-## Your scene sat still. Now it moves.
-
-**Sahneye bir satırla hareket.** A tiny tool that adds motion to `.glb` scenes from a few lines of
+<p align="center"><strong>Your scene sat still. Now it moves.</strong><br>
+<b>Sahneye bir satırla hareket.</b> A tiny tool that adds motion to <code>.glb</code> scenes from a few lines of
 text, Turkish or English. Doors swing, wheels spin, figures walk, run and dance to your song.
-Made for AI agents and for people who'd rather write one line than learn a timeline editor.
+Made for AI agents and for people who'd rather write one line than learn a timeline editor.</p>
 
-[![CI](https://github.com/cykaan/kimilti/actions/workflows/ci.yml/badge.svg)](https://github.com/cykaan/kimilti/actions/workflows/ci.yml)
-[![License: MIT OR Apache-2.0](https://img.shields.io/badge/license-MIT%20OR%20Apache--2.0-blue)](#license)
-[![Made in Türkiye](https://img.shields.io/badge/made%20in-T%C3%BCrkiye-e30a17)](#made-in-türkiye)
+<p align="center">
+  <a href="https://github.com/cykaan/kimilti/actions/workflows/ci.yml"><img alt="CI" src="https://github.com/cykaan/kimilti/actions/workflows/ci.yml/badge.svg"></a>
+  <a href="#license"><img alt="License: MIT OR Apache-2.0" src="https://img.shields.io/badge/license-MIT%20OR%20Apache--2.0-blue"></a>
+  <a href="#made-in-türkiye"><img alt="Made in Türkiye" src="https://img.shields.io/badge/made%20in-T%C3%BCrkiye-e30a17"></a>
+</p>
 
 ```sh
 kimilti anim room.glb room.kpr -o room_moving.glb --gif room.gif
@@ -26,6 +29,8 @@ top:     zıpla 1.2, tekrar
 ```
 
 The door swings on its hinge, the fan spins, the ball bounces. That's the whole script.
+
+![A figure walks a curved path, then breaks into a run, animated by kımıltı from a few lines of text](examples/kos_tur.gif)
 
 The output is a standard glTF animation: Blender, Unity, Unreal, Godot and three.js play it.
 Agents check their own work from the frame-by-frame preview and the GIF.

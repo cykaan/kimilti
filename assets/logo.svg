@@ -1,0 +1,83 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" width="512" height="512">
+  <defs>
+    <radialGradient id="bg" cx="50%" cy="40%" r="70%">
+      <stop offset="0" stop-color="#E9FBF6"/>
+      <stop offset="0.6" stop-color="#B6EDE0"/>
+      <stop offset="1" stop-color="#7FD3C8"/>
+    </radialGradient>
+    <linearGradient id="top" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#FFC27A"/><stop offset="1" stop-color="#FFA552"/>
+    </linearGradient>
+    <linearGradient id="left" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#FF8A4C"/><stop offset="1" stop-color="#F26A2E"/>
+    </linearGradient>
+    <linearGradient id="right" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#E85F28"/><stop offset="1" stop-color="#C84B1C"/>
+    </linearGradient>
+    <filter id="blur"><feGaussianBlur stdDeviation="5"/></filter>
+  </defs>
+
+  <circle cx="256" cy="256" r="244" fill="url(#bg)"/>
+  <circle cx="256" cy="256" r="244" fill="none" stroke="#1F2A44" stroke-width="10"/>
+
+  <!-- floor grid, like a 3D viewport -->
+  <g stroke="#5FB8AC" stroke-width="2" opacity="0.7">
+    <path d="M96 400 L416 400"/><path d="M120 430 L392 430"/><path d="M156 456 L356 456"/>
+    <path d="M256 372 L256 470"/><path d="M196 372 L172 470"/><path d="M316 372 L340 470"/>
+  </g>
+
+  <!-- the motion curve: where it jumped from, with keyframe diamonds -->
+  <path d="M96 392 C130 250 190 210 238 236" fill="none" stroke="#1F2A44" stroke-width="6" stroke-dasharray="2 14" stroke-linecap="round"/>
+  <g stroke="#1F2A44" stroke-width="5" stroke-linejoin="round">
+    <path d="M96 378 l14 14 -14 14 -14 -14z" fill="#FFD24A"/>
+    <path d="M150 262 l12 12 -12 12 -12 -12z" fill="#FFD24A"/>
+  </g>
+  <!-- where it will land -->
+  <path d="M300 236 C350 214 392 280 414 392" fill="none" stroke="#1F2A44" stroke-width="6" stroke-dasharray="2 14" stroke-linecap="round" opacity="0.35"/>
+  <path d="M414 378 l14 14 -14 14 -14 -14z" fill="none" stroke="#1F2A44" stroke-width="5" stroke-linejoin="round" opacity="0.35"/>
+
+  <!-- shadow on the floor, small because it is in the air -->
+  <ellipse cx="262" cy="408" rx="58" ry="13" fill="#1F2A44" opacity="0.22" filter="url(#blur)"/>
+
+  <!-- the cube, tilted mid-jump -->
+  <g transform="rotate(-10 262 240)">
+    <!-- motion lines under it -->
+    <g stroke="#1F2A44" stroke-width="6" stroke-linecap="round">
+      <path d="M214 352 v22"/><path d="M262 366 v26"/><path d="M310 352 v22"/>
+    </g>
+    <!-- isometric cube: top, left, right -->
+    <path d="M262 132 L346 178 L262 224 L178 178 Z" fill="url(#top)"/>
+    <path d="M178 178 L262 224 L262 340 L178 294 Z" fill="url(#left)"/>
+    <path d="M346 178 L262 224 L262 340 L346 294 Z" fill="url(#right)"/>
+    <path d="M262 132 L346 178 L346 294 L262 340 L178 294 L178 178 Z" fill="none" stroke="#1F2A44" stroke-width="8" stroke-linejoin="round"/>
+    <path d="M178 178 L262 224 L346 178 M262 224 L262 340" fill="none" stroke="#1F2A44" stroke-width="6" stroke-linejoin="round"/>
+    <!-- top shine -->
+    <path d="M214 176 L262 150" stroke="#FFF2D6" stroke-width="8" stroke-linecap="round" opacity="0.8"/>
+    <!-- a sprout on top: kımıltı, the first sign of life -->
+    <path d="M262 176 C262 158 264 146 270 136" stroke="#1F2A44" stroke-width="9" fill="none" stroke-linecap="round"/>
+    <path d="M262 176 C262 158 264 146 270 136" stroke="#3FA46A" stroke-width="4" fill="none" stroke-linecap="round"/>
+    <path d="M270 138 C282 120 302 118 312 126 C302 140 284 146 270 138 Z" fill="#5FC487" stroke="#1F2A44" stroke-width="5" stroke-linejoin="round"/>
+    <path d="M268 142 C256 128 238 128 230 136 C240 148 256 150 268 142 Z" fill="#46B272" stroke="#1F2A44" stroke-width="5" stroke-linejoin="round"/>
+
+    <!-- face on the left (front) side, skewed to the face plane -->
+    <g transform="matrix(1 0.548 0 1 0 0)">
+      <!-- eyes: one wide open, one winking open -->
+      <ellipse cx="205" cy="125" rx="10" ry="14" fill="#1F2A44"/>
+      <circle cx="208" cy="119" r="4" fill="#FFFFFF"/>
+      <ellipse cx="240" cy="125" rx="10" ry="14" fill="#1F2A44"/>
+      <circle cx="243" cy="119" r="4" fill="#FFFFFF"/>
+      <!-- blush -->
+      <ellipse cx="195" cy="150" rx="9" ry="5" fill="#FF5C7A" opacity="0.55"/>
+      <ellipse cx="250" cy="150" rx="9" ry="5" fill="#FF5C7A" opacity="0.55"/>
+      <!-- happy open mouth -->
+      <path d="M212 146 Q222 166 232 146 Z" fill="#1F2A44" stroke="#1F2A44" stroke-width="3" stroke-linejoin="round"/>
+      <path d="M216 152 Q222 160 228 152" fill="#FF7A8C"/>
+    </g>
+  </g>
+
+  <!-- tiny stars of joy -->
+  <g fill="#FFFFFF" stroke="#1F2A44" stroke-width="3" stroke-linejoin="round">
+    <path d="M384 140 l6 13 13 6 -13 6 -6 13 -6 -13 -13 -6 13 -6z"/>
+    <path d="M140 150 l4 9 9 4 -9 4 -4 9 -4 -9 -9 -4 9 -4z"/>
+  </g>
+</svg>
