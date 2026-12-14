@@ -34,11 +34,6 @@ Agents check their own work from the frame-by-frame preview and the GIF.
 | --- | --- | --- |
 | ![](examples/oda.gif) | ![](examples/pist_kamera.gif) | ![](examples/kol.gif) |
 
-> [!IMPORTANT]
-> **No crypto token.** kımıltı has no coin or token and never will. Any token that uses its
-> name or mine (on pump.fun or anywhere else) is not mine: I didn't make it, I don't endorse it,
-> and I take no money from it. Don't buy it.
-
 ## A real run
 
 Measured on 14 December 2026, release build, one 2.3 GHz cloud CPU core:
