@@ -4,7 +4,8 @@
 
 <h1 align="center">kımıltı</h1>
 
-<p align="center"><em>kımıltı: Turkish for the faintest movement, the first sign that something is alive.</em></p>
+<p align="center"><em>For everything that has been standing still for too long.<br>
+The first stir is all it takes.</em></p>
 
 <p align="center"><strong>Your scene sat still. Now it moves.</strong><br>
 <b>Sahneye bir satırla hareket.</b> A tiny tool that adds motion to <code>.glb</code> scenes from a few lines of
