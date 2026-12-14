@@ -24,3 +24,31 @@ jobs:
       - run: cargo fmt --all -- --check
       - run: cargo clippy --all-targets -- -D warnings
       - run: cargo test
+  with-sculta:
+    # The tests and examples that need Sculta-TR skip themselves without it; here they run.
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/checkout@v4
+        with:
+          repository: cykaan/sculta-tr
+          path: sculta-tr
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: actions/cache@v4
+        with:
+          path: |
+            ~/.cargo/registry
+            sculta-tr/target
+          key: sculta-tr-${{ hashFiles('sculta-tr/Cargo.lock') }}
+      - name: Build Sculta-TR
+        run: cargo build --release -p sculta-cli --manifest-path sculta-tr/Cargo.toml
+      - name: Tests with Sculta-TR on PATH
+        run: PATH="$PWD/sculta-tr/target/release:$PATH" cargo test --release
+      - name: kimilti build, with a .sculta and a .forma model
+        run: |
+          export PATH="$PWD/sculta-tr/target/release:$PATH"
+          cargo run --release -q -- build examples/oda.sculta examples/oda.kpr -o /tmp/a.glb
+          cp examples/oda.sculta /tmp/oda.forma
+          cargo run --release -q -- build /tmp/oda.forma examples/oda.kpr -o /tmp/b.glb
+          cargo run --release -q -- build examples/hazir.kimilti -o /tmp/c.glb
+          cmp /tmp/a.glb /tmp/b.glb

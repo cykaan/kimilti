@@ -731,7 +731,7 @@ fn build_runs_forma_when_available() {
     )
     .unwrap_err();
     assert!(
-        err.starts_with("model (forma):") && err.contains("empty result"),
+        err.starts_with("model (sculta):") && err.contains("empty result"),
         "{err}"
     );
 }

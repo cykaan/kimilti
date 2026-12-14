@@ -79,7 +79,7 @@ scratch by [`tools/make_songs.py`](tools/make_songs.py).
 
 ```text
 kimilti anim scene.glb motion.kpr -o out.glb      add motion to any .glb
-kimilti build model.forma motion.kpr -o out.glb   model with Sculta-TR, then move it
+kimilti build model.sculta motion.kpr -o out.glb   model with Sculta-TR, then move it
 kimilti build both.kimilti -o out.glb             model and motion in one file
 kimilti nodes scene.glb                           the parts a script can move
 kimilti tempo song.mp3                            a song's tempo and first beat

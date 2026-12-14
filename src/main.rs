@@ -10,8 +10,8 @@ USAGE:
   kimilti anim <scene.glb> <script.kpr|-> -o <out.glb> [-p preview.png] [--frames 8] [--cell 256]
              [--gif preview.gif] [--gif-fps 15] [--gif-size 320] [--camera <node>] [--clip <name>] [--muzik song.mp3|wav]
              [--zup|--yup] [--name kimilti] [--json] [--quiet]
-  kimilti build <model.forma> <motion.kpr> -o <out.glb> [same options as anim] [--sculta <path>]
-  kimilti build <model+motion.kimilti> -o <out.glb> ...   one file: Forma model, then a line
+  kimilti build <model.sculta|.forma> <motion.kpr> -o <out.glb> [same options as anim] [--sculta <path>]
+  kimilti build <model+motion.kimilti> -o <out.glb> ...   one file: Sculta model, then a line
                                        '--- hareket ---', then the motion script
   kimilti nodes <scene.glb> [--json]     list the node names a script can move
   kimilti tempo <song.mp3|wav> [--json]  find a song's tempo and first beat
@@ -190,11 +190,10 @@ fn run(args: &[String]) -> Result<(), Fail> {
                             .map_err(|_| fail("motion script is not UTF-8 text".into()))?,
                         std::path::Path::new(m).parent().map(|p| p.to_path_buf()),
                     ),
-                    _ => {
-                        return Err(usage(
-                            "build needs <model.forma> <motion.kpr>, or one combined file".into(),
-                        ))
-                    }
+                    _ => return Err(usage(
+                        "build needs <model.sculta> (or .forma) <motion.kpr>, or one combined file"
+                            .into(),
+                    )),
                 };
                 let dir = dir
                     .filter(|d| !d.as_os_str().is_empty())

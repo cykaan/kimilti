@@ -20,7 +20,7 @@ Tek adımda (model + hareket; `sculta` programı PATH'te olmalı ya da `--sculta
 
 ```sh
 kimilti build examples/hazir.kimilti -o hazir.glb --gif hazir.gif        # tek dosya: model, '--- hareket ---', hareket
-kimilti build examples/robot.forma examples/robot_klipler.kpr -o robot.glb
+kimilti build examples/robot.sculta examples/robot_klipler.kpr -o robot.glb
 ```
 
 kımıltı, Forma'yı ayrı bir program olarak çalıştırır ve yalnızca onun yazdığı `.glb` dosyasını okur; iki proje birbirinin koduna bağlı değildir.
@@ -28,7 +28,7 @@ kımıltı, Forma'yı ayrı bir program olarak çalıştırır ve yalnızca onun
 İki adımda:
 
 ```sh
-sculta eval --scene -o oda.glb examples/oda.forma
+sculta eval --scene -o oda.glb examples/oda.sculta
 kimilti anim oda.glb examples/oda.kpr -o oda_hareketli.glb -p onizleme.png --gif onizleme.gif
 ```
 
@@ -60,7 +60,7 @@ masa: ölçekle 1 1.15, 3..4, sek, menteşe=alt
 - Hareketli GIF önizleme (`--gif`, `--gif-fps`, `--gif-size`): döngüde oynar, telefonda da açılır. Örnekler: `examples/oda.gif`, `examples/pist.gif`.
 - Aynı girdi her zaman aynı baytları verir. Örnek sahne ~17 ms; program ~0,5 MB.
 
-Yol örneği: `examples/pist.forma` + `examples/pist.kpr` (pistte dönen araba, dalgalı rotada uçan kuş). Yol haritası: [ROADMAP.md](../ROADMAP.md).
+Yol örneği: `examples/pist.sculta` + `examples/pist.kpr` (pistte dönen araba, dalgalı rotada uçan kuş). Yol haritası: [ROADMAP.md](../ROADMAP.md).
 
 `kimilti spec` dilin tamamını yazdırır; `kimilti nodes sahne.glb` hareket ettirilebilecek parça adlarını listeler.
 

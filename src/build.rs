@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: MIT OR Apache-2.0
 // kımıltı (kimilti) — Copyright (C) 2026 Kaan (github.com/cykaan)
-//! `kimilti build`: model with Sculta-TR and animate with kımıltı in one step. Forma runs as a separate
+//! `kimilti build`: model with Sculta-TR and animate with kımıltı in one step. Sculta runs as a separate
 //! program (`sculta eval`); kımıltı only reads the `.glb` it writes, so the two stay independent.
 
 use std::path::{Path, PathBuf};

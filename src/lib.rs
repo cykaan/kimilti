@@ -309,8 +309,8 @@ pub fn node_names(glb_bytes: &[u8]) -> Result<Vec<String>, String> {
 
 /// The script language, short enough for an agent's context.
 pub const SPEC: &str = "\
-kımıltı (kimilti) script: one motion per line, Turkish or English keywords. Coordinates are Forma's (Z-up, metres)
-for Forma files, else the file's own. Every motion is relative to the node's rest pose.
+kımıltı (kimilti) script: one motion per line, Turkish or English keywords. Coordinates are Sculta's (Z-up, metres)
+for Sculta (and older Forma) files, else the file's own. Every motion is relative to the node's rest pose.
   süre|duration <s>            length of the animation (default: end of the last motion)
   klip|clip <name>             start a separate animation (walk, run, idle...); süre, fps and
                                motions below it belong to it. Preview one with --clip <name>

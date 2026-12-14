@@ -6,7 +6,7 @@
 - [x] Yol boyunca hareket: noktalardan geçen yumuşak eğri, sabit hız, `kapalı` döngü, `dön` ile yöne bakma
 - [x] Hareketli önizleme: döngüde oynayan GIF (`--gif`), ek kütüphane olmadan
 - [x] Kamera hareketi: kameralar yolda gezer, `bak` ile bir nesneyi/noktayı izler, `--camera` ile önizleme o kameradan
-- [x] sculta-tr ile tek adım: `kimilti build model.forma hareket.kpr` ya da tek `.kimilti` dosyası
+- [x] sculta-tr ile tek adım: `kimilti build model.sculta hareket.kpr` ya da tek `.kimilti` dosyası
 - [x] Hazır hareketler: `zıpla`, `salla`, `titre`, `nabız`
 - [x] Birden fazla animasyon: `klip ad` bölümleri ayrı glTF animasyonları olur; `--clip` ile önizleme
 - [x] Esnek deri (skinning): `kemik` + `deri`; otomatik ağırlıklar, standart glTF deri (Blender/Unity/Godot okur)
