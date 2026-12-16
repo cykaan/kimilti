@@ -27,7 +27,10 @@
 - [x] Aksiyon hareketleri: `nişan-al`, `ateş`, `gerile`, `yanla`, `tırman`, `yüz`; geri çekilirken ya da yanlarken ateş etme
 - [x] Godot: klipler Godot 4.5'te açılıp poz poz karşılaştırıldı; `klip yürü, döngü` orada kendiliğinden döner; `ateş 4` ile seri ateş
 - [x] `yuvarlan, yerinde`: oyunun taşıdığı karakter için; klipler Rustreal'in kendi koduyla da oynatılıp karşılaştırıldı
-- [x] Günlük hareketler: `otur`, `kucakla`, `kullan`, `it`, `çek`, `sinsi`, `fırlat`, `iç`, `kutla`, `kalk`
+- [x] Günlük hareketler: `otur`, `kucakla`, `kullan`, `it`, `çek`, `sinsi`, `fırlat`, `iç`, `kutla`, `doğrul`
+- [x] Oturma: `otur`, `otur, döngü` (nefes), `kalk`; istenen yükseklikte ya da yerde bağdaş; `bekle` ile uç uca bağlanır
+- [x] Klip bilgisi `.glb` içinde: döngü mü, ayakların hızı, önü, adım süresi, oturma yüksekliği (`extras.kimilti`)
+- [x] Eşya tutma: `tut`, `bırak`, `fırlat top`; tutarken yürüme, oturma, savurma
 
 ## Sırada (fikirler)
 1. **Sesli önizleme** — şarkıyı önizleme videosuna ekleme.

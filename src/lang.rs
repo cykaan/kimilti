@@ -249,7 +249,7 @@ pub struct Act {
     pub strides: f64,
     /// How many times it does its thing (`ateş 3`: three shots).
     pub times: u32,
-    /// Height of a leap; `None` = half a leg.
+    /// Height of a leap (`None` = half a leg), or of the seat (`None` = 0.45).
     pub height: Option<f64>,
     /// The figure's own front; `None` = +X.
     pub dir: Option<V3>,
@@ -260,6 +260,21 @@ pub struct Act {
     /// Played by the upper body only, over a walk or another move that is still going on
     /// (worked out when planning).
     pub over: bool,
+    /// The thing it is done with (`tut kutu`, `fırlat top`).
+    pub object: Option<String>,
+    /// Where a thrown thing lands, from where the figure stands.
+    pub toss: Option<V3>,
+    /// In one hand or both (`None` = by its size), and where, for one hand.
+    pub both: Option<bool>,
+    pub grip: Option<V3>,
+    /// Has it in hand from the beginning of the clip (`tut kutu, elde`): no move of its own.
+    pub held: bool,
+}
+
+impl Act {
+    pub(crate) fn repeats(&self, m: &Motion) -> bool {
+        m.repeat.is_some() || m.pingpong
+    }
 }
 
 /// A leg part reaching for its footholds on uneven ground.
@@ -736,6 +751,22 @@ fn parse_motion(
                 },
                 _ => 1,
             };
+            // A thing to do it with: `tut kutu`, `fırlat top (3,0,0)`.
+            let takes = match crate::act::ACTIONS[action].names[0] {
+                "tut" | "birak" if !beasts_only => Some(false),
+                "firlat" if !beasts_only => Some(true),
+                _ => None,
+            };
+            let (object, args) = match (takes, args) {
+                (Some(_), [name, rest @ ..]) if !is_vec(name) => {
+                    (Some(name.trim_matches('"').to_string()), rest)
+                }
+                (Some(false), _) => {
+                    return Err(format!("{verb} needs the name of a thing: {verb} kutu"))
+                }
+                _ => (None, args),
+            };
+            let travels = travels || takes == Some(true) && object.is_some();
             let distance = match args {
                 [d] if steps => {
                     let d = num(d).map_err(|_| {
@@ -775,7 +806,8 @@ fn parse_motion(
                 },
                 beasts_only,
                 limbs: Limbs::default(),
-                to,
+                to: to.filter(|_| object.is_none()),
+                toss: to.filter(|_| object.is_some()),
                 distance,
                 strides: 1.0,
                 times,
@@ -784,6 +816,10 @@ fn parse_motion(
                 left: false,
                 in_place: false,
                 over: false,
+                object,
+                both: None,
+                grip: None,
+                held: false,
             }))
         }
         other => {
@@ -1045,6 +1081,10 @@ fn act_option(kind: &mut Kind, key: &str, val: Option<&str>) -> Result<bool, Str
     let Kind::Act(a) = kind else {
         return Ok(false);
     };
+    let verb = match a.beasts_only {
+        true => "",
+        false => crate::act::ACTIONS[a.action].names[0],
+    };
     match (key, val) {
         ("sol" | "solak" | "left", None) => a.left = true,
         ("yerinde" | "in-place" | "inplace", None) => {
@@ -1054,12 +1094,32 @@ fn act_option(kind: &mut Kind, key: &str, val: Option<&str>) -> Result<bool, Str
             a.in_place = true;
         }
         ("yon" | "dir" | "direction", Some(v)) => a.dir = Some(axis(v)?),
-        ("yukseklik" | "height", Some(v)) if crate::act::ACTIONS[a.action].names[0] == "atla" => {
+        ("dongu" | "loop", None) if !a.beasts_only && crate::act::ACTIONS[a.action].sits => {
+            let seated = crate::act::find("oturmus").expect("in the table");
+            if !["otur", "oturmus"].contains(&crate::act::ACTIONS[a.action].names[0]) {
+                return Err("only otur/sit has döngü/loop".into());
+            }
+            a.action = seated;
+        }
+        ("yukseklik" | "height", Some(v))
+            if ["atla", "birak"].contains(&verb) || crate::act::ACTIONS[a.action].sits =>
+        {
             let h = num(v)?;
             if h < 0.0 {
                 return Err("yükseklik/height cannot be negative".into());
             }
             a.height = Some(h);
+        }
+        ("elde" | "in-hand" | "held", None) if verb == "tut" => a.held = true,
+        ("tek-el" | "tekel" | "one-hand" | "onehand", None) if a.object.is_some() => {
+            a.both = Some(false);
+        }
+        ("iki-el" | "ikiel" | "two-hands" | "twohands", None) if a.object.is_some() => {
+            a.both = Some(true);
+        }
+        ("kabza" | "grip", Some(v)) if a.object.is_some() => {
+            a.grip = Some(vec3(v)?);
+            a.both = Some(false);
         }
         (k, Some(v)) => return a.limbs.option(k, v),
         _ => return Ok(false),
@@ -1373,8 +1433,35 @@ pub fn parse_with(src: &str, song: Option<Tempo>) -> Result<Script, String> {
     Ok(sc)
 }
 
+/// `kalk` right after `öl` gets up from where that left the figure, not from a seat.
+fn up_from_the_ground(motions: &mut [Motion]) {
+    let named = |m: &Motion, name: &str| matches!(&m.kind, Kind::Act(a) if !a.beasts_only && crate::act::ACTIONS[a.action].names[0] == name);
+    for i in 0..motions.len() {
+        let m = &motions[i];
+        if !named(m, "kalk") || matches!(&m.kind, Kind::Act(a) if a.height.is_some()) {
+            continue;
+        }
+        // The last thing the same figure did.
+        let before = motions
+            .iter()
+            .filter(|o| o.node == m.node && o.start < m.start)
+            .filter(|o| matches!(o.kind, Kind::Act(_) | Kind::Walk(_)))
+            .max_by(|a, b| a.start.total_cmp(&b.start));
+        if before.is_some_and(|o| named(o, "ol")) {
+            if let Kind::Act(a) = &mut motions[i].kind {
+                a.action = crate::act::find("dogrul").expect("in the table");
+                a.verb = "dogrul".into();
+            }
+        }
+    }
+}
+
 /// Walks and moves of a figure learn its parts, and what kind of figure it is.
 pub(crate) fn join_figures(sc: &mut Script) -> Result<(), String> {
+    up_from_the_ground(&mut sc.motions);
+    for (_, c) in &mut sc.clips {
+        up_from_the_ground(&mut c.motions);
+    }
     let figures = std::mem::take(&mut sc.figures);
     let clips = sc.clips.iter_mut().flat_map(|(_, c)| &mut c.motions);
     for m in sc.motions.iter_mut().chain(clips) {

@@ -1464,7 +1464,7 @@ const PARTS: [&str; 10] = [
 
 #[test]
 fn every_move_is_smooth_stays_above_the_floor_and_comes_back() {
-    for a in kimilti::act::ACTIONS {
+    for a in kimilti::act::ACTIONS.iter().filter(|a| !a.reaches) {
         let verb = a.names[0];
         let n = 400;
         let p = Played::new(&format!("govde: {verb}"), n);
@@ -1473,9 +1473,13 @@ fn every_move_is_smooth_stays_above_the_floor_and_comes_back() {
             "{verb}: {}",
             p.seconds
         );
-        // Getting up is the one that ends other than it begins: standing.
+        // Getting up, from the ground or a seat, ends other than it begins: standing.
         let stand = Played::new("govde: atla", 1);
-        let first = if verb == "kalk" { &stand } else { &p };
+        let first = if ["kalk", "dogrul"].contains(&verb) {
+            &stand
+        } else {
+            &p
+        };
         let rest = |part: &str| first.at(0, part, SOLE);
         let mut moved = 0.0f64;
         for i in 0..=n {
@@ -1501,12 +1505,16 @@ fn every_move_is_smooth_stays_above_the_floor_and_comes_back() {
                 assert!(s[1] > -0.06, "{verb} #{i}: {shin} {s:?}");
             }
         }
-        assert!(moved > 0.1, "{verb} moves");
+        assert!(moved > if a.loops { 0.02 } else { 0.1 }, "{verb}: {moved}");
         // Ends standing as it began, at most further along; only dying stays down.
         for part in PARTS {
             let d = sub(p.at(n, part, SOLE), rest(part));
             if a.stays() {
-                assert!(p.at(n, "kafa", [0.5, 0.5, 0.5])[1] < 0.8, "lies down");
+                let most = if a.sits { 2.8 } else { 0.8 };
+                assert!(
+                    p.at(n, "kafa", [0.5, 0.5, 0.5])[1] < most,
+                    "{verb}: stays down"
+                );
             } else {
                 let far = a.travel.unwrap_or(0.0) * 2.0;
                 assert!(close(d, [far, 0.0, 0.0]), "{verb}: {part} off by {d:?}");
@@ -2261,7 +2269,7 @@ fn skeletons_play_the_moves() {
     };
     let o = [0.0; 3];
     let length = |a: V3, b: V3| len(sub(a, b));
-    for a in kimilti::act::ACTIONS {
+    for a in kimilti::act::ACTIONS.iter().filter(|a| !a.reaches) {
         let at = play(a.names[0], 120);
         for i in 0..=120 {
             // Bones keep their lengths.
@@ -2286,8 +2294,15 @@ fn skeletons_play_the_moves() {
             continue;
         }
         // It starts with its arms down at its sides, whatever pose it was made in (but for the
-        // one that starts lying down).
-        let starts = if a.names[0] == "kalk" { 120 } else { 0 };
+        // ones that start lying down or sitting).
+        if a.names[0] == "oturmus" {
+            continue;
+        }
+        let starts = if ["kalk", "dogrul"].contains(&a.names[0]) {
+            120
+        } else {
+            0
+        };
         let (shoulder, hand) = (at(starts, "LeftArm", o), at(starts, "LeftHand", o));
         assert!(
             shoulder[1] - hand[1] > 0.48 && hand[0] - shoulder[0] < 0.08,
@@ -2296,7 +2311,7 @@ fn skeletons_play_the_moves() {
         let standing = at(120, "Head", o)[1];
         assert!(
             if a.stays() {
-                standing < 0.5
+                standing < if a.sits { 1.25 } else { 0.5 }
             } else {
                 (standing - 1.55).abs() < 1e-3
             },
@@ -2518,7 +2533,7 @@ fn rolls_and_leaps_on_the_spot_for_a_game_that_moves_the_figure() {
 fn gets_up_from_where_it_fell() {
     for side in ["", ", sol"] {
         let fell = bones(&format!("adam: öl{side}"), 100);
-        let up = bones(&format!("adam: kalk{side}"), 400);
+        let up = bones(&format!("adam: doğrul{side}"), 400);
         let all = [
             "Hips",
             "Head",
@@ -2539,6 +2554,24 @@ fn gets_up_from_where_it_fell() {
         }
         assert!((up(400, "Head")[1] - 1.55).abs() < 1e-3);
     }
+}
+
+#[test]
+fn stands_up_from_wherever_it_is() {
+    // After a fall `kalk` is `doğrul`; after sitting, or by itself, it is from the seat.
+    let glb = |s: &str| {
+        let src = format!("{FIGURE}{s}");
+        animate(&figure(), &src, &Options::default()).unwrap().glb
+    };
+    let fell = |up: &str| glb(&format!("govde: öl, 0..1.4\ngovde: {up}, 1.4..3.4, devam"));
+    assert!(fell("kalk") == fell("doğrul"));
+    assert!(glb("govde: kalk") != glb("govde: doğrul"));
+    let sat = |up: &str| {
+        glb(&format!(
+            "govde: öl, 0..1\ngovde: otur, 1..3\ngovde: {up}, 3..4"
+        ))
+    };
+    assert!(sat("kalk") != sat("doğrul"));
 }
 
 #[test]
@@ -2572,6 +2605,358 @@ fn carries_while_walking_and_drinks_while_sitting() {
     let reach = len(sub(at(200, "RightHand"), at(200, "Head")));
     assert!(reach < 0.35, "hand at the mouth: {reach}");
     assert!(at(200, "Hips")[1] < 0.65, "still sitting");
+}
+
+/// A clip by itself: its name, its `extras.kimilti`, the nodes, and where each is in every frame.
+type Clip = (String, Value, Vec<String>, Vec<Vec<M4>>);
+
+fn clips(glb: &[u8], script: &str, n: usize) -> Vec<Clip> {
+    let opts = Options {
+        frames: 0,
+        ..Options::default()
+    };
+    let out = animate(glb, script, &opts).unwrap();
+    assert!(out.report.warnings.is_empty(), "{:?}", out.report.warnings);
+    let whole = Glb::parse(&out.glb).unwrap();
+    let all = whole.json["animations"].as_array().unwrap().clone();
+    all.into_iter()
+        .map(|a| {
+            let mut one = Glb::parse(&out.glb).unwrap();
+            let (name, facts) = (a["name"].clone(), a["extras"]["kimilti"].clone());
+            one.json["animations"] = Value::Array(vec![a]);
+            let (names, frames) = replay(&one.to_bytes(), n);
+            (name.as_str().unwrap().into(), facts, names, frames)
+        })
+        .collect()
+}
+
+#[test]
+fn sits_breathes_and_stands_up_as_one() {
+    let src = |how: &str| {
+        format!(
+            "figür adam: otomatik\nklip bekle, döngü\nsüre 3\nadam: bekle\n\
+             klip yürü, döngü\nadam: yürü\nklip otur\nadam: otur{how}\n\
+             klip oturmuş, döngü\nadam: otur{how}, döngü\nklip kalk\nadam: kalk{how}\n"
+        )
+    };
+    let turkish = animate(
+        &skeleton("mixamorig:"),
+        &src(", yükseklik=0.45"),
+        &Options::default(),
+    );
+    let english = animate(
+        &skeleton("mixamorig:"),
+        &src(", height=0.45")
+            .replace("adam: otur", "adam: sit")
+            .replace("adam: kalk", "adam: stand-up")
+            .replace(", döngü", ", loop"),
+        &Options::default(),
+    );
+    assert!(
+        turkish.unwrap().glb == english.unwrap().glb,
+        "the same in both languages"
+    );
+    for (how, seat) in [
+        (", yükseklik=0.45", 0.45),
+        ("", 0.45),
+        (", yükseklik=0.3, sol", 0.3),
+        (", yükseklik=0", 0.0),
+    ] {
+        let n = 200;
+        let all = clips(&skeleton("mixamorig:"), &src(how), n);
+        let names: Vec<_> = all.iter().map(|c| c.0.as_str()).collect();
+        assert_eq!(
+            names,
+            ["bekle_loop", "yürü_loop", "otur", "oturmuş_loop", "kalk"]
+        );
+        // Everything that is there at one moment: every joint and a point beside each.
+        let pose = |c: usize, i: usize| -> Vec<V3> {
+            all[c].3[i]
+                .iter()
+                .flat_map(|m| [m_point(m, [0.0; 3]), m_point(m, [5.0, 5.0, 0.0])])
+                .collect()
+        };
+        let joint = |c: usize, i: usize, b: &str| {
+            let k = all[c].2.iter().position(|x| x.ends_with(&format!(":{b}")));
+            m_point(&all[c].3[i][k.unwrap()], [0.0; 3])
+        };
+        let off = |a: Vec<V3>, b: Vec<V3>| {
+            let d = a.iter().zip(&b).map(|(a, b)| len(sub(*a, *b)));
+            d.fold(0.0, f64::max)
+        };
+        // Each clip starts where the one before it ends.
+        for (a, b, what) in [
+            (pose(0, 0), pose(2, 0), "bekle - otur"),
+            (pose(2, n), pose(3, 0), "otur - oturmuş"),
+            (pose(3, n), pose(3, 0), "oturmuş - itself"),
+            (pose(3, n), pose(4, 0), "oturmuş - kalk"),
+            (pose(4, n), pose(0, 0), "kalk - bekle"),
+        ] {
+            let d = off(a, b);
+            assert!(d < 0.01, "{how}: {what}: {d}");
+        }
+        let breath = (0..=n)
+            .map(|i| len(sub(joint(3, i, "Head"), joint(3, 0, "Head"))))
+            .fold(0.0, f64::max);
+        assert!((0.003..0.1).contains(&breath), "{how}: breathes {breath}");
+        for c in &all[2..] {
+            assert_eq!(c.1["seat"], seat, "{how}");
+            assert_eq!(c.1["speed"], 0.0);
+        }
+        assert!(all[0].1["seat"].is_null() && all[1].1["seat"].is_null());
+        let hip = joint(2, n, "LeftUpLeg");
+        if seat > 0.0 {
+            assert!((hip[1] - seat).abs() < 0.01, "{how}: hips at {hip:?}");
+            for c in 2..5 {
+                for i in 0..=n {
+                    for f in ["LeftFoot", "RightFoot"] {
+                        let d = len(sub(joint(c, i, f), joint(0, 0, f)));
+                        assert!(d < 5e-3, "{how}: clip {c} #{i}: {f} moves {d}");
+                    }
+                }
+            }
+            if seat > 0.4 {
+                let knee = joint(2, n, "LeftLeg");
+                let (thigh, shin) = (sub(hip, knee), sub(joint(2, n, "LeftFoot"), knee));
+                let square = dot(thigh, shin) / (len(thigh) * len(shin));
+                assert!(square.abs() < 0.2, "{how}: knee {square}");
+            }
+        } else {
+            // Cross-legged: knees apart, one foot by the other.
+            let (l, r) = (joint(2, n, "LeftLeg"), joint(2, n, "RightLeg"));
+            assert!(
+                hip[1] < 0.2 && (l[0] - r[0]).abs() > 0.5,
+                "{hip:?} {l:?} {r:?}"
+            );
+            let feet = sub(joint(2, n, "LeftFoot"), joint(2, n, "RightFoot"));
+            assert!(feet[0].abs() < 0.35, "{feet:?}");
+        }
+        // The end of the right forearm, which has no bone for its hand.
+        let k = all[2].2.iter().position(|x| x.ends_with(":RightForeArm"));
+        let right = m_point(&all[2].3[n][k.unwrap()], [-24.0, 0.0, 0.0]);
+        for (hand, at, knee) in [
+            ("left", joint(2, n, "LeftHand"), "LeftLeg"),
+            ("right", right, "RightLeg"),
+        ] {
+            let d = len(sub(at, joint(2, n, knee)));
+            assert!(d < 0.25, "{how}: {hand} off its knee by {d}");
+        }
+    }
+    let e = |s: &str| {
+        let src = format!("figür adam: otomatik\nadam: {s}");
+        match animate(&skeleton("mixamorig:"), &src, &Options::default()) {
+            Err(e) => e,
+            Ok(_) => panic!("{s} is accepted"),
+        }
+    };
+    assert!(e("otur, yükseklik=2").contains("cannot sit"));
+    assert!(e("kalk, döngü").contains("only otur/sit"));
+}
+
+#[test]
+fn clips_say_how_fast_their_feet_go() {
+    // Any point of a foot that is on the ground, as it is played from the file.
+    let script = "figür adam: otomatik\nklip yürü, döngü\nadam: yürü\nklip koş, loop\nadam: koş\n\
+                  klip geri, döngü\nadam: gerile\nklip git\nadam: yürü (0,0,3)\nklip dur\nadam: bekle\n";
+    let n = 3000;
+    for (name, facts, names, frames) in clips(&skeleton("mixamorig:"), script, n) {
+        assert_eq!(facts["loop"], name.ends_with("_loop"));
+        assert_eq!(facts["front"], serde_json::json!([0.0, 0.0, 1.0]), "{name}");
+        let speed = facts["speed"].as_f64().unwrap();
+        if ["git", "dur"].contains(&name.as_str()) {
+            assert_eq!(speed, 0.0, "{name}");
+            assert_eq!(facts["step"].is_null(), name == "dur");
+            continue;
+        }
+        let step = facts["step"].as_f64().unwrap();
+        let k = |b: &str| names.iter().position(|x| x.ends_with(b)).unwrap();
+        let feet = [k(":LeftFoot"), k(":RightFoot")];
+        let sole = |i: usize, f: usize| m_point(&frames[i][feet[f]], [0.0; 3]);
+        // Height of the foot's joint when it stands.
+        let ground = 0.08;
+        // How many strides the clip holds: how often a foot swings ahead past the body.
+        let strides = (1..=n)
+            .filter(|&i| (sole(i - 1, 1)[2] < 0.0) != (sole(i, 1)[2] < 0.0))
+            .count() as f64
+            / 2.0;
+        let dt = strides * 2.0 * step / n as f64;
+        // A foot on the ground goes the other way from the figure; one swinging ahead over it
+        // does not count.
+        let ahead = if name.starts_with("geri") { -1.0 } else { 1.0 };
+        let (mut way, mut time) = (0.0, 0.0);
+        for i in 1..=n {
+            for f in 0..2 {
+                let (a, b) = (sole(i - 1, f), sole(i, f));
+                let back = (a[2] - b[2]) * ahead;
+                if a[1].max(b[1]) < ground + 0.02 && back > 0.0 {
+                    way += back;
+                    time += dt;
+                }
+            }
+        }
+        let real = way / time;
+        assert!(
+            (speed / real - 1.0).abs() < 0.05,
+            "{name}: says {speed}, goes {real}"
+        );
+    }
+}
+
+/// The figure made of cubes, with a crate, a stick and a ball lying before it.
+fn with_things() -> Vec<u8> {
+    let mut g = Glb::parse(&figure()).unwrap();
+    let mesh = g.json["nodes"][0]["mesh"].clone();
+    for (name, t, s) in [
+        ("kutu", [1.3, 0.0, 0.1], [0.8, 0.8, 0.8]),
+        ("sopa", [1.2, 0.0, 1.4], [2.0, 0.1, 0.1]),
+        ("top", [1.2, 0.0, 1.3], [0.4, 0.4, 0.4]),
+    ] {
+        let nodes = g.json["nodes"].as_array_mut().unwrap();
+        nodes.push(serde_json::json!({"name": name, "mesh": mesh, "translation": t, "scale": s}));
+        let n = nodes.len() - 1;
+        let roots = g.json["scenes"][0]["nodes"].as_array_mut().unwrap();
+        roots.push(n.into());
+    }
+    g.to_bytes()
+}
+
+/// Where the point `p` of a thing is, as another sees it.
+fn seen(p: &Played, i: usize, from: &str, part: &str, at: V3) -> V3 {
+    let k = p.names.iter().position(|n| n == from).unwrap();
+    m_point(&m_inverse(&p.frames[i][k]).unwrap(), p.at(i, part, at))
+}
+
+const MID: V3 = [0.5, 0.5, 0.5];
+
+#[test]
+fn takes_carries_and_puts_down_a_crate() {
+    let src = format!(
+        "{FIGURE}govde: tut kutu, 0..1.5\ngovde: yürü (4,0,0), 1.5..3.5, devam\n\
+         govde: bırak kutu, 3.5..5, devam, yükseklik=0.5"
+    );
+    let n = 500; // a hundredth of a second each
+    let p = Played::of(&with_things(), &src, n);
+    let start = [1.7, 0.4, 0.5];
+    for i in 0..=n {
+        let at = p.at(i, "kutu", MID);
+        if i <= 65 {
+            assert!(close(at, start), "#{i}: nobody has it yet {at:?}");
+        }
+        if (66..430).contains(&i) {
+            // Both hands on its sides.
+            for arm in ["so", "ro"] {
+                let hand = seen(&p, i, "kutu", arm, SOLE);
+                let off: f64 = (0..3)
+                    .map(|k| (hand[k] - hand[k].clamp(0.0, 1.0)).powi(2))
+                    .sum();
+                assert!(off.sqrt() * 0.8 < 0.25, "#{i}: {arm} off it {hand:?}");
+            }
+        }
+        if (145..350).contains(&i) {
+            let d = sub(
+                seen(&p, i, "govde", "kutu", MID),
+                seen(&p, 145, "govde", "kutu", MID),
+            );
+            assert!(len(d) < 0.01, "#{i}: carried still {d:?}");
+        }
+        if i > 0 {
+            let step = len(sub(at, p.at(i - 1, "kutu", MID)));
+            assert!(step < 0.09, "#{i}: jumps {step}");
+        }
+        for foot in ["sb", "rb"] {
+            let d = len(sub(p.at(i, foot, SOLE), p.at(0, foot, SOLE)));
+            assert!(i > 150 || d < 0.03, "#{i}: {foot} slides {d}");
+        }
+    }
+    // On the table it was put on, the right way up and in front of the figure, and left there.
+    let end = p.at(n, "kutu", MID);
+    assert!(
+        (end[1] - 0.9).abs() < 1e-6 && (end[2] - 0.5).abs() < 0.01,
+        "{end:?}"
+    );
+    assert!((5.5..6.5).contains(&end[0]), "{end:?}");
+    assert!(close(end, p.at(450, "kutu", MID)));
+    let up = sub(p.at(n, "kutu", [0.5, 1.0, 0.5]), end);
+    assert!(close(up, [0.0, 0.4, 0.0]), "{up:?}");
+}
+
+#[test]
+fn a_stick_swings_with_the_hand_and_a_ball_flies() {
+    let things = with_things();
+    let src = format!("{FIGURE}govde: tut sopa\ngovde: savur, 1.5..2.4");
+    let p = Played::of(&things, &src, 240);
+    for i in 144..=240 {
+        for q in [[0.0; 3], [1.0; 3]] {
+            let d = len(sub(
+                seen(&p, i, "ro", "sopa", q),
+                seen(&p, 144, "ro", "sopa", q),
+            ));
+            assert!(d < 0.02, "#{i}: slips in the hand by {d}");
+        }
+    }
+    let tip = |i: usize| p.at(i, "sopa", [1.0, 0.5, 0.5]);
+    let most = (150..=240).map(|i| tip(i)[1]).fold(0.0, f64::max);
+    assert!(most > 4.0, "swung overhead: {most}");
+    // Thrown: up, over and down onto where it was sent; the clip waits for it to land.
+    let src = format!("{FIGURE}govde: tut top\ngovde: fırlat top (9,0,1), 1.5..2.4");
+    let p = Played::of(&things, &src, 400);
+    assert!(p.seconds > 2.5, "{}", p.seconds);
+    let end = p.at(400, "top", MID);
+    assert!(close(end, [9.5, 0.2, 1.5]), "{end:?}");
+    for i in 1..=400 {
+        let step = len(sub(p.at(i, "top", MID), p.at(i - 1, "top", MID)));
+        assert!(step < 0.4, "#{i}: jumps {step}");
+    }
+}
+
+#[test]
+fn things_in_hand_from_the_start() {
+    let things = with_things();
+    let opts = Options::default();
+    // A walk with a crate loops; the same in English is the same file.
+    let tr = format!(
+        "{FIGURE}klip a, döngü\ngovde: tut kutu, elde\ngovde: yürü\nklip b\ngovde: bırak kutu"
+    );
+    let en = format!("{FIGURE}klip a, loop\ngovde: hold kutu, in-hand\ngovde: walk\nklip b\ngovde: put-down kutu");
+    let (tr, en) = (
+        animate(&things, &tr, &opts).unwrap(),
+        animate(&things, &en, &opts).unwrap(),
+    );
+    assert!(tr.glb == en.glb);
+    let walk = clips(
+        &things,
+        &format!("{FIGURE}klip a, döngü\ngovde: tut kutu, elde\ngovde: yürü"),
+        60,
+    );
+    let (_, facts, names, frames) = &walk[0];
+    assert!(facts["speed"].as_f64().unwrap() > 1.0, "{facts}");
+    let k = names.iter().position(|n| n == "kutu").unwrap();
+    assert!(m_point(&frames[0][k], MID)[1] > 2.0, "up in its arms");
+    assert!(close(
+        m_point(&frames[0][k], MID),
+        m_point(&frames[60][k], MID)
+    ));
+    let e = |s: &str| match animate(&things, &format!("{FIGURE}govde: {s}"), &opts) {
+        Err(e) => e,
+        Ok(_) => panic!("{s} is accepted"),
+    };
+    for (src, want) in [
+        ("tut", "name of a thing"),
+        ("tut masa", "masa"),
+        ("tut kafa", "part of the figure"),
+        ("tut kutu\ngovde: tut kutu, 2..3", "already held"),
+        ("tut kutu\ngovde: fırlat kutu, 2..3", "both hands"),
+    ] {
+        let got = e(src);
+        assert!(got.contains(want), "{src}: {got}");
+    }
+    let far = animate(
+        &things,
+        &format!("{FIGURE}govde: yürü (-5,0,0), 0..2\ngovde: tut kutu, 2..4, devam"),
+        &opts,
+    );
+    let far = far.unwrap().report.warnings;
+    assert!(far.iter().any(|w| w.contains("out of reach")), "{far:?}");
 }
 
 #[test]

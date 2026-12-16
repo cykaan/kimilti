@@ -15,6 +15,9 @@ use crate::rig::{Follow, Link};
 use serde_json::json;
 use std::sync::Arc;
 
+mod hold;
+use hold::Hold;
+
 /// One play of a motion on the timeline.
 #[derive(Debug, Clone)]
 struct Seg {
@@ -434,6 +437,10 @@ pub struct Plan {
     tracks: Vec<(usize, Track)>,
     /// Bones that follow a stand-in figure's parts (see `rig`).
     links: Vec<Link>,
+    /// What a game wants to know about the clip, written beside it (`extras.kimilti`).
+    info: serde_json::Value,
+    /// Things figures have in their hands.
+    holds: Vec<Hold>,
 }
 
 /// What the run did, for people and agents.
@@ -601,6 +608,7 @@ pub fn plan(glb: &Glb, script: &Script, zup: bool) -> Result<(Plan, Vec<String>)
         .motions
         .iter()
         .filter(|m| !matches!(m.repeat, Some(None)))
+        .filter(|m| !matches!(&m.kind, Kind::Act(a) if a.held))
     {
         let one = match &m.kind {
             Kind::Walk(w) => w.stride,
@@ -639,6 +647,8 @@ pub fn plan(glb: &Glb, script: &Script, zup: bool) -> Result<(Plan, Vec<String>)
     for m in &script.motions {
         match &m.kind {
             Kind::Walk(w) => motions.extend(expand_walk(glb, &nodes, m, w, script, duration, zup)?),
+            // In hand already: nothing to do for it.
+            Kind::Act(a) if a.held => {}
             Kind::Act(a) => motions.extend(expand_act(glb, &nodes, m, a, script, duration, zup)?),
             Kind::Beast(b) => motions.extend(expand_beast(&nodes, m, b, script, duration, zup)?),
             _ => motions.push(m.clone()),
@@ -977,16 +987,33 @@ pub fn plan(glb: &Glb, script: &Script, zup: bool) -> Result<(Plan, Vec<String>)
             tracks.len()
         ));
     }
-    Ok((
-        Plan {
-            nodes,
-            duration,
-            fps,
-            tracks,
-            links: Vec::new(),
-        },
-        warnings,
-    ))
+    let mut plan = Plan {
+        nodes,
+        duration,
+        fps,
+        tracks,
+        links: Vec::new(),
+        info: json!({"loop": script.looped, "speed": 0.0}),
+        holds: Vec::new(),
+    };
+    plan.add_holds(glb, script, zup, &mut warnings)?;
+    if script.duration.is_none() {
+        plan.duration = plan.duration.max(plan.landed());
+    }
+    if let Some(i) = plan.figure_info(glb, script, zup)? {
+        for (k, v) in i {
+            plan.info[k] = v;
+        }
+    }
+    Ok((plan, warnings))
+}
+
+/// A foot to watch: its node, the sole in it, the height it rests at, the length of its leg.
+type Foot = (usize, V3, f64, f64);
+
+/// Four decimals, which no one can see the difference of.
+fn short(v: f64) -> f64 {
+    (v * 1e4).round() / 1e4 + 0.0
 }
 
 /// Body offset of a walk `u` (0..1) of the way through: steady travel, and a dip at each step
@@ -1792,6 +1819,16 @@ fn floor_of(glb: &Glb, body: usize) -> Option<f64> {
     glb.json["nodes"][body]["extras"]["kimilti_floor"].as_f64()
 }
 
+/// Height of the seat a move sits on, in the scene's units: 0.45 if not told, or half a leg for a
+/// figure far from human size.
+fn seat_height(a: &Act, leg: f64) -> f64 {
+    a.height.unwrap_or(if (0.6..1.5).contains(&leg) {
+        0.45
+    } else {
+        0.5 * leg
+    })
+}
+
 /// A figure measured at rest, in the frame of its body's parent.
 fn performer(
     glb: &Glb,
@@ -1888,17 +1925,33 @@ fn performer(
     } else {
         rest.iter().map(Leg::length).fold(0.0, f64::max)
     };
-    Ok(Performer {
+    if let (true, Some(h), Some(l)) = (ACTIONS[a.action].sits, a.height, rest.first()) {
+        let most = (l.hip[1] - l.foot[1]) * len(m_dir(&frame(body), [0.0, 1.0, 0.0]));
+        if h > most {
+            return Err(format!(
+                "yükseklik/height={h} is higher than the figure's hips ({most:.2}); it cannot sit there"
+            ));
+        }
+    }
+    let floor = floor_of(glb, body).unwrap_or(rest.iter().map(|l| l.foot[1]).fold(lo[1], f64::min));
+    let mut who = Performer {
+        low: 1.0,
         action: a.action,
         left: a.left,
         front,
-        floor: floor_of(glb, body).unwrap_or(rest.iter().map(|l| l.foot[1]).fold(lo[1], f64::min)),
+        floor,
         legs: rest,
         arms: measured,
         hips,
         leg,
         height: a.height.unwrap_or(0.5 * leg),
         shape,
+        seat: if ACTIONS[a.action].sits {
+            let unit = len(m_dir(&frame(body), [0.0, 1.0, 0.0])).max(1e-12);
+            seat_height(a, leg * unit) / unit
+        } else {
+            0.0
+        },
         span: ACTIONS[a.action].seconds,
         strides: a.strides,
         times: a.times,
@@ -1907,7 +1960,9 @@ fn performer(
         } else {
             0.0
         },
-    })
+    };
+    hold::bend(glb, nodes, a, &frame(body), &mut who)?;
+    Ok(who)
 }
 
 /// Turns a `yürü` line into the body's walk plus a swing for each leg and arm (script coordinates).
@@ -2072,14 +2127,168 @@ fn active(segs: &[Seg], t: f64) -> Option<(&Seg, f64)> {
 }
 
 impl Plan {
+    /// What the clip's figure does, if it has one: its front, how fast its feet go over the ground
+    /// when it steps on the spot, how long a step takes, and how high it sits.
+    fn figure_info(
+        &self,
+        glb: &Glb,
+        script: &Script,
+        zup: bool,
+    ) -> Result<Option<Vec<(&'static str, serde_json::Value)>>, String> {
+        let figure = |m: &&Motion| match &m.kind {
+            Kind::Act(a) => !a.over && !a.held,
+            Kind::Walk(w) => !w.legs.is_empty() || w.dir.is_some(),
+            Kind::Beast(_) => true,
+            _ => false,
+        };
+        let Some(m) = script.motions.iter().find(figure) else {
+            return Ok(None);
+        };
+        let body = find_node(&self.nodes, &m.node)?;
+        let frame = self.nodes[body]
+            .parent
+            .map_or(M_ID, |p| rest_world(&self.nodes, p));
+        let front = match &m.kind {
+            Kind::Act(a) => front_of(a.dir, zup),
+            Kind::Walk(w) => front_of(w.dir, zup),
+            Kind::Beast(b) => front_of(b.dir, zup),
+            _ => return Ok(None),
+        };
+        let ahead = norm(m_dir(&frame, front));
+        let mut out = vec![("front", json!(ahead.map(short)))];
+        // One stride as it is played, after fitting a whole number of them into the clip.
+        let played = self.tracks.iter().find(|(i, _)| *i == body);
+        let Some(seg) =
+            played.and_then(|(_, t)| t.moves.iter().find(|s| s.start >= m.start - 1e-9))
+        else {
+            return Ok(Some(out));
+        };
+        let span = seg.end - seg.start;
+        let (stride, steps, legs, still) = match &seg.kind {
+            Kind::Walk(w) => (
+                span / f64::from(w.cycles.max(1)),
+                true,
+                [(&w.legs, &w.knees), (&w.arms, &w.elbows)],
+                w.path.is_none() && len(w.to) < 1e-9,
+            ),
+            Kind::Act(a) => (
+                span / a.strides.max(1.0),
+                ACTIONS[a.action].steps.is_some(),
+                [
+                    (&a.limbs.legs, &a.limbs.knees),
+                    (&a.limbs.arms, &a.limbs.elbows),
+                ],
+                a.distance.is_none(),
+            ),
+            Kind::Beast(b) => match &b.doing {
+                BeastDoing::Go(_, w) => (
+                    span / f64::from(w.cycles.max(1)),
+                    true,
+                    [
+                        (&b.limbs.legs, &b.limbs.knees),
+                        (&b.limbs.arms, &b.limbs.elbows),
+                    ],
+                    !goes(w),
+                ),
+                BeastDoing::Act(_) => return Ok(Some(out)),
+            },
+            _ => return Ok(Some(out)),
+        };
+        if let Kind::Act(a) = &seg.kind {
+            let action = &ACTIONS[a.action];
+            if action.sits {
+                let unit = len(m_dir(&frame, [0.0, 1.0, 0.0]));
+                let leg = match &seg.performer.as_deref() {
+                    Some(Show::Person(p)) => p.leg * unit,
+                    _ => 1.0,
+                };
+                out.push(("seat", json!(short(seat_height(a, leg)))));
+            }
+            if let (Some(s), true, Some(Show::Person(p))) =
+                (action.steps, still, seg.performer.as_deref())
+            {
+                // These keep time with the ground as they are made.
+                let unit = len(m_dir(&frame, front));
+                out.push(("speed", json!(short(s.stride * p.leg * unit / stride))));
+            }
+        } else if still {
+            let two = if matches!(seg.kind, Kind::Beast(_)) {
+                2
+            } else {
+                1
+            };
+            let unit = len(m_dir(&frame, [0.0, 1.0, 0.0]));
+            let mut feet: Vec<Foot> = Vec::new();
+            for pair in &legs[..two] {
+                let Some(rest) = rest_legs(glb, &self.nodes, body, (pair.0, pair.1), front)? else {
+                    continue;
+                };
+                for (k, l) in rest.iter().enumerate() {
+                    let name = pair.1.get(k).or(pair.0.get(k)).expect("measured by name");
+                    let i = find_node(&self.nodes, name)?;
+                    let back = m_inverse(&rest_world(&self.nodes, i)).unwrap_or(M_ID);
+                    let sole = m_point(&frame, l.foot);
+                    feet.push((i, m_point(&back, sole), sole[1], l.length() * unit));
+                }
+            }
+            out.push((
+                "speed",
+                json!(short(self.ground_speed(&feet, ahead, seg.start, stride))),
+            ));
+        }
+        if steps {
+            out.push(("step", json!(short(0.5 * stride))));
+        }
+        Ok(Some(out))
+    }
+
+    /// How fast the feet of a figure stepping on the spot go back over the ground while they are
+    /// on it, over one stride: a body moved that fast leaves each foot, step for step, where it
+    /// came down. Each foot is its node, the sole in it, where that rests on the ground, and the
+    /// length of its leg.
+    fn ground_speed(&self, feet: &[Foot], ahead: V3, start: f64, stride: f64) -> f64 {
+        const N: usize = 480;
+        let at = |i: usize| -> Vec<V3> {
+            let world = self.world_at(start + stride * i as f64 / N as f64);
+            feet.iter().map(|f| m_point(&world[f.0], f.1)).collect()
+        };
+        let places: Vec<Vec<V3>> = (0..=N).map(at).collect();
+        let (mut way, mut time) = (0.0, 0.0);
+        for w in places.windows(2) {
+            for (k, f) in feet.iter().enumerate() {
+                // A foot swinging ahead may brush the ground; it does not carry the body.
+                let down = w.iter().all(|p| p[k][1] < f.2 + 0.025 * f.3);
+                let back = -dot(sub(w[1][k], w[0][k]), ahead);
+                if down && back > 0.0 {
+                    way += back;
+                    time += stride / N as f64;
+                }
+            }
+        }
+        if time > 0.0 {
+            way / time
+        } else {
+            0.0
+        }
+    }
+
     /// Local transform of node `ni` at time `t` (rest transform for unanimated nodes).
     pub fn local_at(&self, ni: usize, t: f64) -> (V3, Q, V3) {
         let n = &self.nodes[ni];
         if let Some(l) = self.links.iter().find(|l| l.bone == ni) {
             return self.linked(l, t);
         }
-        let Some((_, tr)) = self.tracks.iter().find(|(i, _)| *i == ni) else {
-            return (n.t, n.r, n.s);
+        if let Some(m) = self.held_at(ni, t) {
+            let up = n.parent.map(|p| self.world_of(p, t));
+            let back = up.and_then(|m| m_inverse(&m)).unwrap_or(M_ID);
+            return m_decompose(&m_mul(&back, &m));
+        }
+        let own = self.tracks.iter().find(|(i, _)| *i == ni);
+        let still = Track::default();
+        let tr = match own {
+            Some((_, tr)) => tr,
+            None if self.holds.is_empty() => return (n.t, n.r, n.s),
+            None => &still,
         };
         let mut a = M_ID;
         if let Some((seg, u)) = active(&tr.moves, t) {
@@ -2135,6 +2344,10 @@ impl Plan {
                     seg.pivot,
                 ));
             }
+        }
+        if let Some((w, q, pivot)) = self.held_turn(ni, t) {
+            let under = turning.map_or(QI, |(q, _)| q);
+            turning = Some((q_lerp(under, q, w), pivot));
         }
         if let Some((q, pivot)) = turning {
             let r = m_trs([0.0; 3], q, [1.0; 3]);
@@ -2216,6 +2429,7 @@ impl Plan {
                         Doing::Going(g) => Some(g.raised(leg, u)),
                         _ => None,
                     },
+                    (_, Some(Show::Person(p))) => p.tucked(u).map(|x| x / 0.6),
                     _ => None,
                 }
             });
@@ -2266,6 +2480,7 @@ impl Plan {
                 ts.push(s.end - 1e-3);
             }
         }
+        ts.extend(self.held_times());
         ts.push(self.duration);
         ts.sort_by(f64::total_cmp);
         ts.dedup_by(|a, b| (*a - *b).abs() < 1e-6);
@@ -2348,7 +2563,10 @@ impl Plan {
             .or_insert_with(|| json!([]))
             .as_array_mut()
             .expect("array");
-        anims.push(json!({"name": name, "channels": channels, "samplers": samplers}));
+        anims.push(json!({
+            "name": name, "channels": channels, "samplers": samplers,
+            "extras": {"kimilti": self.info},
+        }));
         keys
     }
 

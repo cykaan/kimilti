@@ -71,8 +71,14 @@ Measured on 14 December 2026, release build, one 2.3 GHz cloud CPU core:
   strafe, always facing ahead), `tırman` (climb), `yüz` (swim). In place for a game engine, or
   `tırman 2` to go that far. Aim and shoot while backing away or strafing.
 - **Everyday moves.** `otur`, `kucakla`, `kullan`, `it`, `çek`, `sinsi`, `fırlat`, `iç`, `kutla`,
-  `kalk` (sit, carry, use, push, pull, sneak, throw, drink, cheer, get up). They combine: carry a
+  `kalk`, `doğrul` (sit, carry, use, push, pull, sneak, throw, drink, cheer, stand up, get up). They combine: carry a
   box while walking, drink while sitting, fall and get up again.
+- **Sitting that joins up.** `otur, yükseklik=0.45` sits down and stays, `otur, döngü` breathes in
+  the seat, `kalk` stands up into `bekle`; `yükseklik=0` sits cross-legged on the ground.
+- **Things in hand.** `tut kutu` bends and takes a crate with both hands, `bırak kutu` puts it on a
+  table, `tut kilic` then `savur` swings a sword, `fırlat top (3,0,0)` throws a ball that lands there.
+- **Facts for the engine.** Each animation carries `extras.kimilti`: whether it loops, how fast its
+  feet go (m/s), which way it faces, how long a step takes, how high it sits.
 - **Characters you already have.** One piece with a skeleton, from Mixamo or anywhere else:
   `figür adam: otomatik` finds the bones by their names and all the moves here work. Arms come
   down from any pose, feet stay level and still.
@@ -94,6 +100,8 @@ Measured on 14 December 2026, release build, one 2.3 GHz cloud CPU core:
 ![Aiming, shooting, backing up, strafing, climbing and swimming](examples/macera.gif)
 
 ![Sitting, carrying, pushing, sneaking, throwing, falling and getting up](examples/gunluk.gif)
+
+![Taking a crate to a table, swinging a sword, throwing a ball](examples/tasima.gif)
 
 ![Strafes, shoots, climbs a ladder and walks along the top of the wall](examples/macera_tirman.gif)
 

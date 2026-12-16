@@ -82,8 +82,13 @@ masa: ölçekle 1 1.15, 3..4, sek, menteşe=alt
   | `iç` | `drink` | elini ağzına götürüp içer ya da yer | 1.8 s |
   | `kutla` | `cheer` | iki kolunu havaya kaldırıp sevinir | 1.8 s |
   | `kucakla` | `carry` | iki koluyla önünde bir şey tutar; yürürken taşımak için | 1.5 s |
-  | `otur` | `sit` | arkasındaki, dizi yüksekliğinde bir yere oturur, kalkar | 2 s |
-  | `kalk` | `get-up` | `öl`'ün bıraktığı yerden ayağa kalkar | 2 s |
+  | `otur` | `sit` | arkasındaki yere oturur ve oturur hâlde kalır; `yükseklik=0` bağdaş kurar | 1.3 s |
+  | `otur, döngü` | `sit, loop` | oturduğu yerde nefes alıp verir | 3 s, döngü |
+  | `kalk` | `stand-up` | oturduğu yerden ayağa kalkar | 1.3 s |
+  | `doğrul` | `get-up` | `öl`'ün bıraktığı yerden ayağa kalkar | 2 s |
+  | `tut kutu` | `hold kutu` | eğilip önündeki nesneyi alır, elinde tutar | 1.5 s |
+  | `bırak kutu` | `put-down kutu` | elindekini önüne koyar | 1.5 s |
+  | `fırlat top (4,0,0)` | `throw top (4,0,0)` | elindekini fırlatır, nesne oraya düşer | 0.9 s + uçuş |
   | `it` | `push` | ağır bir şeye yaslanıp ite ite yürür | adımı 1.1 s, döngü |
   | `çek` | `pull` | ağır bir şeyi geri geri çeker | adımı 1.2 s, döngü |
   | `sinsi` | `sneak` | eğilip sessizce yürür | adımı 1.4 s, döngü |
@@ -98,7 +103,28 @@ masa: ölçekle 1 1.15, 3..4, sek, menteşe=alt
 
   `yuvarlan` tek başına yazılınca karakteri öne taşır; oyunda klip bitince karakter eski yerine döner. Karakteri oyun motoru taşıyacaksa `yuvarlan, yerinde` yaz: takla olduğu yerde atılır, klip süresince karakteri bacak boyunun yaklaşık 2,2 katı kadar ilerletmek oyunun işidir. `atla` mesafe yazılmazsa zaten yerindedir.
 
-  `otur, 0..10` on saniye oturtur; oturma yeri figürün dizi kadar yüksek ve bacak boyunun yarısı kadar arkasında olmalı. Düşüp kalkma: `adam: öl, 0..1.4` ve ardından `adam: kalk, 1.4..3.4, devam`; `öl, sol` ardından `kalk, sol` gelir. Elde bir şey taşımak için nesneyi ön kola bağla (`bağla kutu -> sag_on_kol`).
+  Oturma: `yükseklik=` kalçanın yerden kaç metre yukarıda duracağıdır (yazılmazsa 0.45). Ayaklar yerinde kalır, figür arkasındaki yere oturur. Klipler birbirine tam bağlanır: `bekle` → `otur` → `otur, döngü` → `kalk` → `bekle`. Hepsine aynı yüksekliği yaz:
+
+  ```text
+  klip otur
+  govde: otur, yükseklik=0.45
+  klip oturmuş, döngü
+  govde: otur, yükseklik=0.45, döngü
+  klip kalk
+  govde: kalk, yükseklik=0.45
+  ```
+
+  `otur, 0..10` aynı hızla oturur, on saniye dolana kadar oturur hâlde bekler. Düşüp kalkma: `adam: öl, 0..1.4` ve ardından `adam: doğrul, 1.4..3.4, devam`; `öl, sol` ardından `doğrul, sol` gelir. (`öl`'ün hemen ardından yazılan `kalk` da `doğrul` sayılır. Kendi klibinde tek başına yazılan `kalk` ise oturduğu yerden kalkmaktır.)
+
+  Eşya tutma: figür nesnenin tam önünde dursun (insan boyunda yaklaşık yarım metre); uzaksa program uyarır. `tut` ile `bırak` ya da `fırlat` arasında figür yürür, oturur, savurur; nesne elinde kalır.
+
+  ```text
+  govde: tut kutu, 0..1.5
+  govde: yürü (2,0,0), 1.5..3.5, devam
+  govde: bırak kutu, 3.5..5, devam, yükseklik=0.4
+  ```
+
+  Büyük nesneyi iki eliyle, küçük ya da uzun olanı (top, kılıç) tek eliyle tutar; `tek-el`, `iki-el` ve `sol` bunu değiştirir. Tek elde tutulan şey elle birlikte hareket eder: kılıcı `tut`, sonra `savur`. Uzun nesneyi kendine yakın ucundan tutar; başka yerinden tutsun istersen `kabza=(x,y,z)` ile nesnenin sahnedeki o noktasını yaz. `yükseklik=` nesnenin konacağı masanın yüksekliğidir. Oyun için elinde eşyayla dönen klip: `govde: tut kutu, elde` (baştan elindedir) ve altına `govde: yürü`. Kendi klibinde tek başına yazılan `bırak kutu` da nesneyi baştan elinde sayar. Örnek: `examples/tasima.kimilti`, `examples/tasima.gif`.
 
   `nişan-al`, `ateş`, `kucakla`, `iç`, `otur`, `savun` ve `çömel` daha uzun bir aralık alınca ağır çekime girmez, duruşu o kadar uzun tutar: `nişan-al, 0..5`. `ateş, 0..3` üç saniye boyunca nişan alıp sonunda ateş eder.
 
@@ -111,7 +137,7 @@ masa: ölçekle 1 1.15, 3..4, sek, menteşe=alt
 
   `tekme`, `çömel`, `yuvarlan`, `al` ve `öl` bacakları da kullandığı için bindirilemez; program uyarır ve sonraki hareket öncekinin yerini alır.
 
-  `sol` öteki eli ya da ayağı kullandırır, `0..0.4` gibi bir aralık hareketi hızlandırır ya da yavaşlatır, `tekrar` yineler, `devam` bir önceki hareketin bıraktığı yerden ve yönden sürdürür. Yere basan ayak kaymaz. `öl` ve `kalk` dışındaki hareketler ayakta başlar ve ayakta biter, bu yüzden klipler birbirine eklenir. `figür` satırı `yürü` ve `koş` için de geçerlidir. Çömelme ve atlama için iki parçalı bacak (`dizler=`) gerekir. Örnek: `examples/karakter.kimilti`, `examples/karakter.glb` (18 klip), `examples/karakter.gif`. Nişan, geri ve yan yürüme, tırmanma, yüzme: `examples/macera.kimilti`, `examples/macera.gif`, `examples/macera_tirman.gif`. Oturma, taşıma, itme, düşüp kalkma: `examples/gunluk.kimilti`, `examples/gunluk.gif`.
+  `sol` öteki eli ya da ayağı kullandırır, `0..0.4` gibi bir aralık hareketi hızlandırır ya da yavaşlatır, `tekrar` yineler, `devam` bir önceki hareketin bıraktığı yerden ve yönden sürdürür. Yere basan ayak kaymaz. `öl`, `doğrul`, `otur` ve `kalk` dışındaki hareketler ayakta başlar ve ayakta biter, bu yüzden klipler birbirine eklenir. `figür` satırı `yürü` ve `koş` için de geçerlidir. Çömelme ve atlama için iki parçalı bacak (`dizler=`) gerekir. Örnek: `examples/karakter.kimilti`, `examples/karakter.glb` (18 klip), `examples/karakter.gif`. Nişan, geri ve yan yürüme, tırmanma, yüzme: `examples/macera.kimilti`, `examples/macera.gif`, `examples/macera_tirman.gif`. Oturma, taşıma, itme, düşüp kalkma: `examples/gunluk.kimilti`, `examples/gunluk.gif`.
 - Hazır karakterler (tek parça, içi iskeletli; Mixamo ve benzerleri): tek satır yeter.
 
   ```text
@@ -147,6 +173,14 @@ masa: ölçekle 1 1.15, 3..4, sek, menteşe=alt
   *In English:* `energy` makes a motion bigger in the song's loud parts and smaller in its quiet ones; `kimilti tempo song.mp3` lists the parts it found.
 - Davula uyma: `kalp: nabız 0.35, davula` — şarkının her bas davul vuruşunda bir kez atar; vuruş ne kadar güçlüyse o kadar büyür. Düzenli vuruş ızgarası yerine şarkının kendi davul kalıbını izler (rap/trap'te 808 kalıbı gibi). `zıpla`, `nabız`, `salla`, `titre`, `git`, `döndür`, `ölçekle` ile çalışır; `--muzik` gerekir.
 - Yürüyüş örneği: `examples/yuru.kimilti`, `examples/yuru.gif`.
+- Oyun motorları için klip bilgisi: her animasyonun `extras.kimilti` alanında yazar.
+
+  ```text
+  { "loop": true, "speed": 1.42, "front": [1, 0, 0], "step": 0.5, "seat": 0.45 }
+  ```
+
+  `loop` klibin döngü olup olmadığı. `speed` yerinde yürüyen kliplerde (mesafesiz `yürü`, `koş`, `gerile`, `yanla`, `tırman`, `yüz`...) ayakların yerdeyken gittiği ortalama hız, saniyede metre: karakteri bu hızla yürütürsen adımlar yerinde durur. Yol alan ya da yürümeyen kliplerde 0. `front` figürün önü (.glb eksenlerinde, Y yukarı), `step` bir adımın saniyesi (yürümüyorsa yoktur), `seat` yalnız oturma ve kalkmada kalçanın yüksekliği.
+  *In English:* every animation says in `extras.kimilti` whether it loops, how fast its feet go over the ground (m/s, 0 unless it steps on the spot), which way the figure faces, how long a step takes and how high it sits.
 - Godot'ta kullanma: `.glb` dosyasını proje klasörüne sürükle, sahneye ekle. Klipler `AnimationPlayer` içinde kendi adlarıyla durur: `$adam/AnimationPlayer.play("yürü")`. Sürekli dönecek klipleri `klip yürü, döngü` diye yaz; Godot onu kendisi döndürür, adı yine `yürü` olur. glTF'de döngü bilgisi olmadığı için dosyada klibin adı `yürü_loop` yazılır; başka motorlarda bu adla görünür ve döngüyü orada açman gerekir. Godot 4.5 ile denendi.
   *In English:* drop the `.glb` into a Godot project. `clip walk, loop` is written as `walk_loop`, which Godot loops by itself and shows as `walk`. Tested with Godot 4.5.
 - Klipler: `klip bekle`, `klip selamla`, `klip tara` ile aynı dosyaya ayrı animasyonlar yazılır; oyun motoru hangisini isterse onu oynatır. `--clip selamla` önizlemeyi o klipten çizer. Örnek: `examples/robot_klipler.kpr`.

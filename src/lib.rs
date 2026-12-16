@@ -455,7 +455,17 @@ game character (one word each; each has its own length, a..b or a length changes
   nişan-al|take-aim (both hands out in front)   ateş|shoot [shots] (aims, shoots)
        given more time (a..b) these two, savun, çömel, otur, kucakla and iç hold the pose for longer
   kullan|use (a door, a switch)   fırlat|throw   iç|drink   kutla|cheer   kucakla|carry
-  otur|sit (on a seat behind it, knee high)   kalk|get-up (from where öl ends)
+  otur|sit [, yükseklik=0.45] (down onto a seat that high behind it, and stays; 0: cross-legged
+       on the ground)   otur, döngü|loop (sits and breathes)   kalk|stand-up [, yükseklik=0.45]
+       otur ends as the seated loop and kalk begin, kalk ends as bekle begins
+  doğrul|get-up (from where öl ends)
+  tut|hold THING (bends, takes it, comes up with it)   bırak|put-down THING [, yükseklik=..]
+       (in front of it, on something that high)   fırlat|throw THING [(dx,dy,dz)] (lands there,
+       from where the figure stands). The figure stands right in front of THING. In between it
+       walks, sits, swings... and keeps it. A big thing takes both hands and goes with the body;
+       a small or long one goes with one hand: tek-el|one-hand, iki-el|two-hands, sol|left,
+       kabza|grip=(x,y,z) (a point of it, where it lies). tut THING, elde|in-hand: has it from
+       the beginning, for a clip of its own (klip taşı, döngü)
   it|push [distance]   çek|pull [distance]   sinsi|sneak [distance]
   gerile|back-up [distance]   yanla|strafe [distance] (to its right; sol: left)
   tırman|climb [distance] (up a ladder)   yüz|swim [distance] (breaststroke)
@@ -463,7 +473,7 @@ game character (one word each; each has its own length, a..b or a length changes
        game that moves the character itself. These loop; tırman ends standing at that height.
        options: sol|left (other hand or foot), yön=x (the figure's front), tekrar, devam,
        yerinde|in-place (yuvarlan stays where it is, for a game that moves the figure), and
-       the parts as in yürü. Feet on the ground stay put. All but öl end standing, so the
+       the parts as in yürü. Feet on the ground stay put. All but öl and otur end standing, so the
        clips join up; write each in its own klip for a game engine.
        vur, savur, savun, sarsıl, selamla, kullan, fırlat, iç, kutla, kucakla, nişan-al and
        ateş started during any other move (yürü, koş, atla, bekle, otur, sinsi...) of the same body are played over it: arms, head and body do the move, the legs carry on.
