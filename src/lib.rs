@@ -156,18 +156,28 @@ pub fn animate(glb_bytes: &[u8], script_src: &str, opts: &Options) -> Result<Out
     if !script.motions.is_empty() || script.clips.is_empty() {
         clips.push((opts.name.clone(), &script));
     }
-    clips.extend(script.clips.iter().map(|(n, c)| (n.clone(), c)));
+    clips.extend(script.clips.iter().map(|(n, c)| {
+        // glTF cannot say that a clip loops. Godot goes by this ending (and takes it off).
+        let name = match c.looped && !n.to_lowercase().ends_with("loop") {
+            true => format!("{n}_loop"),
+            false => n.clone(),
+        };
+        (name, c)
+    }));
     let shown = match &opts.clip {
-        Some(want) => clips.iter().position(|(n, _)| n == want).ok_or_else(|| {
-            format!(
-                "no clip named '{want}' (clips: {})",
-                clips
-                    .iter()
-                    .map(|c| c.0.as_str())
-                    .collect::<Vec<_>>()
-                    .join(", ")
-            )
-        })?,
+        Some(want) => clips
+            .iter()
+            .position(|(n, _)| n == want || n.strip_suffix("_loop") == Some(want))
+            .ok_or_else(|| {
+                format!(
+                    "no clip named '{want}' (clips: {})",
+                    clips
+                        .iter()
+                        .map(|c| c.0.as_str())
+                        .collect::<Vec<_>>()
+                        .join(", ")
+                )
+            })?,
         None => 0,
     };
     let mut plans = Vec::with_capacity(clips.len());
@@ -201,7 +211,8 @@ pub fn animate(glb_bytes: &[u8], script_src: &str, opts: &Options) -> Result<Out
     }
     let mut written = Vec::new();
     for ((name, _), (plan, _)) in clips.iter().zip(&plans) {
-        written.push((name.clone(), plan.duration, plan.bake(&mut glb, name)));
+        let keys = plan.bake(&mut glb, name);
+        written.push((name.clone(), plan.duration, keys));
     }
     let (plan, warnings) = plans.swap_remove(shown);
     let view = match &opts.camera {
@@ -399,8 +410,9 @@ pub const SPEC: &str = "\
 kımıltı (kimilti) script: one motion per line, Turkish or English keywords. Coordinates are Sculta's (Z-up, metres)
 for Sculta (and older Forma) files, else the file's own. Every motion is relative to the node's rest pose.
   süre|duration <s>            length of the animation (default: end of the last motion)
-  klip|clip <name>             start a separate animation (walk, run, idle...); süre, fps and
-                               motions below it belong to it. Preview one with --clip <name>
+  klip|clip <name> [, döngü|loop]   start a separate animation (walk, run, idle...); süre, fps and
+                               motions below it belong to it. Preview one with --clip <name>. döngü: it goes
+                               round and round; written as <name>_loop, which Godot loops
   bağla|attach <child> -> <parent>   bone chain: the child moves and turns with the parent
   kemik|bone <name> (head) (tail) [-> <parent bone>]   a bone; it turns about its head
   deri|skin <part>: <bone> <bone> ...  bend one-piece <part> with these bones (weights automatic)
@@ -440,7 +452,7 @@ game character (one word each; each has its own length, a..b or a length changes
   tekme|kick   savun|block   sarsıl|hit (is hit)   öl|die (falls and stays down)
   çömel|crouch   selamla|wave   al|pickup (from the ground)
   atla|leap [(dx,dy,dz)] [, yükseklik=..]   yuvarlan|roll [(dx,dy,dz)]   turn to where they go
-  nişan-al|take-aim (both hands out in front)   ateş|shoot (aims, shoots)
+  nişan-al|take-aim (both hands out in front)   ateş|shoot [shots] (aims, shoots)
        given more time (a..b) these two, savun and çömel hold the pose for longer
   gerile|back-up [distance]   yanla|strafe [distance] (to its right; sol: left)
   tırman|climb [distance] (up a ladder)   yüz|swim [distance] (breaststroke)

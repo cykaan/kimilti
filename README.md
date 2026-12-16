@@ -81,6 +81,8 @@ Measured on 14 December 2026, release build, one 2.3 GHz cloud CPU core:
   `coşku` makes a motion grow in the chorus and calm down in the verse.
 - **Ready-made moves.** `zıpla`, `salla`, `titre`, `nabız`: one word each.
 - **Cameras.** Move a camera, make it look at a car (`bak araba`), preview through its eyes.
+- **Straight into Godot.** `klip yürü, döngü` (`clip walk, loop`) arrives as a clip that already
+  loops. Every move here was compared with Godot 4.5, pose by pose.
 - **Several clips in one file.** `klip bekle`, `klip selamla`: the game engine plays the one it
   wants.
 

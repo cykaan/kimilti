@@ -25,6 +25,7 @@
 - [x] Dört ayaklılar: at, kurt — `yürü`, `tırıs`, `koş` (dörtnal) ve `saldır`, `şahlan`, `ye`, `ulu`, `öl`...; rampa ve merdivende de ayaklar yere basar
 - [x] Hazır karakterler: `figür adam: otomatik` — iskeletli tek parça modeller (Mixamo vb.) bütün hareketleri oynar
 - [x] Aksiyon hareketleri: `nişan-al`, `ateş`, `gerile`, `yanla`, `tırman`, `yüz`; geri çekilirken ya da yanlarken ateş etme
+- [x] Godot: klipler Godot 4.5'te açılıp poz poz karşılaştırıldı; `klip yürü, döngü` orada kendiliğinden döner; `ateş 4` ile seri ateş
 
 ## Sırada (fikirler)
 1. **Sesli önizleme** — şarkıyı önizleme videosuna ekleme.

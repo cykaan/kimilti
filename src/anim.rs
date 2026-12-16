@@ -604,7 +604,7 @@ pub fn plan(glb: &Glb, script: &Script, zup: bool) -> Result<(Plan, Vec<String>)
     {
         let one = match &m.kind {
             Kind::Walk(w) => w.stride,
-            Kind::Act(a) => ACTIONS[a.action].seconds,
+            Kind::Act(a) => ACTIONS[a.action].lasts(a.times),
             Kind::Beast(b) => match &b.doing {
                 BeastDoing::Act(a) => beast::ACTIONS[a.action].seconds,
                 BeastDoing::Go(pace, _) => pace.seconds(),
@@ -1262,7 +1262,7 @@ fn layer_acts(nodes: &[Node], script: &Script, duration: f64) -> Option<Script> 
     let end = |m: &Motion| {
         let natural = match &m.kind {
             Kind::Walk(w) => w.stride,
-            Kind::Act(a) => ACTIONS[a.action].seconds,
+            Kind::Act(a) => ACTIONS[a.action].lasts(a.times),
             _ => 0.0,
         };
         let whole = script.duration.is_some().then_some(duration);
@@ -1353,7 +1353,7 @@ fn expand_act(
     let end = m.end.unwrap_or(if script.duration.is_some() {
         duration
     } else {
-        m.start + action.seconds
+        m.start + action.lasts(a.times)
     });
     base.end = Some(end);
     if action.loops && a.distance.is_none() && m.repeat.is_none() && end > m.start {
@@ -1900,6 +1900,7 @@ fn performer(
         shape,
         span: ACTIONS[a.action].seconds,
         strides: a.strides,
+        times: a.times,
         distance: if a.distance.is_some() {
             a.to.map_or(0.0, len)
         } else {
@@ -2298,7 +2299,9 @@ impl Plan {
             }
             let input: Vec<f32> = ts.iter().map(|&t| t as f32).collect();
             let in_acc = glb.push_floats(&input, "SCALAR", true);
-            let (mut tv, mut rv, mut sv) = (Vec::new(), Vec::new(), Vec::new());
+            let mut sv = Vec::new();
+            let mut places: Vec<V3> = Vec::with_capacity(ts.len());
+            let mut turns: Vec<Q> = Vec::with_capacity(ts.len());
             let mut prev: Q = QI;
             for (k, &t) in ts.iter().enumerate() {
                 let (tt, mut r, s) = self.local_at(ni, t);
@@ -2308,10 +2311,15 @@ impl Plan {
                     r = [-r[0], -r[1], -r[2], -r[3]];
                 }
                 prev = r;
-                tv.extend(tt.iter().map(|&v| v as f32));
-                rv.extend(r.iter().map(|&v| v as f32));
+                places.push(tt);
+                turns.push(r);
                 sv.extend(s.iter().map(|&v| v as f32));
             }
+            // A tenth of a degree, and less than a millimetre.
+            uneven(&ts, &mut turns, 0.1, q_angle, q_lerp);
+            uneven(&ts, &mut places, 0.0007, |a, b| len(sub(a, b)), lerp);
+            let tv: Vec<f32> = places.iter().flatten().map(|&v| v as f32).collect();
+            let rv: Vec<f32> = turns.iter().flatten().map(|&v| v as f32).collect();
             keys += ts.len();
             for (path, data, kind) in [
                 ("translation", &tv, "VEC3"),
@@ -2367,6 +2375,28 @@ impl Plan {
             warnings,
             clips: Vec::new(),
             tempo: None,
+        }
+    }
+}
+
+/// Where a part turns or goes back just as fast as it came (a knee at its highest, the body as a
+/// foot lands), starts the way back by `by` less. Godot's import compares only the speeds before
+/// and after a key and, when they are equal, leaves the key out: the knee would stop short.
+fn uneven<T: Copy>(
+    ts: &[f64],
+    keys: &mut [T],
+    by: f64,
+    far: impl Fn(T, T) -> f64,
+    between: impl Fn(T, T, f64) -> T,
+) {
+    // The last key stays: a clip ends where the next begins.
+    for k in 1..ts.len().saturating_sub(2) {
+        let (before, at, after) = (keys[k - 1], keys[k], keys[k + 1]);
+        let (come, go) = (far(before, at), far(at, after));
+        let speeds = come / (ts[k] - ts[k - 1]) - go / (ts[k + 1] - ts[k]);
+        let back = far(before, after) < 0.5 * (come + go);
+        if back && come.min(go) > 5.0 * by && speeds.abs() < 20.0 * by {
+            keys[k + 1] = between(after, at, by / go);
         }
     }
 }

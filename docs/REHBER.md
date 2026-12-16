@@ -78,7 +78,7 @@ masa: ölçekle 1 1.15, 3..4, sek, menteşe=alt
   | `selamla` | `wave` | el sallar | 1.8 s |
   | `al` | `pickup` | eğilip yerden alır | 1.5 s |
   | `nişan-al` | `take-aim` | iki eliyle silahı öne doğrultur, indirir | 1.5 s |
-  | `ateş` | `shoot` | nişan alıp ateş eder, silah geri teper | 0.9 s |
+  | `ateş` | `shoot` | nişan alıp ateş eder, silah geri teper; `ateş 4` art arda dört kez | 0.9 s, sonraki her atış 0.27 s |
   | `gerile` | `back-up` | önüne bakarak geri geri yürür | adımı 0.9 s, döngü |
   | `yanla` | `strafe` | önüne bakarak sağa yan yürür; `sol` ile sola | adımı 0.8 s, döngü |
   | `tırman` | `climb` | el el, ayak ayak merdivene tırmanır | adımı 1.1 s, döngü |
@@ -133,6 +133,8 @@ masa: ölçekle 1 1.15, 3..4, sek, menteşe=alt
   *In English:* `energy` makes a motion bigger in the song's loud parts and smaller in its quiet ones; `kimilti tempo song.mp3` lists the parts it found.
 - Davula uyma: `kalp: nabız 0.35, davula` — şarkının her bas davul vuruşunda bir kez atar; vuruş ne kadar güçlüyse o kadar büyür. Düzenli vuruş ızgarası yerine şarkının kendi davul kalıbını izler (rap/trap'te 808 kalıbı gibi). `zıpla`, `nabız`, `salla`, `titre`, `git`, `döndür`, `ölçekle` ile çalışır; `--muzik` gerekir.
 - Yürüyüş örneği: `examples/yuru.kimilti`, `examples/yuru.gif`.
+- Godot'ta kullanma: `.glb` dosyasını proje klasörüne sürükle, sahneye ekle. Klipler `AnimationPlayer` içinde kendi adlarıyla durur: `$adam/AnimationPlayer.play("yürü")`. Sürekli dönecek klipleri `klip yürü, döngü` diye yaz; Godot onu kendisi döndürür, adı yine `yürü` olur. glTF'de döngü bilgisi olmadığı için dosyada klibin adı `yürü_loop` yazılır; başka motorlarda bu adla görünür ve döngüyü orada açman gerekir. Godot 4.5 ile denendi.
+  *In English:* drop the `.glb` into a Godot project. `clip walk, loop` is written as `walk_loop`, which Godot loops by itself and shows as `walk`. Tested with Godot 4.5.
 - Klipler: `klip bekle`, `klip selamla`, `klip tara` ile aynı dosyaya ayrı animasyonlar yazılır; oyun motoru hangisini isterse onu oynatır. `--clip selamla` önizlemeyi o klipten çizer. Örnek: `examples/robot_klipler.kpr`.
 - Bağlı parçalar varsayılan olarak ebeveyniyle buluştukları yerden (eklemden) döner; menteşe yazmak gerekmez.
 - Esnek deri: tek parça bir gövde kemiklerle bükülür. `kemik ust_kol (0,0,1.1) (1.35,0,1.1)`, `kemik on_kol (1.35,0,1.1) (2.7,0,1.1) -> ust_kol`, `deri kol: ust_kol on_kol` — ağırlıklar otomatik hesaplanır, kol dirsekten kıvrılır. Örnek: `examples/kol.kpr`, `examples/kol.gif`.

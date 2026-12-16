@@ -68,6 +68,11 @@ pub fn q_rot(q: Q, v: V3) -> V3 {
     add(add(v, scale(t, q[3])), cross(u, t))
 }
 /// From `a` to `b` the short way, `t` (0..1) of the way.
+/// Angle between two turns, in degrees.
+pub fn q_angle(a: Q, b: Q) -> f64 {
+    let [x, y, z, _] = q_mul([-a[0], -a[1], -a[2], a[3]], b);
+    2.0 * len([x, y, z]).min(1.0).asin().to_degrees()
+}
 pub fn q_lerp(a: Q, b: Q, t: f64) -> Q {
     let near = (0..4).map(|k| a[k] * b[k]).sum::<f64>();
     let s = if near < 0.0 { -t } else { t };

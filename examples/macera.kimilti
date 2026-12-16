@@ -35,23 +35,26 @@ govde: nişan-al
 klip ateş
 govde: ateş
 
-klip gerile
+klip seri_ateş
+govde: ateş 4
+
+klip gerile, döngü
 govde: gerile
 
-klip yanla
+klip yanla, döngü
 govde: yanla
 
-klip yanla_sol
+klip yanla_sol, döngü
 govde: yanla, sol
 
-klip tırman
+klip tırman, döngü
 govde: tırman
 
-klip yüz
+klip yüz, döngü
 govde: yüz
 
 # Geri çekilirken ateş eder: bacaklar geriler, kollar nişan alıp ateşler.
-klip gerile_ateş
+klip gerile_ateş, döngü
 süre 2.7
 govde: gerile
 govde: ateş, 0.5..2.2
