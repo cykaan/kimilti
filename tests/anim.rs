@@ -1473,7 +1473,10 @@ fn every_move_is_smooth_stays_above_the_floor_and_comes_back() {
             "{verb}: {}",
             p.seconds
         );
-        let rest = |part: &str| p.at(0, part, SOLE);
+        // Getting up is the one that ends other than it begins: standing.
+        let stand = Played::new("govde: atla", 1);
+        let first = if verb == "kalk" { &stand } else { &p };
+        let rest = |part: &str| first.at(0, part, SOLE);
         let mut moved = 0.0f64;
         for i in 0..=n {
             for part in PARTS {
@@ -1526,6 +1529,12 @@ fn standing_feet_do_not_slide_in_a_move() {
         ("çömel", &["sb", "rb"]),
         ("selamla", &["sb", "rb"]),
         ("al", &["sb", "rb"]),
+        ("otur", &["sb", "rb"]),
+        ("fırlat", &["sb", "rb"]),
+        ("kutla", &["sb", "rb"]),
+        ("kullan", &["sb", "rb"]),
+        ("iç", &["sb", "rb"]),
+        ("kucakla", &["sb", "rb"]),
     ] {
         let p = Played::new(&format!("govde: {verb}"), 200);
         for foot in feet {
@@ -2276,8 +2285,10 @@ fn skeletons_play_the_moves() {
             }
             continue;
         }
-        // It starts with its arms down at its sides, whatever pose it was made in.
-        let (shoulder, hand) = (at(0, "LeftArm", o), at(0, "LeftHand", o));
+        // It starts with its arms down at its sides, whatever pose it was made in (but for the
+        // one that starts lying down).
+        let starts = if a.names[0] == "kalk" { 120 } else { 0 };
+        let (shoulder, hand) = (at(starts, "LeftArm", o), at(starts, "LeftHand", o));
         assert!(
             shoulder[1] - hand[1] > 0.48 && hand[0] - shoulder[0] < 0.08,
             "{hand:?}"
@@ -2362,6 +2373,9 @@ fn steps_back_and_aside_keep_planted_feet_and_the_way_it_faces() {
     for (line, to) in [
         ("gerile 2", [0.0, 0.0, -2.0]),
         ("yanla 2", [-2.0, 0.0, 0.0]),
+        ("it 2", [0.0, 0.0, 2.0]),
+        ("pull 2", [0.0, 0.0, -2.0]),
+        ("sinsi 2", [0.0, 0.0, 2.0]),
         ("strafe 2, left", [2.0, 0.0, 0.0]),
     ] {
         let at = bones(&format!("adam: {line}"), n);
@@ -2498,6 +2512,66 @@ fn rolls_and_leaps_on_the_spot_for_a_game_that_moves_the_figure() {
     for src in ["a: yuvarlan (2,0,0), yerinde", "a: gerile 2, in-place"] {
         assert!(parse(src).unwrap_err().contains("goes nowhere"), "{src}");
     }
+}
+
+#[test]
+fn gets_up_from_where_it_fell() {
+    for side in ["", ", sol"] {
+        let fell = bones(&format!("adam: öl{side}"), 100);
+        let up = bones(&format!("adam: kalk{side}"), 400);
+        let all = [
+            "Hips",
+            "Head",
+            "LeftHand",
+            "RightHand",
+            "LeftFoot",
+            "RightFoot",
+        ];
+        for b in all {
+            let off = len(sub(fell(100, b), up(0, b)));
+            assert!(off < 1e-3, "{side} {b}: {off}");
+            // No jolt on the way (the file has 30 poses a second, 2 s long).
+            for i in 1..=400 {
+                let step = len(sub(up(i, b), up(i - 1, b)));
+                assert!(step < 0.03, "{side} {b} #{i}: {step}");
+                assert!(up(i, b)[1] > -0.02, "{side} {b} #{i} under the floor");
+            }
+        }
+        assert!((up(400, "Head")[1] - 1.55).abs() < 1e-3);
+    }
+}
+
+#[test]
+fn sits_as_high_as_its_knees_for_as_long_as_told() {
+    let at = bones("adam: otur, 0..8", 800);
+    let knee = at(0, "LeftLeg")[1];
+    for i in 100..700 {
+        let hips = at(i, "Hips");
+        let above = at(i, "LeftUpLeg")[1] - knee;
+        assert!(above.abs() < 0.08, "#{i}: {above}");
+        assert!(hips[2] < -0.3, "on a seat behind it: {hips:?}");
+        for foot in ["LeftFoot", "RightFoot"] {
+            assert!(len(sub(at(i, foot), at(0, foot))) < 5e-3, "#{i} {foot}");
+        }
+    }
+}
+
+#[test]
+fn carries_while_walking_and_drinks_while_sitting() {
+    let plain = bones("süre 2\nadam: yürü", 200);
+    let both = bones("süre 2\nadam: yürü\nadam: kucakla, 0.2..1.8", 200);
+    for i in 0..=200 {
+        for foot in ["LeftFoot", "RightFoot"] {
+            assert!(len(sub(plain(i, foot), both(i, foot))) < 5e-3, "#{i}");
+        }
+    }
+    for hand in ["LeftHand", "RightHand"] {
+        assert!(sub(both(100, hand), both(100, "Hips"))[2] > 0.25, "{hand}");
+    }
+    let at = bones("adam: otur, 0..4\nadam: iç, 1..3", 400);
+    let reach = len(sub(at(200, "RightHand"), at(200, "Head")));
+    assert!(reach < 0.35, "hand at the mouth: {reach}");
+    assert!(at(200, "Hips")[1] < 0.65, "still sitting");
 }
 
 #[test]

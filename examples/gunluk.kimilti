@@ -1,0 +1,61 @@
+zemin = box(7, 5, 0.1) | mat("zemin", color=(0.78, 0.78, 0.74)) | move(0.5, 0, -0.05)
+govde = box(0.26, 0.42, 0.66) | mat("yesil", color=(0.2, 0.55, 0.35)) | move(0, 0, 1.2)
+kafa = sphere(0.18) | mat("ten", color=(0.85, 0.68, 0.55)) | move(0, 0, 1.74)
+sol_uyluk = box(0.17, 0.17, 0.45) | mat("koyu", color=(0.2, 0.22, 0.26)) | move(0, 0.12, 0.645)
+sag_uyluk = box(0.17, 0.17, 0.45) | mat("koyu", color=(0.2, 0.22, 0.26)) | move(0, -0.12, 0.645)
+sol_baldir = box(0.15, 0.15, 0.42) | mat("gri", color=(0.6, 0.62, 0.66)) | move(0, 0.12, 0.21)
+sag_baldir = box(0.15, 0.15, 0.42) | mat("gri", color=(0.6, 0.62, 0.66)) | move(0, -0.12, 0.21)
+sol_kol = box(0.12, 0.12, 0.33) | mat("yesil", color=(0.2, 0.55, 0.35)) | move(0, 0.28, 1.365)
+sag_kol = box(0.12, 0.12, 0.33) | mat("yesil", color=(0.2, 0.55, 0.35)) | move(0, -0.28, 1.365)
+sol_on_kol = box(0.1, 0.1, 0.32) | mat("ten", color=(0.85, 0.68, 0.55)) | move(0, 0.28, 1.04)
+sag_on_kol = box(0.1, 0.1, 0.32) | mat("ten", color=(0.85, 0.68, 0.55)) | move(0, -0.28, 1.04)
+tabure = box(0.4, 0.5, 0.38) | mat("ahsap", color=(0.55, 0.38, 0.2)) | move(-0.5, 0, 0.19)
+camera("capraz", at=(4.6, -4.4, 2.1), target=(0.15, 0, 0.9), fov=30)
+
+--- hareket ---
+# Günlük hareketler: her biri tek kelime, her klip ayrı bir animasyon.
+figür govde: bacaklar=sol_uyluk sag_uyluk, dizler=sol_baldir sag_baldir, kollar=sol_kol sag_kol, dirsekler=sol_on_kol sag_on_kol, kafa=kafa
+
+klip otur
+govde: otur, 0..3
+
+klip kucakla
+govde: kucakla
+
+klip kullan
+govde: kullan
+
+klip fırlat
+govde: fırlat
+
+klip iç
+govde: iç
+
+klip kutla
+govde: kutla
+
+klip it, döngü
+govde: it
+
+klip çek, döngü
+govde: çek
+
+klip sinsi, döngü
+govde: sinsi
+
+klip kalk
+govde: kalk
+
+# Birlikte: yürürken taşır, otururken içer, düşer ve kalkar.
+klip taşıyarak_yürü, döngü
+süre 2
+govde: yürü
+govde: kucakla, 0..2
+
+klip otur_iç
+govde: otur, 0..4
+govde: iç, 0.9..3
+
+klip düş_kalk
+govde: öl, 0..1.4
+govde: kalk, 1.7..3.7, devam

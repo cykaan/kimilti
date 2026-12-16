@@ -70,6 +70,9 @@ Measured on 14 December 2026, release build, one 2.3 GHz cloud CPU core:
 - **Moves for action games.** `nişan-al`, `ateş` (take aim, shoot), `gerile`, `yanla` (back up,
   strafe, always facing ahead), `tırman` (climb), `yüz` (swim). In place for a game engine, or
   `tırman 2` to go that far. Aim and shoot while backing away or strafing.
+- **Everyday moves.** `otur`, `kucakla`, `kullan`, `it`, `çek`, `sinsi`, `fırlat`, `iç`, `kutla`,
+  `kalk` (sit, carry, use, push, pull, sneak, throw, drink, cheer, get up). They combine: carry a
+  box while walking, drink while sitting, fall and get up again.
 - **Characters you already have.** One piece with a skeleton, from Mixamo or anywhere else:
   `figür adam: otomatik` finds the bones by their names and all the moves here work. Arms come
   down from any pose, feet stay level and still.
@@ -89,6 +92,8 @@ Measured on 14 December 2026, release build, one 2.3 GHz cloud CPU core:
 ![Twelve moves of one game character, each written in one word](examples/karakter.gif)
 
 ![Aiming, shooting, backing up, strafing, climbing and swimming](examples/macera.gif)
+
+![Sitting, carrying, pushing, sneaking, throwing, falling and getting up](examples/gunluk.gif)
 
 ![Strafes, shoots, climbs a ladder and walks along the top of the wall](examples/macera_tirman.gif)
 
