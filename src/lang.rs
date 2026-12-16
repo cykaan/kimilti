@@ -249,7 +249,7 @@ pub struct Act {
     pub strides: f64,
     /// How many times it does its thing (`ateş 3`: three shots).
     pub times: u32,
-    /// Height of a leap; `None` = half a leg.
+    /// Height of a leap (`None` = half a leg), or of the seat (`None` = 0.45).
     pub height: Option<f64>,
     /// The figure's own front; `None` = +X.
     pub dir: Option<V3>,
@@ -1054,7 +1054,17 @@ fn act_option(kind: &mut Kind, key: &str, val: Option<&str>) -> Result<bool, Str
             a.in_place = true;
         }
         ("yon" | "dir" | "direction", Some(v)) => a.dir = Some(axis(v)?),
-        ("yukseklik" | "height", Some(v)) if crate::act::ACTIONS[a.action].names[0] == "atla" => {
+        ("dongu" | "loop", None) if !a.beasts_only && crate::act::ACTIONS[a.action].sits => {
+            let seated = crate::act::find("oturmus").expect("in the table");
+            if !["otur", "oturmus"].contains(&crate::act::ACTIONS[a.action].names[0]) {
+                return Err("only otur/sit has döngü/loop".into());
+            }
+            a.action = seated;
+        }
+        ("yukseklik" | "height", Some(v))
+            if crate::act::ACTIONS[a.action].names[0] == "atla"
+                || crate::act::ACTIONS[a.action].sits =>
+        {
             let h = num(v)?;
             if h < 0.0 {
                 return Err("yükseklik/height cannot be negative".into());
