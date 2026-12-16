@@ -63,6 +63,18 @@ impl Seg {
         c.facing(self.travel(u))
     }
 
+    /// The turn of a limb in a character move, as its parent sees it.
+    fn limb_turn(&self, u: f64) -> Option<Q> {
+        let Kind::Limb(j) = self.kind else {
+            return None;
+        };
+        let p = self.body.as_ref()?.performer.as_ref()?;
+        let q = p.joint(&p.pose(u), j);
+        let v = [q[0], q[1], q[2]];
+        let ax = scale(norm(m_dir(&self.frame, v)), len(v));
+        Some([ax[0], ax[1], ax[2], q[3]])
+    }
+
     /// Where a character move has travelled to at `u`.
     fn act_travel(&self, u: f64) -> V3 {
         match (&self.performer, &self.curve) {
@@ -349,6 +361,8 @@ struct Track {
     moves: Vec<Seg>,
     rots: Vec<Seg>,
     scales: Vec<Seg>,
+    /// Moves of the upper body played over the others: the body's, and its limbs'.
+    over: Vec<Seg>,
 }
 
 pub struct Plan {
@@ -534,6 +548,8 @@ pub fn plan(glb: &Glb, script: &Script, zup: bool) -> Result<(Plan, Vec<String>)
     };
     let fps = script.fps.unwrap_or(30.0);
 
+    let layered = layer_acts(&nodes, script, duration);
+    let script = layered.as_ref().unwrap_or(script);
     let mut motions: Vec<Motion> = Vec::new();
     for m in &script.motions {
         match &m.kind {
@@ -542,6 +558,11 @@ pub fn plan(glb: &Glb, script: &Script, zup: bool) -> Result<(Plan, Vec<String>)
             _ => motions.push(m.clone()),
         }
     }
+    let overs: Vec<usize> = motions
+        .iter()
+        .filter(|m| matches!(&m.kind, Kind::Act(a) if a.over))
+        .map(|m| m.line)
+        .collect();
     let mut tracks: Vec<(usize, Track)> = Vec::new();
     for m in &motions {
         let at = |e: String| format!("line {}: {e}", m.line);
@@ -776,6 +797,7 @@ pub fn plan(glb: &Glb, script: &Script, zup: bool) -> Result<(Plan, Vec<String>)
                 frame: M_ID,
             };
             match seg.kind {
+                _ if overs.contains(&m.line) => tr.over.push(seg),
                 Kind::Move(..)
                 | Kind::Path(..)
                 | Kind::Shake(..)
@@ -792,7 +814,7 @@ pub fn plan(glb: &Glb, script: &Script, zup: bool) -> Result<(Plan, Vec<String>)
         }
     }
     for (_, tr) in &mut tracks {
-        for v in [&mut tr.moves, &mut tr.rots, &mut tr.scales] {
+        for v in [&mut tr.moves, &mut tr.rots, &mut tr.scales, &mut tr.over] {
             v.sort_by(|a, b| a.start.total_cmp(&b.start));
         }
         // `devam`: each chained movement starts where the one before it ended.
@@ -825,7 +847,7 @@ pub fn plan(glb: &Glb, script: &Script, zup: bool) -> Result<(Plan, Vec<String>)
                 tr.moves[i].speed.0 = (vm / v1).clamp(0.0, 2.5);
             }
         }
-        for v in [&tr.moves, &tr.rots, &tr.scales] {
+        for v in [&tr.moves, &tr.rots, &tr.scales, &tr.over] {
             for w in v.windows(2) {
                 if w[1].start < w[0].end - 1e-9 {
                     warnings.push(format!(
@@ -1114,6 +1136,50 @@ fn act_front(a: &Act, zup: bool) -> V3 {
     norm([f[0], 0.0, f[2]])
 }
 
+/// Finds the moves that fall into a walk, run or other move of the same figure: those that
+/// leave the legs alone are played by the upper body over it. `None` when there are none.
+fn layer_acts(nodes: &[Node], script: &Script, duration: f64) -> Option<Script> {
+    let end = |m: &Motion| {
+        let natural = match &m.kind {
+            Kind::Walk(w) => w.stride,
+            Kind::Act(a) => ACTIONS[a.action].seconds,
+            _ => 0.0,
+        };
+        let whole = script.duration.is_some().then_some(duration);
+        let one = m.end.or(whole).unwrap_or(m.start + natural);
+        match m.repeat {
+            Some(None) => duration,
+            Some(Some(n)) => m.start + (one - m.start) * n as f64,
+            None => one,
+        }
+    };
+    let upper = |m: &Motion| matches!(&m.kind, Kind::Act(a) if ACTIONS[a.action].upper_body());
+    let mut out: Option<Script> = None;
+    for (i, m) in script.motions.iter().enumerate().filter(|(_, m)| upper(m)) {
+        let body = find_node(nodes, &m.node).ok();
+        let under = script.motions.iter().find(|o| {
+            let base =
+                matches!(o.kind, Kind::Walk(_)) || matches!(o.kind, Kind::Act(_)) && !upper(o);
+            base && find_node(nodes, &o.node).ok() == body
+                && o.start <= m.start + 1e-9
+                && end(o) > m.start + 1e-9
+        });
+        let Some(under) = under else { continue };
+        let parts = match &under.kind {
+            Kind::Walk(w) => w.limbs(),
+            Kind::Act(a) => a.limbs.clone(),
+            _ => Limbs::default(),
+        };
+        let mo = &mut out.get_or_insert_with(|| script.clone()).motions[i];
+        mo.chain = false;
+        if let Kind::Act(a) = &mut mo.kind {
+            a.over = true;
+            a.limbs.fill(&parts);
+        }
+    }
+    out
+}
+
 /// Turns a character move into the body's motion plus one for each limb.
 fn expand_act(
     glb: &Glb,
@@ -1198,7 +1264,10 @@ fn expand_act(
         (&limbs.elbows, Joint::Forearm),
     ] {
         for (k, node) in names.iter().enumerate() {
-            limb(node, joint(k), Pivot::Top);
+            // Over a walk the lower legs have nothing to do.
+            if !(a.over && matches!(joint(k), Joint::Shin(_))) {
+                limb(node, joint(k), Pivot::Top);
+            }
         }
     }
     if let Some(h) = &limbs.head {
@@ -1218,7 +1287,7 @@ fn add_performers(
     let frame = |i: usize| nodes[i].parent.map_or(M_ID, |p| rest_world(nodes, p));
     let mut bodies: Vec<(usize, Arc<Seg>)> = Vec::new();
     for (body, tr) in tracks.iter_mut() {
-        for seg in &mut tr.moves {
+        for seg in tr.moves.iter_mut().chain(&mut tr.over) {
             let Kind::Act(a) = &seg.kind else { continue };
             let known = bodies.iter().find(|(_, b)| b.line == seg.line);
             let performer = match known.and_then(|(_, b)| b.performer.clone()) {
@@ -1242,7 +1311,7 @@ fn add_performers(
         }
     }
     for (ni, tr) in tracks.iter_mut() {
-        for seg in &mut tr.rots {
+        for seg in tr.rots.iter_mut().chain(&mut tr.over) {
             let Kind::Limb(j) = seg.kind else { continue };
             let Some((body, b)) = bodies
                 .iter()
@@ -1536,6 +1605,11 @@ impl Plan {
             }
             a = m_mul(&m_trs(seg.base, QI, [1.0; 3]), &a);
         }
+        // A move of the upper body played over the rest, while it lasts.
+        let over = active(&tr.over, t).filter(|(s, _)| s.start <= t && t <= s.end);
+        if let Some((p, u)) = over.and_then(|(s, u)| s.performer.as_ref().map(|p| (p, u))) {
+            a = m_mul(&a, &p.upper(u));
+        }
         if let Some((seg, _)) = active(&tr.rots, t).filter(|(s, _)| s.aim.is_some()) {
             // Aiming replaces the node's rotation: place it, then turn its front to the target.
             let aim = seg.aim.as_ref().expect("filtered");
@@ -1548,7 +1622,7 @@ impl Plan {
             let r = face_rotation(aim.front, sub(target, pos)).unwrap_or(n.r);
             return (pos, r, n.s);
         }
-        if let Some((seg, u)) = active(&tr.rots, t) {
+        let mut turning: Option<(Q, V3)> = active(&tr.rots, t).and_then(|(seg, u)| {
             let turn = match &seg.kind {
                 Kind::Rotate(ax, x, y) => Some((*ax, x + (y - x) * u)),
                 Kind::Bend(b) => Some((b.axis, b.at(u))),
@@ -1558,20 +1632,26 @@ impl Plan {
                 }),
                 _ => None,
             };
-            let turn = match (&seg.kind, &seg.body) {
-                (Kind::Limb(j), Some(b)) => b.performer.as_ref().map(|p| {
-                    let q = p.joint(&p.pose(u), *j);
-                    // The same turn, about its axis as the limb's parent sees it.
-                    let v = [q[0], q[1], q[2]];
-                    let ax = scale(norm(m_dir(&seg.frame, v)), len(v));
-                    [ax[0], ax[1], ax[2], q[3]]
-                }),
-                _ => turn.map(|(ax, deg)| q_axis_angle(ax, deg)),
-            };
-            if let Some(q) = turn {
-                let r = m_trs([0.0; 3], q, [1.0; 3]);
-                a = m_mul(&a, &about(seg.pivot, &r));
+            let q = seg
+                .limb_turn(u)
+                .or(turn.map(|(ax, deg)| q_axis_angle(ax, deg)))?;
+            Some((q, seg.pivot))
+        });
+        if let Some((seg, u, b)) = over.and_then(|(s, u)| s.body.as_ref().map(|b| (s, u, b))) {
+            if matches!(seg.kind, Kind::Limb(Joint::Thigh(_))) {
+                // The legs go on as if the body had not leaned.
+                if let (Some(p), Some(back)) = (&b.performer, m_inverse(&seg.frame)) {
+                    let lean = m_inverse(&p.upper(u)).unwrap_or(M_ID);
+                    a = m_mul(&a, &m_mul(&seg.frame, &m_mul(&lean, &back)));
+                }
+            } else if let Some(q) = seg.limb_turn(u) {
+                let under = turning.map_or(QI, |(q, _)| q);
+                turning = Some((q_lerp(under, q, Performer::hold(u)), seg.pivot));
             }
+        }
+        if let Some((q, pivot)) = turning {
+            let r = m_trs([0.0; 3], q, [1.0; 3]);
+            a = m_mul(&a, &about(pivot, &r));
         }
         if let Some((seg, u)) = active(&tr.scales, t) {
             if let Kind::Scale(p, q) = seg.kind {
@@ -1633,7 +1713,8 @@ impl Plan {
         let mut ts: Vec<f64> = (0..=frames)
             .map(|k| (k as f64 / self.fps).min(self.duration))
             .collect();
-        for s in tr.moves.iter().chain(&tr.rots).chain(&tr.scales) {
+        let all = tr.moves.iter().chain(&tr.rots).chain(&tr.scales);
+        for s in all.chain(&tr.over) {
             for b in [s.start, s.end] {
                 if b <= self.duration {
                     ts.push(b);
@@ -1711,7 +1792,7 @@ impl Plan {
                         || matches!(&m.kind, Kind::Walk(w) if w.legs.iter().chain(&w.arms).chain(&w.knees).chain(&w.elbows).any(|p| find_node(&self.nodes, p).ok() == Some(*ni)))
                 };
                 let motions = script.motions.iter().filter(moves).count();
-                (name.clone(), motions, tr.moves.len() + tr.rots.len() + tr.scales.len())
+                (name.clone(), motions, tr.moves.len() + tr.rots.len() + tr.scales.len() + tr.over.len())
             })
             .collect();
         Report {

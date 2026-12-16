@@ -1646,3 +1646,77 @@ fn figure_line_names_the_parts_once() {
     let (p, _) = plan(&g, &parse("govde: sarsıl").unwrap(), false).unwrap();
     assert!(len(sub(p.local_at(0, 0.1).0, [0.0, 2.0, 0.0])) > 0.05);
 }
+
+#[test]
+fn upper_body_moves_play_over_walks_and_jumps() {
+    let n = 600;
+    for (base, act, from, to) in [
+        ("yürü (6,0,0), 0..3", "vur, 1..1.6", 1.0, 1.6),
+        ("koş (9,0,0), 0..3", "savur, 1.2..2", 1.2, 2.0),
+        // Round a bend, up some stairs, and in mid-air.
+        (
+            "yürü yol (0,0,0) (3,0,0) (3,0,3), 0..3",
+            "savur, sol, 1..1.8",
+            1.0,
+            1.8,
+        ),
+        (
+            "yürü yol (0,0,0) (2,0,0) (5,1.2,0), 0..3, basamak=0.4",
+            "savun, 0.5..2.5",
+            0.5,
+            2.5,
+        ),
+        ("atla (4,0,0), 0..3", "savur, 0.8..2.2", 0.8, 2.2),
+        ("bekle, 0..3", "selamla, 0.5..2.3", 0.5, 2.3),
+        // Still going when the walk ends.
+        ("yürü (4,0,0), 0..2.5\nsüre 3", "sarsıl, 2.2..2.9", 2.2, 2.9),
+    ] {
+        let alone = Played::new(&format!("govde: {base}"), n);
+        let both = Played::new(&format!("govde: {base}\ngovde: {act}"), n);
+        let what = format!("{base} + {act}");
+        let mut leant = 0.0f64;
+        for i in 0..=n {
+            let t = both.seconds * i as f64 / n as f64;
+            // The legs do exactly what they did.
+            for part in ["su", "ru", "sb", "rb"] {
+                for p in [SOLE, [1.0, 1.0, 0.0]] {
+                    let (a, b) = (alone.at(i, part, p), both.at(i, part, p));
+                    assert!(len(sub(a, b)) < 1e-6, "{what} at {t}: {part} {a:?} {b:?}");
+                }
+            }
+            let mut off = 0.0f64;
+            for part in ["govde", "sk", "rk", "so", "ro", "kafa"] {
+                off = off.max(len(sub(alone.at(i, part, SOLE), both.at(i, part, SOLE))));
+                if i > 0 {
+                    let step = len(sub(both.at(i, part, SOLE), both.at(i - 1, part, SOLE)));
+                    let speed = step * n as f64 / both.seconds;
+                    // As for a sword arm standing still (see above).
+                    assert!(speed < 80.0, "{what} at {t}: {part} jumps, {speed}/s");
+                }
+            }
+            if t < from - 1e-9 || t > to + 1e-9 {
+                assert!(off < 1e-6, "{what} at {t}: off by {off} outside the move");
+            }
+            leant = leant.max(off);
+        }
+        assert!(leant > 0.5, "{what}: the arms do the move ({leant})");
+    }
+    // The parts named on the walk are enough.
+    let glb = figure();
+    let parts = "bacaklar=su ru, dizler=sb rb, kollar=sk rk, dirsekler=so ro";
+    let opts = Options {
+        frames: 0,
+        ..Options::default()
+    };
+    let src = format!("govde: yürü (4,0,0), 0..2, {parts}\ngovde: vur, 0.5..1.1");
+    let out = animate(&glb, &src, &opts).unwrap();
+    assert!(out.report.warnings.is_empty(), "{:?}", out.report.warnings);
+    // A kick needs the legs: it cannot be done over a walk, and says so.
+    let src = format!("govde: yürü (4,0,0), 0..2, {parts}\ngovde: tekme, 0.5..1.3, {parts}");
+    let w = animate(&glb, &src, &opts)
+        .unwrap()
+        .report
+        .warnings
+        .join(" ");
+    assert!(w.contains("takes over"), "{w}");
+}

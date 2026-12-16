@@ -514,6 +514,13 @@ impl Action {
         self.names[0] == "ol"
     }
 
+    /// Leaves the legs alone, so it can be done while walking or jumping.
+    pub fn upper_body(&self) -> bool {
+        let legs = [LOOSE, R_FOOT, R_FOOT + 1, L_FOOT, L_FOOT + 1];
+        let used = |&(c, v): &(usize, f64)| v != 0.0 && (legs.contains(&c) || c == DROP && v > 0.3);
+        !self.loops && self.travel.is_none() && !self.keys.iter().flat_map(|k| k.1).any(used)
+    }
+
     /// Goes down on its feet, which only a figure with knees can do.
     pub fn needs_knees(&self) -> bool {
         let set = |c: usize, v: f64| {
@@ -640,12 +647,32 @@ impl Performer {
         ACTIONS[self.action].flight(u).0
     }
 
+    /// The body's lean and turn alone, for a move done over a walk: the hips stay where the
+    /// walk has them.
+    pub fn upper(&self, u: f64) -> M4 {
+        let p = ACTIONS[self.action].pose(u, self.left);
+        about(self.hips, &m_trs([0.0; 3], self.bend(&p), [1.0; 3]))
+    }
+
+    /// Turn of the body in a pose.
+    fn bend(&self, p: &[f64; N]) -> Q {
+        q_mul(
+            q_axis_angle([0.0, 1.0, 0.0], p[TURN]),
+            q_axis_angle(self.side(), -p[LEAN]),
+        )
+    }
+
+    /// How much of the arms such a move has taken over (0..1): it eases in and out of whatever
+    /// they were doing.
+    pub fn hold(u: f64) -> f64 {
+        let x = (u.min(1.0 - u) / 0.18).clamp(0.0, 1.0);
+        x * x * (3.0 - 2.0 * x)
+    }
+
     pub fn pose(&self, u: f64) -> Pose {
         let action = &ACTIONS[self.action];
         let p = action.pose(u, self.left);
-        let up = [0.0, 1.0, 0.0];
-        let side = self.side();
-        let turn = q_mul(q_axis_angle(up, p[TURN]), q_axis_angle(side, -p[LEAN]));
+        let turn = self.bend(&p);
         let lift = action.flight(u).1 * self.height;
         // Without knees a figure cannot go down.
         let bends = self.legs.iter().any(|l| l.knee.is_some());

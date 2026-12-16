@@ -65,7 +65,8 @@ Measured on 14 December 2026, release build, one 2.3 GHz cloud CPU core:
   staircase, and each foot lands on its step and stays there.
 - **Game characters.** Name the parts once (`figür`), then one word per move: `bekle`, `vur`,
   `savur`, `tekme`, `savun`, `sarsıl`, `çömel`, `atla`, `yuvarlan`, `selamla`, `al`, `öl` (idle,
-  punch, slash, kick, block, hit, crouch, leap, roll, wave, pickup, die). Each is its own clip in one `.glb`.
+  punch, slash, kick, block, hit, crouch, leap, roll, wave, pickup, die). Start a slash during a
+  run or a leap and the arms do it while the legs carry on. Each is its own clip in one `.glb`.
 - **To the music.** Write times in beats (`0v..1v`), or give it a song: `--muzik song.mp3` and
   kımıltı finds the tempo and the first beat itself. `davula` follows the kick drum, hit by hit;
   `coşku` makes a motion grow in the chorus and calm down in the verse.
