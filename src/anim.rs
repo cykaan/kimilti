@@ -2,8 +2,9 @@
 // kımıltı (kimilti) — Copyright (C) 2026 Kaan (github.com/cykaan)
 //! Turning a script into per-node timelines, evaluating them, and baking them into the `.glb`.
 
+use crate::climb::{self, Gait, Leg};
 use crate::glb::{Glb, Node};
-use crate::lang::{Bend, Ease, Kind, LookAt, Motion, Path, Pivot, Script, Walk};
+use crate::lang::{Bend, Ease, Kind, LookAt, Motion, Path, Pivot, Script, Step, Walk};
 use crate::math::*;
 use serde_json::json;
 use std::sync::Arc;
@@ -11,6 +12,7 @@ use std::sync::Arc;
 /// One play of a motion on the timeline.
 #[derive(Debug, Clone)]
 struct Seg {
+    line: usize,
     start: f64,
     end: f64,
     ease: Ease,
@@ -29,6 +31,10 @@ struct Seg {
     /// Facing carried over from the previous movement (`devam`), turned about this pivot, for a
     /// movement that does not turn the node itself.
     turn: Option<(Q, V3)>,
+    /// Footsteps of a walk over uneven ground.
+    gait: Option<Arc<Gait>>,
+    /// For a leg of such a walk: the body's walk.
+    body: Option<Arc<Seg>>,
 }
 
 impl Seg {
@@ -37,7 +43,7 @@ impl Seg {
         let own = match (&self.kind, &self.curve) {
             (Kind::Move(a, b), _) => lerp(*a, *b, self.ease.apply(1.0)),
             (Kind::Path(_), Some(c)) => c.at(1.0).0,
-            (Kind::Walk(w), Some(c)) => add(c.at(1.0).0, walk_offset(w, 1.0)),
+            (Kind::Walk(w), Some(c)) => add(c.at(1.0).0, self.walk_shift(w, 1.0)),
             (Kind::Walk(w), None) => walk_offset(w, 1.0),
             _ => [0.0; 3],
         };
@@ -47,8 +53,16 @@ impl Seg {
     /// The facing this movement turns the node to at `u`, if it turns it at all.
     fn own_facing(&self, u: f64) -> Option<Q> {
         let c = self.curve.as_ref()?;
-        let (_, dir) = c.at(self.travel(u));
-        c.face.and_then(|f| face_rotation(f, dir))
+        c.facing(self.travel(u))
+    }
+
+    /// Body offset of a walk on top of its path: the dip of its steps, or over uneven ground
+    /// whatever height its footsteps leave it at.
+    fn walk_shift(&self, w: &Walk, u: f64) -> V3 {
+        match (&self.gait, &self.curve) {
+            (Some(g), Some(c)) => [0.0, g.height(u) - c.at(self.travel(u)).0[1], 0.0],
+            _ => walk_offset(w, u),
+        }
     }
 
     /// Facing at the end, own or carried (with the pivot it turns about).
@@ -94,7 +108,11 @@ impl Seg {
                 [1.0; 3],
             ),
             (Kind::Walk(w), Some(c)) => face(
-                m_trs(add(c.at(self.travel(u)).0, walk_offset(w, u)), QI, [1.0; 3]),
+                m_trs(
+                    add(c.at(self.travel(u)).0, self.walk_shift(w, u)),
+                    QI,
+                    [1.0; 3],
+                ),
                 self.own_facing(u),
             ),
             (Kind::Walk(w), None) => m_trs(walk_offset(w, u), QI, [1.0; 3]),
@@ -121,11 +139,18 @@ enum AimTarget {
 
 /// A path sampled densely, with cumulative length, so it can be walked at constant speed.
 #[derive(Debug)]
-struct Curve {
-    pts: Vec<V3>,
-    cum: Vec<f64>,
+pub(crate) struct Curve {
+    pub(crate) pts: Vec<V3>,
+    pub(crate) cum: Vec<f64>,
     face: Option<V3>,
+    /// A walk over uneven ground: whoever follows it stays upright.
+    upright: bool,
+    /// Its steps, if it goes over stairs.
+    pub(crate) levels: Vec<climb::Level>,
 }
+
+/// Samples per span of a curve.
+const STEPS: usize = 48;
 
 impl Curve {
     fn new(path: &Path) -> Curve {
@@ -147,7 +172,6 @@ impl Curve {
                 ctrl[i.clamp(0, n as isize - 1) as usize]
             }
         };
-        const STEPS: usize = 48;
         let mut pts = vec![ctrl[0]];
         for k in 0..spans {
             let (p0, p1, p2, p3) = (
@@ -169,15 +193,56 @@ impl Curve {
             pts,
             cum,
             face: path.face,
+            upright: false,
+            levels: Vec::new(),
         }
     }
 
-    fn total(&self) -> f64 {
+    /// The path of a walk over uneven ground: as smooth as any on the plan, but with straight
+    /// slopes between its points (a smooth height would dip below the floor before a climb).
+    fn ground(path: &Path, rise: Option<f64>) -> Result<Curve, String> {
+        let mut c = Curve::new(path);
+        let flat = |a: V3, b: V3| len([b[0] - a[0], 0.0, b[2] - a[2]]);
+        for k in (0..c.pts.len() - 1).step_by(STEPS) {
+            let (y0, y1) = (c.pts[k][1], c.pts[k + STEPS][1]);
+            let run: Vec<f64> = (k..k + STEPS)
+                .map(|i| flat(c.pts[i], c.pts[i + 1]))
+                .collect();
+            let total: f64 = run.iter().sum();
+            if flat(c.pts[k], c.pts[k + STEPS]) < 1e-3 * (y1 - y0).abs() {
+                return Err("yürü/walk cannot go straight up or down; leave some distance along the ground between its points".into());
+            }
+            let mut d = 0.0;
+            for (i, l) in run.iter().enumerate().take(STEPS - 1) {
+                d += l;
+                c.pts[k + i + 1][1] = y0 + (y1 - y0) * d / total.max(1e-12);
+            }
+        }
+        for i in 1..c.pts.len() {
+            c.cum[i] = c.cum[i - 1] + len(sub(c.pts[i], c.pts[i - 1]));
+        }
+        c.upright = true;
+        if let Some(r) = rise {
+            c.levels = climb::stairs(&c, r)?;
+        }
+        Ok(c)
+    }
+
+    /// Rotation that faces the way the path goes at `u`, if it turns its node at all.
+    pub(crate) fn facing(&self, u: f64) -> Option<Q> {
+        let (_, mut dir) = self.at(u);
+        if self.upright {
+            dir[1] = 0.0;
+        }
+        self.face.and_then(|f| face_rotation(f, dir))
+    }
+
+    pub(crate) fn total(&self) -> f64 {
         *self.cum.last().unwrap_or(&0.0)
     }
 
     /// Point and travel direction at fraction `u` (0..1) of the length.
-    fn at(&self, u: f64) -> (V3, V3) {
+    pub(crate) fn at(&self, u: f64) -> (V3, V3) {
         let n = self.pts.len();
         if n < 2 || self.total() <= 0.0 {
             return (self.pts[0], [0.0; 3]);
@@ -229,7 +294,7 @@ fn catmull_rom(p0: V3, p1: V3, p2: V3, p3: V3, t: f64) -> V3 {
 }
 
 /// Rotation turning `fwd` onto `dir` while keeping `up` (file +Y) as upright as possible.
-fn face_rotation(fwd: V3, dir: V3) -> Option<Q> {
+pub(crate) fn face_rotation(fwd: V3, dir: V3) -> Option<Q> {
     let up = [0.0, 1.0, 0.0];
     let basis = |f: V3| -> Option<[V3; 3]> {
         let f = norm(f);
@@ -404,6 +469,8 @@ pub fn find_node(nodes: &[Node], name: &str) -> Result<usize, String> {
 pub fn plan(glb: &Glb, script: &Script, zup: bool) -> Result<(Plan, Vec<String>), String> {
     let nodes = glb.nodes()?;
     let mut warnings = Vec::new();
+    let paced = pace_climbs(glb, &nodes, script, zup)?;
+    let script = paced.as_ref().unwrap_or(script);
     // Length of the whole animation: given, or the end of the last finite motion.
     let mut finite_end = 0.0f64;
     // (Written with `matches!`: comparing `Option<Option<u32>>` with `==` miscompiled at
@@ -561,6 +628,10 @@ pub fn plan(glb: &Glb, script: &Script, zup: bool) -> Result<(Plan, Vec<String>)
                 axis: norm(vc(b.axis)),
                 ..b.clone()
             }),
+            Kind::Step(s) => Kind::Step(Step {
+                axis: norm(vc(s.axis)),
+                ..s.clone()
+            }),
         };
         let aim = match &m.kind {
             Kind::Look(l) => {
@@ -614,6 +685,7 @@ pub fn plan(glb: &Glb, script: &Script, zup: bool) -> Result<(Plan, Vec<String>)
                     Kind::Shake(a) => Kind::Shake(*a),
                     Kind::Walk(w) => Kind::Walk(w.clone()),
                     Kind::Bend(b) => Kind::Bend(b.clone()),
+                    Kind::Step(s) => Kind::Step(s.clone()),
                     Kind::Path(p) => {
                         let mut r = p.clone();
                         r.points.reverse();
@@ -629,10 +701,18 @@ pub fn plan(glb: &Glb, script: &Script, zup: bool) -> Result<(Plan, Vec<String>)
             };
             let curve = match &kind {
                 Kind::Path(p) => Some(Arc::new(Curve::new(p))),
-                Kind::Walk(w) => w.path.as_ref().map(|p| Arc::new(Curve::new(p))),
+                Kind::Walk(w) => match (&w.path, &m.kind) {
+                    (Some(p), Kind::Walk(asked)) if is_climb(asked, zup) => {
+                        let up = len(m_dir(&inv, [0.0, 1.0, 0.0]));
+                        let rise = w.rise.map(|r| r * up);
+                        Some(Arc::new(Curve::ground(p, rise).map_err(at)?))
+                    }
+                    (p, _) => p.as_ref().map(|p| Arc::new(Curve::new(p))),
+                },
                 _ => None,
             };
             let seg = Seg {
+                line: m.line,
                 start: s,
                 end: s + span,
                 ease: m.ease,
@@ -644,6 +724,8 @@ pub fn plan(glb: &Glb, script: &Script, zup: bool) -> Result<(Plan, Vec<String>)
                 chain: m.chain,
                 speed: (1.0, 1.0),
                 turn: None,
+                gait: None,
+                body: None,
             };
             match seg.kind {
                 Kind::Move(..)
@@ -651,7 +733,9 @@ pub fn plan(glb: &Glb, script: &Script, zup: bool) -> Result<(Plan, Vec<String>)
                 | Kind::Shake(..)
                 | Kind::Hop(..)
                 | Kind::Walk(..) => tr.moves.push(seg),
-                Kind::Rotate(..) | Kind::Look(..) | Kind::Bend(..) => tr.rots.push(seg),
+                Kind::Rotate(..) | Kind::Look(..) | Kind::Bend(..) | Kind::Step(..) => {
+                    tr.rots.push(seg)
+                }
                 Kind::Scale(..) => tr.scales.push(seg),
             }
         }
@@ -702,6 +786,7 @@ pub fn plan(glb: &Glb, script: &Script, zup: bool) -> Result<(Plan, Vec<String>)
             }
         }
     }
+    add_gaits(glb, &nodes, &mut tracks, &mut warnings)?;
     warnings.dedup();
     let samples = (duration * fps).ceil() as usize + 1;
     if samples.saturating_mul(tracks.len()) > 5_000_000 {
@@ -742,6 +827,231 @@ fn leg_length(glb: &Glb, nodes: &[Node], w: &Walk) -> f64 {
         .enumerate()
         .map(|(k, l)| height(l) + w.knees.get(k).map(|s| height(s)).unwrap_or(0.0))
         .fold(0.0, f64::max)
+}
+
+/// Whether a walk goes up or down anywhere (script coordinates).
+fn is_climb(w: &Walk, zup: bool) -> bool {
+    let h = |p: &V3| if zup { p[2] } else { p[1] };
+    match &w.path {
+        Some(p) => p
+            .points
+            .iter()
+            .any(|q| (h(q) - h(&p.points[0])).abs() > 1e-9),
+        None => h(&w.to).abs() > 1e-9,
+    }
+}
+
+/// The path of a walk over uneven ground, in the frame of its body's parent.
+fn climb_curve(nodes: &[Node], body: usize, w: &Walk, zup: bool) -> Result<Curve, String> {
+    let inv = nodes[body]
+        .parent
+        .and_then(|p| m_inverse(&rest_world(nodes, p)))
+        .unwrap_or(M_ID);
+    let points = match &w.path {
+        Some(p) => p.points.clone(),
+        None => vec![[0.0; 3], w.to],
+    };
+    let path = Path {
+        points: points
+            .iter()
+            .map(|&q| m_dir(&inv, to_file(q, zup)))
+            .collect(),
+        closed: w.path.as_ref().is_some_and(|p| p.closed),
+        face: None,
+    };
+    let up = len(m_dir(&inv, [0.0, 1.0, 0.0]));
+    Curve::ground(&path, w.rise.map(|r| r * up))
+}
+
+/// A walk's legs at rest, in the frame of its body's parent; `None` when a part has no shape
+/// of its own to measure (a bone).
+fn rest_legs(
+    glb: &Glb,
+    nodes: &[Node],
+    body: usize,
+    w: &Walk,
+    front: V3,
+) -> Result<Option<Vec<Leg>>, String> {
+    let frame = |i: usize| nodes[i].parent.map_or(M_ID, |p| rest_world(nodes, p));
+    let inv = m_inverse(&frame(body)).unwrap_or(M_ID);
+    let mut out = Vec::new();
+    for (k, name) in w.legs.iter().enumerate() {
+        let upper = find_node(nodes, name)?;
+        let lower = w.knees.get(k).map(|n| find_node(nodes, n)).transpose()?;
+        // Middle of a part's top (its joint) and bottom, and half its length along the front.
+        let ends = |i: usize| {
+            let (lo, hi) = node_bounds(glb, nodes, i)?;
+            let m = m_mul(&inv, &frame(i));
+            let mid = scale(add(lo, hi), 0.5);
+            let (a, b) = box_through(&m, (lo, hi));
+            let half = 0.5 * (0..3).map(|j| (b[j] - a[j]) * front[j].abs()).sum::<f64>();
+            Some((
+                m_point(&m, [mid[0], hi[1], mid[2]]),
+                m_point(&m, [mid[0], lo[1], mid[2]]),
+                half,
+            ))
+        };
+        let Some((hip, sole, half)) = ends(upper) else {
+            return Ok(None);
+        };
+        out.push(match lower {
+            Some(l) => {
+                let Some((knee, foot, half_foot)) = ends(l) else {
+                    return Ok(None);
+                };
+                Leg {
+                    hip,
+                    knee: Some(knee),
+                    foot,
+                    half_foot,
+                }
+            }
+            None => Leg {
+                hip,
+                knee: None,
+                foot: sole,
+                half_foot: half,
+            },
+        });
+    }
+    Ok((!out.is_empty() && out.iter().all(|l| l.length() > 1e-9)).then_some(out))
+}
+
+/// The figure's front on the ground, in file axes.
+fn walk_front(w: &Walk, zup: bool) -> V3 {
+    let f = to_file(w.dir.unwrap_or([1.0, 0.0, 0.0]), zup);
+    norm([f[0], 0.0, f[2]])
+}
+
+/// Gives walks over uneven ground their stride (one step per tread on stairs) and, where the
+/// script leaves it open, their length. `None` when there are no such walks.
+fn pace_climbs(
+    glb: &Glb,
+    nodes: &[Node],
+    script: &Script,
+    zup: bool,
+) -> Result<Option<Script>, String> {
+    let mut out: Option<Script> = None;
+    for (i, m) in script.motions.iter().enumerate() {
+        let Kind::Walk(w) = &m.kind else { continue };
+        let at = |e: String| format!("line {}: {e}", m.line);
+        if !is_climb(w, zup) {
+            if w.rise.is_some() {
+                return Err(at(
+                    "basamak/stairs needs a path that climbs: yürü yol (0,0,0) (2,0,0) (5,0,1.8), basamak=0.18".into(),
+                ));
+            }
+            continue;
+        }
+        let body = find_node(nodes, &m.node).map_err(at)?;
+        let curve = climb_curve(nodes, body, w, zup).map_err(at)?;
+        if w.stride_set {
+            continue;
+        }
+        let Some(legs) = rest_legs(glb, nodes, body, w, walk_front(w, zup)).map_err(at)? else {
+            continue;
+        };
+        let leg = legs.iter().map(Leg::length).fold(0.0, f64::max);
+        let cycles = climb::natural_cycles(&curve, leg, w.angle);
+        let mut w = w.clone();
+        let mut end = m.end.or(script.duration);
+        if end.is_none() {
+            end = Some(m.start + cycles * w.stride);
+        }
+        w.stride = (end.expect("set above") - m.start).max(1e-3) / cycles;
+        let mo = &mut out.get_or_insert_with(|| script.clone()).motions[i];
+        mo.end = end;
+        mo.kind = Kind::Walk(w);
+    }
+    Ok(out)
+}
+
+/// Works out the footsteps of every walk over uneven ground, once the walks' speeds are known.
+fn add_gaits(
+    glb: &Glb,
+    nodes: &[Node],
+    tracks: &mut [(usize, Track)],
+    warnings: &mut Vec<String>,
+) -> Result<(), String> {
+    let stepping: Vec<usize> = tracks
+        .iter()
+        .flat_map(|(_, tr)| &tr.rots)
+        .filter(|s| matches!(s.kind, Kind::Step(_)))
+        .map(|s| s.line)
+        .collect();
+    for (body, tr) in tracks.iter_mut() {
+        for seg in &mut tr.moves {
+            let (Kind::Walk(w), Some(curve)) = (&seg.kind, &seg.curve) else {
+                continue;
+            };
+            if !curve.upright {
+                continue;
+            }
+            let front = w
+                .path
+                .as_ref()
+                .and_then(|p| p.face)
+                .unwrap_or([1.0, 0.0, 0.0]);
+            let front = norm([front[0], 0.0, front[2]]);
+            if !stepping.contains(&seg.line) {
+                if !w.legs.is_empty() {
+                    warnings.push(format!(
+                        "line {}: the legs have no shape of their own to measure, so the feet do not follow the ground",
+                        seg.line
+                    ));
+                }
+                continue;
+            }
+            let Some(legs) = rest_legs(glb, nodes, *body, w, front)? else {
+                continue;
+            };
+            if w.knees.is_empty() {
+                warnings.push(format!(
+                    "line {}: stiff legs cannot step up cleanly; give the lower legs with dizler=/knees=",
+                    seg.line
+                ));
+            }
+            let gait = Gait::new(
+                legs,
+                &climb::Stride {
+                    curve,
+                    pivot: seg.pivot,
+                    front,
+                    cycles: w.cycles,
+                    run: w.run,
+                    bob: if w.run || w.bob.is_some() {
+                        len(w.sink)
+                    } else {
+                        0.0
+                    },
+                    travel: &|u| seg.travel(u),
+                },
+            );
+            if gait.stretched {
+                warnings.push(format!(
+                    "line {}: the steps are too long for the legs; leave out adım=/stride= or make it shorter",
+                    seg.line
+                ));
+            }
+            seg.gait = Some(Arc::new(gait));
+        }
+    }
+    // The legs follow the body's steps: they need to know where it is.
+    let bodies: Vec<Seg> = tracks
+        .iter()
+        .flat_map(|(_, tr)| &tr.moves)
+        .filter(|s| s.gait.is_some())
+        .cloned()
+        .collect();
+    for seg in tracks.iter_mut().flat_map(|(_, tr)| &mut tr.rots) {
+        if matches!(seg.kind, Kind::Step(_)) {
+            seg.body = bodies
+                .iter()
+                .find(|b| b.line == seg.line)
+                .map(|b| Arc::new(b.clone()));
+        }
+    }
+    Ok(())
 }
 
 /// Turns a `yürü` line into the body's walk plus a swing for each leg and arm (script coordinates).
@@ -836,7 +1146,27 @@ fn expand_walk(
         on_hits: false,
     };
     let arm = w.arm_angle.unwrap_or(w.angle);
-    for (k, leg) in w.legs.iter().enumerate() {
+    // Over uneven ground the legs reach for their footholds instead of just swinging.
+    let reach = is_climb(w, zup) && rest_legs(glb, nodes, body, w, walk_front(w, zup))?.is_some();
+    if reach {
+        for (lower, names) in [(false, &w.legs), (true, &w.knees)] {
+            for (leg, node) in names.iter().enumerate() {
+                out.push(Motion {
+                    node: node.clone(),
+                    kind: Kind::Step(Step {
+                        axis: side,
+                        leg,
+                        lower,
+                    }),
+                    end: Some(end),
+                    pivot: Pivot::Top,
+                    chain: false,
+                    ..out[0].clone()
+                });
+            }
+        }
+    }
+    for (k, leg) in w.legs.iter().enumerate().filter(|_| !reach) {
         out.push(swing(leg, if k == 0 { w.angle } else { -w.angle }));
     }
     for (k, a) in w.arms.iter().enumerate() {
@@ -862,7 +1192,7 @@ fn expand_walk(
         chain: false,
         on_hits: false,
     };
-    for (k, n) in w.knees.iter().enumerate() {
+    for (k, n) in w.knees.iter().enumerate().filter(|_| !reach) {
         out.push(bend(n, k, false));
     }
     for (k, n) in w.elbows.iter().enumerate() {
@@ -913,6 +1243,10 @@ impl Plan {
             let turn = match &seg.kind {
                 Kind::Rotate(ax, x, y) => Some((*ax, x + (y - x) * u)),
                 Kind::Bend(b) => Some((b.axis, b.at(u))),
+                Kind::Step(s) => seg.body.as_ref().and_then(|b| {
+                    let (hip, knee) = b.gait.as_ref()?.angles(s.leg, u, &b.matrix(u, t));
+                    Some((s.axis, if s.lower { knee } else { hip }))
+                }),
                 _ => None,
             };
             if let Some((ax, deg)) = turn {
@@ -943,7 +1277,7 @@ impl Plan {
                     (Kind::Move(p, q), _) => add(n.t, lerp(*p, *q, u)),
                     (Kind::Shake(a), _) => add(n.t, shake(*a, t - seg.start, seg.end - seg.start)),
                     (Kind::Walk(w), Some(c)) => {
-                        add(add(n.t, c.at(seg.travel(u)).0), walk_offset(w, u))
+                        add(add(n.t, c.at(seg.travel(u)).0), seg.walk_shift(w, u))
                     }
                     (Kind::Walk(w), None) => add(n.t, walk_offset(w, u)),
                     (Kind::Path(_), Some(c)) => add(n.t, c.at(u).0),
@@ -1072,7 +1406,7 @@ impl Plan {
 }
 
 /// `m` applied about point `p`: T(p) * m * T(-p).
-fn about(p: V3, m: &M4) -> M4 {
+pub(crate) fn about(p: V3, m: &M4) -> M4 {
     m_mul(
         &m_mul(&m_trs(p, QI, [1.0; 3]), m),
         &m_trs(scale(p, -1.0), QI, [1.0; 3]),

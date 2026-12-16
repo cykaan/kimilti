@@ -7,6 +7,7 @@
 pub mod anim;
 pub mod beat;
 pub mod build;
+mod climb;
 pub mod credit;
 pub mod gif;
 pub mod glb;
@@ -340,6 +341,10 @@ ready-made (one word, own shape; time range and tekrar still apply):
        The body turns to face where it goes (along a straight line or, with yol/path, along
        the curve; points are offsets, like yol). yön= is the figure's own front (default +X);
        walking on the spot steps that way.
+       Heights in the path are the ground: on a slope the body stays upright and every foot
+       is planted where it lands. basamak|stairs=0.18 turns the climbing parts into steps
+       about that high (the path runs along their front edges, up or down) and the feet land
+       on the treads. Give dizler= for this; without adım= the stride fits the steps.
   koş|run ...  same options as yürü: quicker, longer strides (adım=0.7, açı=40), deep knees
        (90), bent arms (80), and a moment in the air (body lifts a tenth of the leg)
 options after commas:  a..b (seconds; or just b = 0..b; default whole length)

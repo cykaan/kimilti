@@ -1,0 +1,27 @@
+zemin = box(12, 4, 0.1) | mat("zemin", color=(0.78, 0.78, 0.74)) | move(1, 0, -0.05)
+basamak1 = box(3.0, 1.6, 0.18) | mat("b0", color=(0.45, 0.6, 0.75)) | move(-0.1, 0, 0.09)
+basamak2 = box(2.7, 1.6, 0.18) | mat("b1", color=(0.55, 0.68, 0.8)) | move(0.05, 0, 0.27)
+basamak3 = box(2.4, 1.6, 0.18) | mat("b0", color=(0.45, 0.6, 0.75)) | move(0.2, 0, 0.45)
+basamak4 = box(2.1, 1.6, 0.18) | mat("b1", color=(0.55, 0.68, 0.8)) | move(0.35, 0, 0.63)
+basamak5 = box(1.8, 1.6, 0.18) | mat("b0", color=(0.45, 0.6, 0.75)) | move(0.5, 0, 0.81)
+basamak6 = box(1.5, 1.6, 0.18) | mat("b1", color=(0.55, 0.68, 0.8)) | move(0.65, 0, 0.99)
+rampa = box(3.0011, 1.6, 0.1) | mat("rampa", color=(0.82, 0.66, 0.45)) | rotate(0, 21.0923, 0) | move(2.7820, 0, 0.4933)
+govde = box(0.32, 0.5, 0.7) | mat("turuncu", color=(0.95, 0.5, 0.1)) | move(-3, 0, 1.2)
+kafa = sphere(0.2) | mat("gri", color=(0.6, 0.62, 0.66)) | move(-3, 0, 1.78)
+sol_uyluk = box(0.18, 0.18, 0.45) | mat("koyu", color=(0.2, 0.22, 0.26)) | move(-3, 0.14, 0.625)
+sag_uyluk = box(0.18, 0.18, 0.45) | mat("koyu", color=(0.2, 0.22, 0.26)) | move(-3, -0.14, 0.625)
+sol_baldir = box(0.16, 0.16, 0.4) | mat("gri", color=(0.6, 0.62, 0.66)) | move(-3, 0.14, 0.2)
+sag_baldir = box(0.16, 0.16, 0.4) | mat("gri", color=(0.6, 0.62, 0.66)) | move(-3, -0.14, 0.2)
+sol_kol = box(0.13, 0.13, 0.35) | mat("turuncu", color=(0.95, 0.5, 0.1)) | move(-3, 0.33, 1.375)
+sag_kol = box(0.13, 0.13, 0.35) | mat("turuncu", color=(0.95, 0.5, 0.1)) | move(-3, -0.33, 1.375)
+sol_on_kol = box(0.11, 0.11, 0.32) | mat("gri", color=(0.6, 0.62, 0.66)) | move(-3, 0.33, 1.04)
+sag_on_kol = box(0.11, 0.11, 0.32) | mat("gri", color=(0.6, 0.62, 0.66)) | move(-3, -0.33, 1.04)
+camera("yan", at=(0.9, -12, 3), target=(0.9, 0, 0.9), fov=38)
+
+--- hareket ---
+# Merdiven ve eğim: yolun yüksekliği zemindir. basamak=0.18 tırmanan kısmı basamaklara böler;
+# ayaklar her basamağa basar, rampadan inerken de yerde kalır.
+bağla kafa -> govde
+süre 9
+govde: yürü yol (0,0,0) (1.4,0,0) (3.2,0,1.08) (4.4,0,1.08), 0..5.2, basamak=0.18, bacaklar=sol_uyluk sag_uyluk, dizler=sol_baldir sag_baldir, kollar=sol_kol sag_kol, dirsekler=sol_on_kol sag_on_kol
+govde: yürü yol (0,0,0) (2.8,0,-1.08) (3.6,0,-1.08), 5.2..9, devam, bacaklar=sol_uyluk sag_uyluk, dizler=sol_baldir sag_baldir, kollar=sol_kol sag_kol, dirsekler=sol_on_kol sag_on_kol

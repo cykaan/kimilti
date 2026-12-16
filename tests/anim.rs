@@ -1240,3 +1240,152 @@ fn sculta_files_are_recognised_like_forma_files() {
     };
     assert!(!g.from_forma());
 }
+
+/// A figure with two-part legs, each part 1 long: soles at height 0 right under the body's middle.
+fn walker() -> Vec<u8> {
+    cubes(
+        &[
+            ("govde", [0.0, 2.0, 0.0]),
+            ("su", [0.0, 1.0, 0.0]),
+            ("ru", [0.0, 1.0, 0.0]),
+            ("sb", [0.0; 3]),
+            ("rb", [0.0; 3]),
+        ],
+        false,
+    )
+}
+
+/// Middles of the two soles and of the body's base, `n + 1` times over `0..end`.
+fn footsteps(glb: &[u8], script: &str, end: f64, n: usize) -> Vec<[V3; 3]> {
+    let mut g = Glb::parse(glb).unwrap();
+    for (c, p) in [(1, 0), (2, 0), (3, 1), (4, 2)] {
+        g.reparent(c, p).unwrap();
+    }
+    let (p, w) = plan(&g, &parse(script).unwrap(), false).unwrap();
+    assert!(w.is_empty(), "{w:?}");
+    (0..=n)
+        .map(|i| {
+            let m = p.world_at(end * i as f64 / n as f64);
+            [3, 4, 0].map(|k: usize| m_point(&m[k], [0.5, 0.0, 0.5]))
+        })
+        .collect()
+}
+
+#[test]
+fn feet_land_on_every_step_of_the_stairs_and_stay_there() {
+    let legs = "bacaklar=su ru, dizler=sb rb";
+    // Five steps up from x = 2.5, each 0.4 high and 1.2 deep, then a landing. And back down.
+    let up = |x: f64| 0.4 * ((x - 2.5) / 1.2).ceil().clamp(0.0, 5.0);
+    let down = |x: f64| 2.0 - 0.4 * ((x - 2.5) / 1.2).floor().clamp(-0.0, 5.0);
+    let up: (&str, &dyn Fn(f64) -> f64) = ("(0,0,0) (2,0,0) (8,2,0) (10,2,0)", &up);
+    let down: (&str, &dyn Fn(f64) -> f64) = ("(0,0,0) (2,0,0) (8,-2,0) (10,-2,0)", &down);
+    for (verb, (path, ground), base) in [("yürü", up, 0.0), ("yürü", down, 2.0), ("koş", up, 0.0)]
+    {
+        let script = format!("govde: {verb} yol {path}, 0..8, basamak=0.4, {legs}");
+        let all = footsteps(&walker(), &script, 8.0, 1600);
+        let mut treads = std::collections::BTreeSet::new();
+        for foot in 0..2 {
+            let mut still = 0;
+            for (i, w) in all.windows(2).enumerate() {
+                let (a, b) = (w[0][foot], w[1][foot]);
+                let floor = ground(a[0]) - base;
+                assert!(
+                    a[1] > floor - 0.02,
+                    "{script} #{i}: foot in the step {a:?} < {floor}"
+                );
+                if len(sub(a, b)) < 1e-6 {
+                    still += 1;
+                    assert!(
+                        (a[1] - floor).abs() < 1e-6,
+                        "{script} #{i}: {a:?} over {floor}"
+                    );
+                    treads.insert((a[1] * 10.0).round() as i64);
+                }
+                // Feet never jump.
+                assert!(len(sub(a, b)) < 0.08, "{script} #{i}: {a:?} {b:?}");
+            }
+            assert!(
+                still > if verb == "koş" { 200 } else { 700 },
+                "{script}: planted {still}"
+            );
+        }
+        assert_eq!(
+            treads.len(),
+            6,
+            "{script}: every level is stepped on: {treads:?}"
+        );
+        // The body rises and sinks gently (well under the pull of gravity for legs this long,
+        // about 22 units/s²) and ends standing on the landing.
+        if verb == "yürü" {
+            let body: Vec<f64> = all.iter().step_by(7).map(|f| f[2][1]).collect();
+            for w in body.windows(3) {
+                let pull = (w[0] - 2.0 * w[1] + w[2]) / (0.035 * 0.035);
+                assert!(pull.abs() < 16.0, "{script}: body jolts by {pull}");
+            }
+        }
+        let end = all.last().unwrap();
+        let h = if base > 0.0 { -2.0 } else { 2.0 };
+        assert!(close(end[2], [10.5, h + 2.0, 0.5]), "{:?}", end[2]);
+        assert!(close(end[0], [10.5, h, 0.5]) && close(end[1], [10.5, h, 0.5]));
+    }
+}
+
+#[test]
+fn slopes_keep_the_body_upright_and_the_feet_down() {
+    let glb = walker();
+    let script = "govde: yürü (8,2,0), 0..6, bacaklar=su ru, dizler=sb rb";
+    for f in footsteps(&glb, script, 6.0, 600) {
+        for foot in &f[..2] {
+            assert!(foot[1] > (foot[0] - 0.5) * 0.25 - 1e-6, "{foot:?}");
+        }
+        let low = f[0][1].min(f[1][1]);
+        assert!(f[2][1] - low > 1.5, "stands tall: {f:?}");
+    }
+    let (_, r, _) = local_at(&glb, script, 0, 3.0);
+    assert!(close(q_rot(r, [0.0, 1.0, 0.0]), [0.0, 1.0, 0.0]), "{r:?}");
+    // With no time given, the climb takes as many strides as it needs.
+    let g = Glb::parse(&glb).unwrap();
+    let s = parse("govde: yürü (8,2,0), bacaklar=su ru, dizler=sb rb").unwrap();
+    assert!(plan(&g, &s, false).unwrap().0.duration >= 2.0);
+}
+
+#[test]
+fn climb_errors_and_warnings() {
+    let glb = walker();
+    let run = |s: &str| {
+        let g = Glb::parse(&glb).unwrap();
+        plan(&g, &parse(s)?, false).map(|(_, w)| w.join("\n"))
+    };
+    let legs = "bacaklar=su ru, dizler=sb rb";
+    for (script, want) in [
+        (
+            format!("govde: yürü (4,0,0), basamak=0.2, {legs}"),
+            "path that climbs",
+        ),
+        (
+            format!("govde: yürü (4,1,0), basamak=0, {legs}"),
+            "height of one step",
+        ),
+        (
+            format!("govde: yürü yol (0,0,0) (0,2,0) (4,2,0), {legs}"),
+            "straight up",
+        ),
+    ] {
+        let e = run(&script).unwrap_err();
+        assert!(e.contains(want), "{script}: {e}");
+    }
+    let w = run(&format!("govde: yürü (40,2,0), 0..2, adım=1, {legs}")).unwrap();
+    assert!(w.contains("too long for the legs"), "{w}");
+    let w = run("govde: yürü (4,1,0), bacaklar=su ru").unwrap();
+    assert!(w.contains("dizler="), "{w}");
+    assert_eq!(
+        format!(
+            "{:?}",
+            parse("g: yürü (4,1,0), basamak=0.2").unwrap().motions
+        ),
+        format!(
+            "{:?}",
+            parse("g: walk (4,1,0), stairs=0.2").unwrap().motions
+        )
+    );
+}
