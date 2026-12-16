@@ -1433,8 +1433,35 @@ pub fn parse_with(src: &str, song: Option<Tempo>) -> Result<Script, String> {
     Ok(sc)
 }
 
+/// `kalk` right after `öl` gets up from where that left the figure, not from a seat.
+fn up_from_the_ground(motions: &mut [Motion]) {
+    let named = |m: &Motion, name: &str| matches!(&m.kind, Kind::Act(a) if !a.beasts_only && crate::act::ACTIONS[a.action].names[0] == name);
+    for i in 0..motions.len() {
+        let m = &motions[i];
+        if !named(m, "kalk") || matches!(&m.kind, Kind::Act(a) if a.height.is_some()) {
+            continue;
+        }
+        // The last thing the same figure did.
+        let before = motions
+            .iter()
+            .filter(|o| o.node == m.node && o.start < m.start)
+            .filter(|o| matches!(o.kind, Kind::Act(_) | Kind::Walk(_)))
+            .max_by(|a, b| a.start.total_cmp(&b.start));
+        if before.is_some_and(|o| named(o, "ol")) {
+            if let Kind::Act(a) = &mut motions[i].kind {
+                a.action = crate::act::find("dogrul").expect("in the table");
+                a.verb = "dogrul".into();
+            }
+        }
+    }
+}
+
 /// Walks and moves of a figure learn its parts, and what kind of figure it is.
 pub(crate) fn join_figures(sc: &mut Script) -> Result<(), String> {
+    up_from_the_ground(&mut sc.motions);
+    for (_, c) in &mut sc.clips {
+        up_from_the_ground(&mut c.motions);
+    }
     let figures = std::mem::take(&mut sc.figures);
     let clips = sc.clips.iter_mut().flat_map(|(_, c)| &mut c.motions);
     for m in sc.motions.iter_mut().chain(clips) {

@@ -114,7 +114,7 @@ masa: ölçekle 1 1.15, 3..4, sek, menteşe=alt
   govde: kalk, yükseklik=0.45
   ```
 
-  `otur, 0..10` aynı hızla oturur, on saniye dolana kadar oturur hâlde bekler. Düşüp kalkma: `adam: öl, 0..1.4` ve ardından `adam: doğrul, 1.4..3.4, devam`; `öl, sol` ardından `doğrul, sol` gelir. (Eski sürümde bu hareketin adı `kalk` idi; `kalk` artık oturduğu yerden kalkmaktır.)
+  `otur, 0..10` aynı hızla oturur, on saniye dolana kadar oturur hâlde bekler. Düşüp kalkma: `adam: öl, 0..1.4` ve ardından `adam: doğrul, 1.4..3.4, devam`; `öl, sol` ardından `doğrul, sol` gelir. (`öl`'ün hemen ardından yazılan `kalk` da `doğrul` sayılır. Kendi klibinde tek başına yazılan `kalk` ise oturduğu yerden kalkmaktır.)
 
   Eşya tutma: figür nesnenin tam önünde dursun (insan boyunda yaklaşık yarım metre); uzaksa program uyarır. `tut` ile `bırak` ya da `fırlat` arasında figür yürür, oturur, savurur; nesne elinde kalır.
 

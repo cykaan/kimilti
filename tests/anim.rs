@@ -2557,6 +2557,24 @@ fn gets_up_from_where_it_fell() {
 }
 
 #[test]
+fn stands_up_from_wherever_it_is() {
+    // After a fall `kalk` is `doğrul`; after sitting, or by itself, it is from the seat.
+    let glb = |s: &str| {
+        let src = format!("{FIGURE}{s}");
+        animate(&figure(), &src, &Options::default()).unwrap().glb
+    };
+    let fell = |up: &str| glb(&format!("govde: öl, 0..1.4\ngovde: {up}, 1.4..3.4, devam"));
+    assert!(fell("kalk") == fell("doğrul"));
+    assert!(glb("govde: kalk") != glb("govde: doğrul"));
+    let sat = |up: &str| {
+        glb(&format!(
+            "govde: öl, 0..1\ngovde: otur, 1..3\ngovde: {up}, 3..4"
+        ))
+    };
+    assert!(sat("kalk") != sat("doğrul"));
+}
+
+#[test]
 fn sits_as_high_as_its_knees_for_as_long_as_told() {
     let at = bones("adam: otur, 0..8", 800);
     let knee = at(0, "LeftLeg")[1];
