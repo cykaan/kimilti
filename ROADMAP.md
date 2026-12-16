@@ -22,8 +22,8 @@
 - [x] Şarkının bölümleri: `coşku` — hareket nakaratta büyür, sakin kısımda küçülür
 - [x] Oyun karakteri: `figür` satırı ve tek kelimelik 12 hareket (`bekle`, `vur`, `savur`, `tekme`, `savun`, `sarsıl`, `öl`, `çömel`, `atla`, `yuvarlan`, `selamla`, `al`)
 - [x] Üst üste bindirme: yürürken vurma, koşarken ya da havada savurma; bacaklar kendi işine devam eder
+- [x] Dört ayaklılar: at, kurt — `yürü`, `tırıs`, `koş` (dörtnal) ve `saldır`, `şahlan`, `ye`, `ulu`, `öl`...; rampa ve merdivende de ayaklar yere basar
 
 ## Sırada (fikirler)
-1. **Dört ayaklılar ve yaratıklar** — at, kurt: yürüyüş, koşu, saldırı.
-2. **Daha çok karakter hareketi** — yan yürüme, geri yürüme, nişan alma, tırmanma, yüzme.
-3. **Sesli önizleme** — şarkıyı önizleme videosuna ekleme.
+1. **Daha çok karakter hareketi** — yan yürüme, geri yürüme, nişan alma, tırmanma, yüzme.
+2. **Sesli önizleme** — şarkıyı önizleme videosuna ekleme.

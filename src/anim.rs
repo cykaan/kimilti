@@ -3,10 +3,12 @@
 //! Turning a script into per-node timelines, evaluating them, and baking them into the `.glb`.
 
 use crate::act::{Arm, Performer, ACTIONS};
+use crate::beast::{self, Build, Doing, Going};
 use crate::climb::{self, Gait, Leg};
 use crate::glb::{Glb, Node};
 use crate::lang::{
-    Act, Bend, Ease, Joint, Kind, Limbs, LookAt, Motion, Path, Pivot, Script, Step, Walk,
+    Act, Beast, BeastDoing, Bend, Ease, Joint, Kind, Limbs, LookAt, Motion, Path, Pivot, Script,
+    Step, Walk,
 };
 use crate::math::*;
 use serde_json::json;
@@ -39,9 +41,49 @@ struct Seg {
     /// For a leg of such a walk: the body's walk.
     body: Option<Arc<Seg>>,
     /// The figure playing a character move.
-    performer: Option<Arc<Performer>>,
+    performer: Option<Arc<Show>>,
     /// For a limb of such a move: from the frame of the body's parent to that of the limb's.
     frame: M4,
+}
+
+/// A figure doing one of its moves.
+#[derive(Debug)]
+enum Show {
+    Person(Performer),
+    Beast(beast::Beast),
+}
+
+impl Show {
+    /// How far along its way it is (0..1).
+    fn travel(&self, u: f64) -> f64 {
+        match self {
+            Show::Person(p) => p.travel(u),
+            Show::Beast(b) => b.travel(u),
+        }
+    }
+
+    /// The body, relative to the spot it has travelled to.
+    fn body(&self, u: f64) -> M4 {
+        match self {
+            Show::Person(p) => p.pose(u).body,
+            Show::Beast(b) => b.body(u),
+        }
+    }
+
+    fn joint(&self, u: f64, j: Joint) -> Q {
+        match self {
+            Show::Person(p) => p.joint(&p.pose(u), j),
+            Show::Beast(b) => b.joint(u, j),
+        }
+    }
+
+    /// The body's lean for a move played over another one.
+    fn upper(&self, u: f64) -> M4 {
+        match self {
+            Show::Person(p) => p.upper(u),
+            Show::Beast(_) => M_ID,
+        }
+    }
 }
 
 impl Seg {
@@ -49,7 +91,7 @@ impl Seg {
     fn end_offset(&self) -> V3 {
         let own = match (&self.kind, &self.curve) {
             (Kind::Move(a, b), _) => lerp(*a, *b, self.ease.apply(1.0)),
-            (Kind::Path(_) | Kind::Act(_), Some(c)) => c.at(1.0).0,
+            (Kind::Path(_) | Kind::Act(_) | Kind::Beast(_), Some(c)) => c.at(1.0).0,
             (Kind::Walk(w), Some(c)) => add(c.at(1.0).0, self.walk_shift(w, 1.0)),
             (Kind::Walk(w), None) => walk_offset(w, 1.0),
             _ => [0.0; 3],
@@ -60,7 +102,10 @@ impl Seg {
     /// The facing this movement turns the node to at `u`, if it turns it at all.
     fn own_facing(&self, u: f64) -> Option<Q> {
         let c = self.curve.as_ref()?;
-        c.facing(self.travel(u))
+        c.facing(match &self.performer {
+            Some(p) => p.travel(u),
+            None => self.travel(u),
+        })
     }
 
     /// The turn of a limb in a character move, as its parent sees it.
@@ -69,7 +114,7 @@ impl Seg {
             return None;
         };
         let p = self.body.as_ref()?.performer.as_ref()?;
-        let q = p.joint(&p.pose(u), j);
+        let q = p.joint(u, j);
         let v = [q[0], q[1], q[2]];
         let ax = scale(norm(m_dir(&self.frame, v)), len(v));
         Some([ax[0], ax[1], ax[2], q[3]])
@@ -144,7 +189,7 @@ impl Seg {
             ),
             (Kind::Walk(w), None) => m_trs(walk_offset(w, u), QI, [1.0; 3]),
             (Kind::Path(_), Some(c)) => face(m_trs(c.at(u).0, QI, [1.0; 3]), self.own_facing(u)),
-            (Kind::Act(_), _) => {
+            (Kind::Act(_) | Kind::Beast(_), _) => {
                 let Some(p) = &self.performer else {
                     return M_ID;
                 };
@@ -154,7 +199,7 @@ impl Seg {
                     Some((r, c)) => m_mul(&at, &about(c, &m_trs([0.0; 3], r, [1.0; 3]))),
                     None => at,
                 };
-                m_mul(&faced, &p.pose(u).body)
+                m_mul(&faced, &p.body(u))
             }
             _ => M_ID,
         }
@@ -512,6 +557,8 @@ pub fn plan(glb: &Glb, script: &Script, zup: bool) -> Result<(Plan, Vec<String>)
     let mut warnings = Vec::new();
     let paced = pace_climbs(glb, &nodes, script, zup)?;
     let script = paced.as_ref().unwrap_or(script);
+    let paced = pace_beasts(glb, &nodes, script, zup)?;
+    let script = paced.as_ref().unwrap_or(script);
     // Length of the whole animation: given, or the end of the last finite motion.
     let mut finite_end = 0.0f64;
     // (Written with `matches!`: comparing `Option<Option<u32>>` with `==` miscompiled at
@@ -524,6 +571,10 @@ pub fn plan(glb: &Glb, script: &Script, zup: bool) -> Result<(Plan, Vec<String>)
         let one = match &m.kind {
             Kind::Walk(w) => w.stride,
             Kind::Act(a) => ACTIONS[a.action].seconds,
+            Kind::Beast(b) => match &b.doing {
+                BeastDoing::Act(a) => beast::ACTIONS[a.action].seconds,
+                BeastDoing::Go(pace, _) => pace.seconds(),
+            },
             _ => 1.0,
         };
         let end = m
@@ -555,6 +606,7 @@ pub fn plan(glb: &Glb, script: &Script, zup: bool) -> Result<(Plan, Vec<String>)
         match &m.kind {
             Kind::Walk(w) => motions.extend(expand_walk(glb, &nodes, m, w, script, duration, zup)?),
             Kind::Act(a) => motions.extend(expand_act(glb, &nodes, m, a, script, duration, zup)?),
+            Kind::Beast(b) => motions.extend(expand_beast(&nodes, m, b, script, duration, zup)?),
             _ => motions.push(m.clone()),
         }
     }
@@ -688,6 +740,14 @@ pub fn plan(glb: &Glb, script: &Script, zup: bool) -> Result<(Plan, Vec<String>)
                 ..(**a).clone()
             })),
             Kind::Limb(j) => Kind::Limb(*j),
+            Kind::Beast(b) => {
+                let mut b = b.clone();
+                if let BeastDoing::Act(a) = &mut b.doing {
+                    a.to = a.to.map(vc);
+                    a.height = a.height.map(|h| h * len(m_dir(&inv, [0.0, 1.0, 0.0])));
+                }
+                Kind::Beast(b)
+            }
         };
         let aim = match &m.kind {
             Kind::Look(l) => {
@@ -743,6 +803,7 @@ pub fn plan(glb: &Glb, script: &Script, zup: bool) -> Result<(Plan, Vec<String>)
                     Kind::Bend(b) => Kind::Bend(b.clone()),
                     Kind::Step(s) => Kind::Step(s.clone()),
                     Kind::Act(a) => Kind::Act(a.clone()),
+                    Kind::Beast(b) => Kind::Beast(b.clone()),
                     Kind::Limb(j) => Kind::Limb(*j),
                     Kind::Path(p) => {
                         let mut r = p.clone();
@@ -767,15 +828,16 @@ pub fn plan(glb: &Glb, script: &Script, zup: bool) -> Result<(Plan, Vec<String>)
                     }
                     (p, _) => p.as_ref().map(|p| Arc::new(Curve::new(p))),
                 },
-                Kind::Act(a) => a.to.filter(|d| len([d[0], 0.0, d[2]]) > 1e-9).map(|to| {
-                    let mut c = Curve::new(&Path {
-                        points: vec![[0.0; 3], to],
-                        closed: false,
-                        face: Some(act_front(a, zup)),
-                    });
-                    c.upright = true;
-                    Arc::new(c)
-                }),
+                Kind::Act(a) => straight(a.to, front_of(a.dir, zup)),
+                Kind::Beast(b) => match &b.doing {
+                    BeastDoing::Act(a) => straight(a.to, front_of(b.dir, zup)),
+                    BeastDoing::Go(_, w) if goes(w) => {
+                        let mut c = climb_curve(&nodes, ni, w, zup).map_err(at)?;
+                        c.face = Some(front_of(b.dir, zup));
+                        Some(Arc::new(c))
+                    }
+                    BeastDoing::Go(..) => None,
+                },
                 _ => None,
             };
             let seg = Seg {
@@ -803,7 +865,8 @@ pub fn plan(glb: &Glb, script: &Script, zup: bool) -> Result<(Plan, Vec<String>)
                 | Kind::Shake(..)
                 | Kind::Hop(..)
                 | Kind::Walk(..)
-                | Kind::Act(..) => tr.moves.push(seg),
+                | Kind::Act(..)
+                | Kind::Beast(..) => tr.moves.push(seg),
                 Kind::Rotate(..)
                 | Kind::Look(..)
                 | Kind::Bend(..)
@@ -978,6 +1041,7 @@ fn rest_legs(
                     knee: Some(knee),
                     foot,
                     half_foot,
+                    back: false,
                 }
             }
             None => Leg {
@@ -985,6 +1049,7 @@ fn rest_legs(
                 knee: None,
                 foot: sole,
                 half_foot: half,
+                back: false,
             },
         });
     }
@@ -1131,8 +1196,8 @@ fn add_gaits(
 }
 
 /// The figure's front on the ground, in file axes.
-fn act_front(a: &Act, zup: bool) -> V3 {
-    let f = to_file(a.dir.unwrap_or([1.0, 0.0, 0.0]), zup);
+fn front_of(dir: Option<V3>, zup: bool) -> V3 {
+    let f = to_file(dir.unwrap_or([1.0, 0.0, 0.0]), zup);
     norm([f[0], 0.0, f[2]])
 }
 
@@ -1200,7 +1265,7 @@ fn expand_act(
             "dizler/knees need bacaklar=, and dirsekler/elbows need kollar=".into(),
         ));
     }
-    let front = act_front(a, zup);
+    let front = front_of(a.dir, zup);
     if len(front) < 0.5 {
         return Err(at(
             "the figure's front (yön=) cannot point straight up".into()
@@ -1276,6 +1341,248 @@ fn expand_act(
     Ok(out)
 }
 
+/// The way of a move that goes somewhere, facing it; `None` on the spot.
+fn straight(to: Option<V3>, front: V3) -> Option<Arc<Curve>> {
+    let to = to.filter(|d| len([d[0], 0.0, d[2]]) > 1e-9)?;
+    let mut c = Curve::new(&Path {
+        points: vec![[0.0; 3], to],
+        closed: false,
+        face: Some(front),
+    });
+    c.upright = true;
+    Some(Arc::new(c))
+}
+
+/// Whether a walk goes anywhere, rather than stepping on the spot.
+fn goes(w: &Walk) -> bool {
+    w.path.is_some() || len(w.to) > 1e-9
+}
+
+/// The four legs of a beast at rest: left fore, right fore, left hind, right hind.
+fn beast_legs(
+    glb: &Glb,
+    nodes: &[Node],
+    body: usize,
+    limbs: &Limbs,
+    front: V3,
+) -> Result<Vec<Leg>, String> {
+    let mut out = Vec::new();
+    for (pair, hind) in [
+        ((&limbs.arms[..], &limbs.elbows[..]), false),
+        ((&limbs.legs[..], &limbs.knees[..]), true),
+    ] {
+        let legs = rest_legs(glb, nodes, body, pair, front)?
+            .ok_or("the legs of a four-legged figure need a shape of their own to measure")?;
+        for mut l in legs {
+            // Bends the way it is modelled, else as animals do: hocks back, fore knees forward.
+            let v = sub(l.foot, l.hip);
+            let off = l.knee.map_or(0.0, |k| {
+                let w = sub(k, l.hip);
+                let t = dot(w, v) / dot(v, v);
+                dot(sub(w, scale(v, t)), front)
+            });
+            l.back = if off.abs() > 0.01 * l.length() {
+                off < 0.0
+            } else {
+                hind
+            };
+            out.push(l);
+        }
+    }
+    Ok(out)
+}
+
+/// Gives the walks, trots and gallops of four-legged figures their number of strides and, where
+/// the script leaves it open, their length. `None` when there are none.
+fn pace_beasts(
+    glb: &Glb,
+    nodes: &[Node],
+    script: &Script,
+    zup: bool,
+) -> Result<Option<Script>, String> {
+    let mut out: Option<Script> = None;
+    for (i, m) in script.motions.iter().enumerate() {
+        let Kind::Beast(b) = &m.kind else { continue };
+        let BeastDoing::Go(pace, w) = &b.doing else {
+            continue;
+        };
+        let at = |e: String| format!("line {}: {e}", m.line);
+        if w.rise.is_some() && !is_climb(w, zup) {
+            return Err(at("basamak/stairs needs a path that climbs".into()));
+        }
+        let body = find_node(nodes, &m.node).map_err(at)?;
+        let end = m.end.or(script.duration);
+        let span = end.map(|e| e - m.start);
+        let one = if w.stride_set {
+            w.stride
+        } else {
+            pace.seconds()
+        };
+        let strides = if !goes(w) {
+            (span.unwrap_or(one) / one).round().clamp(1.0, 10_000.0)
+        } else if let (true, Some(span)) = (w.stride_set, span) {
+            (span / one).round().clamp(2.0, 10_000.0)
+        } else {
+            let legs = beast_legs(glb, nodes, body, &b.limbs, front_of(b.dir, zup)).map_err(at)?;
+            let leg = legs.iter().map(Leg::length).sum::<f64>() / legs.len() as f64;
+            let way = climb_curve(nodes, body, w, zup).map_err(at)?;
+            pace.strides(way.total(), leg)
+        };
+        let mut b = b.clone();
+        if let BeastDoing::Go(_, w) = &mut b.doing {
+            w.cycles = strides as u32;
+        }
+        let mo = &mut out.get_or_insert_with(|| script.clone()).motions[i];
+        mo.end = end.or(Some(m.start + strides * one));
+        mo.kind = Kind::Beast(b);
+    }
+    Ok(out)
+}
+
+/// Turns a four-legged figure's walk or move into the body's motion plus one for each part.
+fn expand_beast(
+    nodes: &[Node],
+    m: &Motion,
+    b: &Beast,
+    script: &Script,
+    duration: f64,
+    zup: bool,
+) -> Result<Vec<Motion>, String> {
+    let at = |e: String| format!("line {}: {e}", m.line);
+    if len(front_of(b.dir, zup)) < 0.5 {
+        return Err(at(
+            "the figure's front (yön=) cannot point straight up".into()
+        ));
+    }
+    let body = find_node(nodes, &m.node).map_err(at)?;
+    for (part, _) in b.limbs.holders("") {
+        if find_node(nodes, &part).map_err(at)? == body {
+            return Err(at(format!(
+                "'{part}' is the body itself; name its legs and head"
+            )));
+        }
+    }
+    let (seconds, loops) = match &b.doing {
+        BeastDoing::Go(pace, _) => (pace.seconds(), false),
+        BeastDoing::Act(a) => {
+            let a = &beast::ACTIONS[a.action];
+            (a.seconds, a.loops)
+        }
+    };
+    let end = m.end.unwrap_or(if script.duration.is_some() {
+        duration
+    } else {
+        m.start + seconds
+    });
+    let mut base = Motion {
+        ease: Ease::Linear,
+        pingpong: false,
+        end: Some(end),
+        ..m.clone()
+    };
+    if loops && m.repeat.is_none() && end > m.start {
+        let n = ((end - m.start) / seconds).round().clamp(1.0, 10_000.0);
+        base.end = Some(m.start + (end - m.start) / n);
+        base.repeat = Some(Some(n as u32));
+    }
+    let mut out = vec![base.clone()];
+    let l = &b.limbs;
+    let pairs = [
+        (&l.arms, Joint::Arm as fn(usize) -> Joint),
+        (&l.elbows, Joint::Forearm),
+        (&l.legs, Joint::Thigh),
+        (&l.knees, Joint::Shin),
+    ];
+    let legs = pairs.iter().flat_map(|(names, joint)| {
+        let part = |(k, n): (usize, &String)| (n.clone(), joint(k), Pivot::Top);
+        names.iter().enumerate().map(part).collect::<Vec<_>>()
+    });
+    let ends = [
+        (&l.neck, Joint::Neck),
+        (&l.head, Joint::Head),
+        (&l.tail, Joint::Tail),
+    ];
+    let ends = ends
+        .iter()
+        .filter_map(|(n, j)| n.as_ref().map(|n| (n.clone(), *j, Pivot::Auto)));
+    for (node, joint, pivot) in legs.chain(ends) {
+        out.push(Motion {
+            node,
+            kind: Kind::Limb(joint),
+            pivot,
+            chain: false,
+            ..base.clone()
+        });
+    }
+    Ok(out)
+}
+
+/// A four-legged figure measured at rest and ready to do its part.
+fn beast_show(
+    glb: &Glb,
+    nodes: &[Node],
+    body: usize,
+    b: &Beast,
+    (curve, pivot): (Option<Arc<Curve>>, V3),
+    zup: bool,
+) -> Result<beast::Beast, String> {
+    let front = front_of(b.dir, zup);
+    let l = &b.limbs;
+    let legs = beast_legs(glb, nodes, body, l, front)?;
+    let middle = |a: usize| scale(add(legs[a].hip, legs[a + 1].hip), 0.5);
+    let frame = |i: usize| nodes[i].parent.map_or(M_ID, |p| rest_world(nodes, p));
+    let inv = m_inverse(&frame(body)).unwrap_or(M_ID);
+    let mut shape = Vec::new();
+    let mut corners = |i: usize, j: Option<Joint>| {
+        if let Some((lo, hi)) = node_bounds(glb, nodes, i) {
+            let m = m_mul(&inv, &frame(i));
+            for c in 0..8 {
+                let p = [0, 1, 2].map(|k| if c >> k & 1 == 0 { lo[k] } else { hi[k] });
+                shape.push((j, m_point(&m, p)));
+            }
+        }
+    };
+    corners(body, None);
+    for n in l.neck.iter().chain(&l.head) {
+        corners(find_node(nodes, n)?, None);
+    }
+    for (names, joint) in [
+        (&l.arms, Joint::Arm as fn(usize) -> Joint),
+        (&l.elbows, Joint::Forearm),
+        (&l.legs, Joint::Thigh),
+        (&l.knees, Joint::Shin),
+    ] {
+        for (k, n) in names.iter().enumerate() {
+            corners(find_node(nodes, n)?, Some(joint(k)));
+        }
+    }
+    let leg = legs.iter().map(Leg::length).sum::<f64>() / legs.len() as f64;
+    let build = Build {
+        front,
+        fore: middle(0),
+        hind: middle(2),
+        leg,
+        floor: legs.iter().map(|l| l.foot[1]).fold(f64::INFINITY, f64::min),
+        has_neck: l.neck.is_some(),
+        legs,
+        shape,
+    };
+    let doing = match &b.doing {
+        BeastDoing::Go(pace, w) => Doing::Going(Going::new(
+            &build,
+            *pace,
+            w.cycles,
+            curve.map(|c| (c, pivot)),
+        )),
+        BeastDoing::Act(a) => Doing::Act {
+            action: a.action,
+            height: a.height.unwrap_or(0.5 * leg),
+            left: a.left,
+        },
+    };
+    Ok(beast::Beast { build, doing })
+}
+
 /// Measures the figures that play character moves and hands them to the body and its limbs.
 fn add_performers(
     glb: &Glb,
@@ -1288,13 +1595,37 @@ fn add_performers(
     let mut bodies: Vec<(usize, Arc<Seg>)> = Vec::new();
     for (body, tr) in tracks.iter_mut() {
         for seg in tr.moves.iter_mut().chain(&mut tr.over) {
+            if let Kind::Beast(b) = &seg.kind {
+                let known = bodies.iter().find(|(_, b)| b.line == seg.line);
+                let show = match known.and_then(|(_, b)| b.performer.clone()) {
+                    Some(p) => p,
+                    None => {
+                        let way = (seg.curve.clone(), seg.pivot);
+                        let show = beast_show(glb, nodes, *body, b, way, zup)
+                            .map_err(|e| format!("line {}: {e}", seg.line))?;
+                        if matches!(&show.doing, Doing::Going(g) if g.stretched) {
+                            warnings.push(format!(
+                                "line {}: the steps are too long for the legs; leave out adım=/stride= or make it shorter",
+                                seg.line
+                            ));
+                        }
+                        Arc::new(Show::Beast(show))
+                    }
+                };
+                seg.performer = Some(show);
+                bodies.push((*body, Arc::new(seg.clone())));
+                continue;
+            }
             let Kind::Act(a) = &seg.kind else { continue };
             let known = bodies.iter().find(|(_, b)| b.line == seg.line);
             let performer = match known.and_then(|(_, b)| b.performer.clone()) {
                 Some(p) => p,
-                None => Arc::new(performer(glb, nodes, *body, a, zup)?),
+                None => Arc::new(Show::Person(performer(glb, nodes, *body, a, zup)?)),
             };
-            if known.is_none() && performer.legs.is_empty() && !a.limbs.legs.is_empty() {
+            if known.is_none()
+                && matches!(&*performer, Show::Person(p) if p.legs.is_empty())
+                && !a.limbs.legs.is_empty()
+            {
                 warnings.push(format!(
                     "line {}: the legs have no shape of their own to measure, so they stay still",
                     seg.line
@@ -1319,7 +1650,8 @@ fn add_performers(
             else {
                 continue;
             };
-            let legless = b.performer.as_ref().is_some_and(|p| p.legs.is_empty());
+            let legless =
+                matches!(b.performer.as_deref(), Some(Show::Person(p)) if p.legs.is_empty());
             if legless && matches!(j, Joint::Thigh(_) | Joint::Shin(_)) {
                 continue;
             }
@@ -1338,7 +1670,7 @@ fn performer(
     a: &Act,
     zup: bool,
 ) -> Result<Performer, String> {
-    let front = act_front(a, zup);
+    let front = front_of(a.dir, zup);
     let side = cross(front, [0.0, 1.0, 0.0]);
     let frame = |i: usize| nodes[i].parent.map_or(M_ID, |p| rest_world(nodes, p));
     let inv = m_inverse(&frame(body)).unwrap_or(M_ID);
@@ -1354,6 +1686,7 @@ fn performer(
         arms,
         elbows,
         head,
+        ..
     } = &a.limbs;
     let rest = rest_legs(glb, nodes, body, (legs, knees), front)?.unwrap_or_default();
     let (lo, hi) = part(body).map_or(([0.0; 3], [0.0; 3]), |(m, b)| box_through(&m, b));
@@ -1680,7 +2013,7 @@ impl Plan {
                     }
                     (Kind::Walk(w), None) => add(n.t, walk_offset(w, u)),
                     (Kind::Path(_), Some(c)) => add(n.t, c.at(u).0),
-                    (Kind::Act(_), _) => add(n.t, seg.act_travel(u)),
+                    (Kind::Act(_) | Kind::Beast(_), _) => add(n.t, seg.act_travel(u)),
                     _ => n.t,
                 },
             ),
@@ -1788,6 +2121,7 @@ impl Plan {
                 let name = &self.nodes[*ni].name;
                 let moves = |m: &&crate::lang::Motion| {
                     find_node(&self.nodes, &m.node).ok() == Some(*ni)
+                        || matches!(&m.kind, Kind::Beast(b) if b.limbs.holders("").iter().any(|(p, _)| find_node(&self.nodes, p).ok() == Some(*ni)))
                         || matches!(&m.kind, Kind::Act(a) if a.limbs.holders("").iter().any(|(p, _)| find_node(&self.nodes, p).ok() == Some(*ni)))
                         || matches!(&m.kind, Kind::Walk(w) if w.legs.iter().chain(&w.arms).chain(&w.knees).chain(&w.elbows).any(|p| find_node(&self.nodes, p).ok() == Some(*ni)))
                 };

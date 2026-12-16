@@ -28,6 +28,7 @@ CI runs all of these and scans every commit for secrets.
 - `src/lang.rs`: the script language (Turkish and English keywords); `kimilti spec` prints it
 - `src/anim.rs`: motions, paths, walks and runs, chains, bones and skin
 - `src/act.rs`: game character moves, each a short table of key poses
+- `src/beast.rs`: four-legged figures: their gaits and moves
 - `src/climb.rs`: footsteps of walks over slopes and stairs
 - `src/beat.rs`: tempo, first beat and kick-drum detection for `--muzik`
 - `src/glb.rs`, `src/render.rs`, `src/gif.rs`: reading and writing `.glb`, the frame preview, the GIF

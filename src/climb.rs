@@ -157,6 +157,8 @@ pub(crate) struct Leg {
     pub foot: V3,
     /// Half the foot's length along the figure's front.
     pub half_foot: f64,
+    /// The joint in the middle points backwards when bent (an animal's hock), not forwards.
+    pub back: bool,
 }
 
 impl Leg {
@@ -189,7 +191,7 @@ impl Leg {
         }
         let d = size(want).clamp((a - b).abs() + 1e-6 * a, a + b);
         let open = ((a * a + d * d - b * b) / (2.0 * a * d)).clamp(-1.0, 1.0);
-        let thigh = angle(want) + open.acos();
+        let thigh = angle(want) + if self.back { -open.acos() } else { open.acos() };
         let (wx, wy) = (d * angle(want).cos(), d * angle(want).sin());
         let shin = (wy - a * thigh.sin()).atan2(wx - a * thigh.cos());
         let hip = wrap(thigh - angle(upper));
@@ -219,7 +221,7 @@ pub(crate) struct Gait {
 }
 
 /// Samples of the body's height per stride.
-const FINE: usize = 48;
+pub(crate) const FINE: usize = 48;
 
 /// The body's matrix `s` (0..1) of the way along its path, at height `y`: upright, facing on.
 pub(crate) fn place(c: &Curve, pivot: V3, s: f64, y: f64) -> M4 {
@@ -229,6 +231,83 @@ pub(crate) fn place(c: &Curve, pivot: V3, s: f64, y: f64) -> M4 {
         Some(r) => m_mul(&t, &about(pivot, &m_trs([0.0; 3], r, [1.0; 3]))),
         None => t,
     }
+}
+
+/// A smooth height for hips that their standing legs hold up no higher than `raw` (one value per
+/// sample, `FINE` to a stride; `None` while no foot is down): never above the limit, and at it
+/// where the figure stands, at both ends.
+pub(crate) fn ride(raw: &[Option<f64>]) -> Vec<f64> {
+    let total = raw.len() - 1;
+    // A run's flight: from the last footing to the next one.
+    let mut limit = vec![0.0; total + 1];
+    let mut last = 0;
+    for i in 0..=total {
+        let Some(y) = raw[i] else { continue };
+        let y0 = raw[last].unwrap_or(y);
+        for (k, l) in limit.iter_mut().enumerate().take(i + 1).skip(last) {
+            let u = if i > last {
+                (k - last) as f64 / (i - last) as f64
+            } else {
+                1.0
+            };
+            *l = y0 + (y - y0) * u;
+        }
+        last = i;
+    }
+    // Lowest limit nearby, then averaged over the same window: smooth, and never above the
+    // limit. Averaged twice, so the body's speed does not jump either.
+    const W: usize = FINE / 4;
+    let around = |i: usize, w: usize| i.saturating_sub(w)..=(i + w).min(total);
+    let mut low = limit.clone();
+    for (i, &y) in limit.iter().enumerate() {
+        for l in &mut low[around(i, W)] {
+            *l = l.min(y);
+        }
+    }
+    let smooth = |v: &[f64]| -> Vec<f64> {
+        (0..=total)
+            .map(|i| {
+                let near = &v[around(i, W / 2)];
+                near.iter().sum::<f64>() / near.len() as f64
+            })
+            .collect()
+    };
+    let mut body = smooth(&smooth(&low));
+    // It sets off from standing and comes to stand again over the first and last half step.
+    let (a, b) = (body[W], body[W + 1] - body[W]);
+    let (c, d) = (body[total - W], body[total - W - 1] - body[total - W]);
+    for i in 0..W {
+        let u = i as f64 / W as f64;
+        let ease = |from: f64, to: f64, slope: f64| {
+            from + (to - from) * u * u * (3.0 - 2.0 * u) + slope * W as f64 * u * u * (u - 1.0)
+        };
+        body[i] = ease(limit[0], a, b);
+        body[total - i] = ease(limit[total], c, d);
+    }
+    body
+}
+
+/// A foot `v` (0..1) of the way from footing `a` to footing `b`, lifted by about `clear` of the
+/// leg's length.
+pub(crate) fn swing(a: V3, b: V3, v: f64, leg: f64, clear: f64) -> V3 {
+    let s = |x: f64| {
+        let x = x.clamp(0.0, 1.0);
+        x * x * (3.0 - 2.0 * x)
+    };
+    let climb = b[1] - a[1];
+    let far = len([b[0] - a[0], 0.0, b[2] - a[2]]);
+    // Going up, the foot lifts before it goes forward; going down, forward before it drops.
+    let lead = 0.25 * (climb / (0.1 * leg)).clamp(-1.0, 1.0);
+    let x = s((v - lead.max(0.0)) / (1.0 - lead.abs()));
+    let clear = leg * clear * (far / (0.3 * leg)).min(1.0);
+    let top = a[1].max(b[1]) + clear;
+    let y = if v < 0.5 {
+        a[1] + (top - a[1]) * s(v / 0.45)
+    } else {
+        b[1] + (top - b[1]) * s((1.0 - v) / 0.45)
+    };
+    let p = lerp(a, b, x);
+    [p[0], y, p[2]]
 }
 
 pub(crate) struct Stride<'a> {
@@ -329,52 +408,7 @@ impl Gait {
             }
             raw.push(top.map(|y| if st.run { y - hop(c) } else { y }));
         }
-        // A run's flight: from the last footing to the next one.
-        let mut limit = vec![0.0; total + 1];
-        let mut last = 0;
-        for i in 0..=total {
-            let Some(y) = raw[i] else { continue };
-            let y0 = raw[last].unwrap_or(y);
-            for (k, l) in limit.iter_mut().enumerate().take(i + 1).skip(last) {
-                let u = if i > last {
-                    (k - last) as f64 / (i - last) as f64
-                } else {
-                    1.0
-                };
-                *l = y0 + (y - y0) * u;
-            }
-            last = i;
-        }
-        // Lowest limit nearby, then averaged over the same window: smooth, and never above the
-        // limit. Averaged twice, so the body's speed does not jump either.
-        const W: usize = FINE / 4;
-        let around = |i: usize, w: usize| i.saturating_sub(w)..=(i + w).min(total);
-        let mut low = limit.clone();
-        for (i, &y) in limit.iter().enumerate() {
-            for l in &mut low[around(i, W)] {
-                *l = l.min(y);
-            }
-        }
-        let smooth = |v: &[f64]| -> Vec<f64> {
-            (0..=total)
-                .map(|i| {
-                    let near = &v[around(i, W / 2)];
-                    near.iter().sum::<f64>() / near.len() as f64
-                })
-                .collect()
-        };
-        let mut body = smooth(&smooth(&low));
-        // It sets off from standing and comes to stand again over the first and last half step.
-        let (a, b) = (body[W], body[W + 1] - body[W]);
-        let (c, d) = (body[total - W], body[total - W - 1] - body[total - W]);
-        for i in 0..W {
-            let u = i as f64 / W as f64;
-            let ease = |from: f64, to: f64, slope: f64| {
-                from + (to - from) * u * u * (3.0 - 2.0 * u) + slope * W as f64 * u * u * (u - 1.0)
-            };
-            body[i] = ease(limit[0], a, b);
-            body[total - i] = ease(limit[total], c, d);
-        }
+        let body = ride(&raw);
         body.iter()
             .enumerate()
             .map(|(i, y)| y + if st.run { hop(at(i)) } else { -hop(at(i)) })
@@ -398,25 +432,8 @@ impl Gait {
             return a.at;
         };
         let v = (c - a.lift) / (b.land - a.lift);
-        let leg = self.legs[k].length();
-        let s = |x: f64| {
-            let x = x.clamp(0.0, 1.0);
-            x * x * (3.0 - 2.0 * x)
-        };
-        let climb = b.at[1] - a.at[1];
-        let far = len([b.at[0] - a.at[0], 0.0, b.at[2] - a.at[2]]);
-        // Going up, the foot lifts before it goes forward; going down, forward before it drops.
-        let lead = 0.25 * (climb / (0.1 * leg)).clamp(-1.0, 1.0);
-        let x = s((v - lead.max(0.0)) / (1.0 - lead.abs()));
-        let clear = leg * if self.run { 0.2 } else { 0.07 } * (far / (0.3 * leg)).min(1.0);
-        let top = a.at[1].max(b.at[1]) + clear;
-        let y = if v < 0.5 {
-            a.at[1] + (top - a.at[1]) * s(v / 0.45)
-        } else {
-            b.at[1] + (top - b.at[1]) * s((1.0 - v) / 0.45)
-        };
-        let p = lerp(a.at, b.at, x);
-        [p[0], y, p[2]]
+        let clear = if self.run { 0.2 } else { 0.07 };
+        swing(a.at, b.at, v, self.legs[k].length(), clear)
     }
 
     /// Hip and knee angles of leg `k` at `u`, in degrees (positive swings forward).
@@ -431,8 +448,39 @@ impl Gait {
 }
 
 impl Curve {
+    /// The spot `distance` further on from fraction `s` (or back, if negative), measured on the
+    /// plan, not up the slope.
+    pub(crate) fn further(&self, s: f64, distance: f64) -> f64 {
+        let total = self.total();
+        let d = s.clamp(0.0, 1.0) * total;
+        let last = self.pts.len() - 1;
+        let flat = |i: usize| {
+            let (a, b) = (self.pts[i], self.pts[i + 1]);
+            (b[0] - a[0]).hypot(b[2] - a[2])
+        };
+        let mut left = distance.abs();
+        let mut at = d;
+        let mut i = self.cum.partition_point(|&c| c < d).clamp(1, last) - 1;
+        loop {
+            let (a, b) = (self.cum[i], self.cum[i + 1]);
+            let end = if distance < 0.0 { a } else { b };
+            let run = (end - at).abs() * flat(i) / (b - a).max(1e-12);
+            if run >= left {
+                let part = if run > 0.0 { left / run } else { 0.0 };
+                return (at + (end - at) * part) / total;
+            }
+            left -= run;
+            at = end;
+            i = match distance < 0.0 {
+                true if i > 0 => i - 1,
+                false if i + 1 < last => i + 1,
+                _ => return at / total,
+            };
+        }
+    }
+
     /// Where to put a foot at fraction `s` of the path: on its step, clear of the edges.
-    fn foothold(&self, s: f64, half_foot: f64) -> (f64, f64) {
+    pub(crate) fn foothold(&self, s: f64, half_foot: f64) -> (f64, f64) {
         let total = self.total();
         let d = s.clamp(0.0, 1.0) * total;
         let ls = &self.levels;

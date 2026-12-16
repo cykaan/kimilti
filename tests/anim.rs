@@ -1423,13 +1423,17 @@ struct Played {
 
 impl Played {
     fn new(script: &str, n: usize) -> Played {
-        let src = format!("{FIGURE}{script}");
+        Played::of(&figure(), &format!("{FIGURE}{script}"), n)
+    }
+
+    fn of(glb: &[u8], script: &str, n: usize) -> Played {
+        let src = script;
         let opts = Options {
             frames: 0,
             ..Options::default()
         };
         // Attached as `animate` does it, then planned again to look at any moment.
-        let out = animate(&figure(), &src, &opts).unwrap();
+        let out = animate(glb, src, &opts).unwrap();
         assert!(
             out.report.warnings.is_empty(),
             "{script}: {:?}",
@@ -1437,7 +1441,7 @@ impl Played {
         );
         let mut g = Glb::parse(&out.glb).unwrap();
         g.json.as_object_mut().unwrap().remove("animations");
-        let (p, _) = plan(&g, &parse(&src).unwrap(), false).unwrap();
+        let (p, _) = plan(&g, &parse(src).unwrap(), false).unwrap();
         Played {
             names: p.nodes.iter().map(|n| n.name.clone()).collect(),
             frames: (0..=n)
@@ -1620,7 +1624,7 @@ fn figure_line_names_the_parts_once() {
     );
     for (src, want) in [
         ("figür govde", "takes a body"),
-        ("figür govde: kuyruk=k", "unknown part"),
+        ("figür govde: kanat=k", "unknown part"),
         ("figür govde: dizler=a b", "need bacaklar"),
         ("figür a: kafa=b\nfigür a: kafa=c\na: vur", "twice"),
         ("govde: vur 3", "on the spot"),
@@ -1719,4 +1723,264 @@ fn upper_body_moves_play_over_walks_and_jumps() {
         .warnings
         .join(" ");
     assert!(w.contains("takes over"), "{w}");
+}
+
+/// A four-legged figure: a long body on two-part legs (each part 1 high), neck, head and tail.
+/// Y-up file, front +X; shoulders at x = 2, hips at x = -2, the body's middle at x = 0.
+const BEAST: &str = "figür govde: ön-bacaklar=lf rf, ön-dizler=lfa rfa, arka-bacaklar=lh rh, arka-dizler=lha rha, boyun=boyun, kafa=kafa, kuyruk=kuyruk\n";
+const FEET: [&str; 4] = ["lfa", "rfa", "lha", "rha"];
+
+fn beast() -> Vec<u8> {
+    let mut g = Glb {
+        json: json!({"asset": {"version": "2.0", "generator": "test"}}),
+        bin: Vec::new(),
+    };
+    // A part `size` big whose middle is at its own origin, placed at `at`.
+    let parts: [(&str, V3, V3); 12] = [
+        ("govde", [0.0, 2.4, 0.0], [4.6, 1.0, 1.2]),
+        ("lf", [2.0, 1.5, -0.4], [0.3, 1.0, 0.3]),
+        ("rf", [2.0, 1.5, 0.4], [0.3, 1.0, 0.3]),
+        ("lh", [-2.0, 1.5, -0.4], [0.3, 1.0, 0.3]),
+        ("rh", [-2.0, 1.5, 0.4], [0.3, 1.0, 0.3]),
+        ("lfa", [2.0, 0.5, -0.4], [0.2, 1.0, 0.2]),
+        ("rfa", [2.0, 0.5, 0.4], [0.2, 1.0, 0.2]),
+        ("lha", [-2.0, 0.5, -0.4], [0.2, 1.0, 0.2]),
+        ("rha", [-2.0, 0.5, 0.4], [0.2, 1.0, 0.2]),
+        ("boyun", [2.8, 3.2, 0.0], [0.8, 1.2, 0.5]),
+        ("kafa", [3.6, 3.8, 0.0], [1.0, 0.5, 0.5]),
+        ("kuyruk", [-2.7, 2.5, 0.0], [1.0, 0.2, 0.2]),
+    ];
+    let mut meshes = Vec::new();
+    let mut nodes = Vec::new();
+    for (i, (name, at, size)) in parts.iter().enumerate() {
+        let corner = |c: usize| [0, 1, 2].map(|k| ((c >> k & 1) as f64 - 0.5) * size[k]);
+        let soup: Vec<f32> = [0, 1, 3, 0, 3, 2, 4, 6, 7, 4, 7, 5]
+            .iter()
+            .flat_map(|&c| corner(c).map(|v| v as f32))
+            .collect();
+        let a = g.push_floats(&soup, "VEC3", true);
+        meshes.push(json!({"primitives": [{"attributes": {"POSITION": a}}]}));
+        nodes.push(json!({"name": name, "mesh": i, "translation": at}));
+    }
+    g.json["meshes"] = json!(meshes);
+    g.json["scenes"] = json!([{"nodes": (0..nodes.len()).collect::<Vec<_>>()}]);
+    g.json["nodes"] = json!(nodes);
+    g.to_bytes()
+}
+
+/// The middle of a lower leg's sole.
+const HOOF: V3 = [0.0, -0.5, 0.0];
+
+#[test]
+fn beasts_plant_their_feet_on_flat_ground_ramps_and_stairs() {
+    let flat = |_: f64| 0.0;
+    let ramp = |x: f64| (x.clamp(6.0, 14.0) - 6.0) * 0.25;
+    let stairs = |x: f64| 0.4 * ((x - 6.0) / 1.6).ceil().clamp(0.0, 5.0);
+    let down = |x: f64| -0.25 * (x.clamp(6.0, 14.0) - 6.0);
+    let up = "yol (0,0,0) (6,0,0) (14,2,0) (20,2,0)";
+    let cases: [(String, &dyn Fn(f64) -> f64); 8] = [
+        ("yürü (20,0,0), 0..8".into(), &flat),
+        ("tırıs (20,0,0), 0..6".into(), &flat),
+        ("koş (20,0,0), 0..4".into(), &flat),
+        (format!("yürü {up}, 0..8"), &ramp),
+        (format!("koş {up}, 0..4"), &ramp),
+        (
+            "yürü yol (0,0,0) (6,0,0) (14,-2,0) (20,-2,0), 0..8".into(),
+            &down,
+        ),
+        (format!("yürü {up}, 0..10, basamak=0.4"), &stairs),
+        (format!("tırıs {up}, 0..8, basamak=0.4"), &stairs),
+    ];
+    for (line, ground) in cases {
+        let n = 1600;
+        let p = Played::of(&beast(), &format!("{BEAST}govde: {line}"), n);
+        for foot in FEET {
+            let mut planted = 0;
+            for i in 0..=n {
+                let w = p.at(i, foot, HOOF);
+                let floor = ground(w[0]);
+                assert!(
+                    w[1] > floor - 0.03,
+                    "{line} #{i}: {foot} in the ground {w:?} < {floor}"
+                );
+                if i > 0 {
+                    let step = len(sub(w, p.at(i - 1, foot, HOOF)));
+                    assert!(step < 0.2, "{line} #{i}: {foot} jumps {step}");
+                    if step < 1e-6 {
+                        planted += 1;
+                        assert!(
+                            (w[1] - floor).abs() < 1e-3,
+                            "{line} #{i}: {foot} stands at {w:?}, not {floor}"
+                        );
+                    }
+                }
+            }
+            let least = if line.starts_with("koş") {
+                0.2
+            } else if line.starts_with('t') {
+                0.35
+            } else {
+                0.5
+            };
+            assert!(
+                planted as f64 > least * n as f64,
+                "{line}: {foot} planted {planted}"
+            );
+        }
+        // The back is level on the flat and follows the hill; it ends standing at the goal.
+        let end = p.at(n, "govde", [0.0; 3]);
+        assert!(
+            close(end, [20.0, ground(20.0) + 2.4, 0.0]),
+            "{line}: {end:?}"
+        );
+        let tilt = |i: usize| {
+            let d = sub(
+                p.at(i, "govde", [2.0, 0.0, 0.0]),
+                p.at(i, "govde", [-2.0, 0.0, 0.0]),
+            );
+            d[1] / d[0]
+        };
+        if line.starts_with("yürü") {
+            let middle = (0..=n)
+                .filter(|&i| (9.0..11.0).contains(&p.at(i, "govde", [0.0; 3])[0]))
+                .map(tilt);
+            let (sum, count) = middle.fold((0.0, 0.0), |(s, c), t| (s + t, c + 1.0));
+            let want = (ground(12.0) - ground(8.0)) / 4.0;
+            assert!(
+                (sum / count - want).abs() < 0.08,
+                "{line}: tilt {}",
+                sum / count
+            );
+        }
+    }
+}
+
+#[test]
+fn beast_gaits_have_their_footfalls_and_loop_in_place() {
+    for (verb, seconds) in [("yürü", 1.1), ("tırıs", 0.62), ("koş", 0.48)] {
+        let n = 480;
+        let p = Played::of(&beast(), &format!("{BEAST}govde: {verb}"), n);
+        assert!((p.seconds - seconds).abs() < 1e-9, "{verb}");
+        // One stride, the end the same as the start, in speed as well.
+        for part in ["govde", "kafa", "kuyruk", "lfa", "rha"] {
+            let at = |i: usize| p.at(i, part, HOOF);
+            assert!(close(at(0), at(n)), "{verb} {part}");
+            let (go, stop) = (sub(at(1), at(0)), sub(at(n), at(n - 1)));
+            assert!(len(sub(go, stop)) < 0.01, "{verb} {part}: {go:?} {stop:?}");
+        }
+        let down =
+            |i: usize| -> Vec<bool> { FEET.iter().map(|f| p.at(i, f, HOOF)[1] < 0.02).collect() };
+        let count = |i: usize| down(i).iter().filter(|d| **d).count();
+        let most = (0..n).map(count).max().unwrap();
+        let least = (0..n).map(count).min().unwrap();
+        match verb {
+            // Always two or three feet down.
+            "yürü" => assert!(least >= 2 && most == 3, "{least} {most}"),
+            // Diagonal pairs together.
+            "tırıs" => {
+                let pairs = (0..n).filter(|&i| {
+                    let d = down(i);
+                    d[0] == d[3] && d[1] == d[2]
+                });
+                assert!(pairs.count() > n * 9 / 10 && most == 2);
+            }
+            // A moment with all four in the air.
+            _ => assert!(least == 0 && most <= 2, "{least} {most}"),
+        }
+    }
+    // In place for as long as asked: whole strides.
+    let p = Played::of(&beast(), &format!("{BEAST}süre 3\ngovde: tırıs"), 300);
+    assert!(close(p.at(0, "lfa", HOOF), p.at(300, "lfa", HOOF)));
+    assert!(close(p.at(0, "lfa", HOOF), p.at(60, "lfa", HOOF)));
+}
+
+#[test]
+fn every_beast_move_is_smooth_stays_above_the_floor_and_comes_back() {
+    for a in kimilti::beast::ACTIONS {
+        let verb = a.names[0];
+        let n = 400;
+        let way = if a.travel { " (4,0,0)" } else { "" };
+        let p = Played::of(&beast(), &format!("{BEAST}govde: {verb}{way}"), n);
+        assert!((p.seconds - a.seconds).abs() < 1e-9, "{verb}");
+        let mut moved = 0.0f64;
+        for i in 0..=n {
+            for part in &p.names {
+                let w = p.at(i, part, HOOF);
+                assert!(w[1] > -0.08, "{verb} #{i}: {part} in the floor {w:?}");
+                if i > 0 {
+                    let speed = len(sub(w, p.at(i - 1, part, HOOF))) * n as f64 / p.seconds;
+                    assert!(speed < 40.0, "{verb} #{i}: {part} jumps, {speed}/s");
+                }
+                moved = moved.max(len(sub(w, p.at(0, part, HOOF))));
+            }
+            // Hind feet stay where they are in all but the leap and the fall.
+            if !a.travel && !a.stays() {
+                for foot in ["lha", "rha"] {
+                    let d = len(sub(p.at(i, foot, HOOF), p.at(0, foot, HOOF)));
+                    assert!(d < 0.03, "{verb} #{i}: {foot} slides {d}");
+                }
+            }
+        }
+        assert!(moved > 0.15, "{verb} moves {moved}");
+        for part in &p.names {
+            let d = sub(p.at(n, part, HOOF), p.at(0, part, HOOF));
+            if a.stays() {
+                assert!(p.at(n, "govde", [0.0; 3])[1] < 0.8, "lies on its side");
+            } else {
+                let far = if a.travel { 4.0 } else { 0.0 };
+                assert!(close(d, [far, 0.0, 0.0]), "{verb}: {part} off by {d:?}");
+            }
+        }
+    }
+    // Rearing lifts the shoulders high above the hips.
+    let p = Played::of(&beast(), &format!("{BEAST}govde: şahlan"), 100);
+    let (s, h) = (
+        p.at(50, "govde", [2.0, 0.0, 0.0]),
+        p.at(50, "govde", [-2.0, 0.0, 0.0]),
+    );
+    assert!(s[1] - h[1] > 2.5, "{s:?} {h:?}");
+}
+
+#[test]
+fn beast_words_and_errors() {
+    for (src, want) in [
+        ("govde: şahlan", "four-legged"),
+        ("govde: tırıs", "four-legged"),
+        ("figür govde: ön-bacaklar=a b\ngovde: yürü", "arka-bacaklar"),
+        (
+            "figür govde: ön-bacaklar=a b, arka-bacaklar=c d\ngovde: savur",
+            "it can: yürü, tırıs, koş",
+        ),
+        (
+            "figür govde: ön-bacaklar=a b, arka-bacaklar=c d\ngovde: yuvarlan (1,0,0)",
+            "cannot do",
+        ),
+    ] {
+        let e = parse(src).unwrap_err();
+        assert!(e.contains(want) && e.starts_with("line "), "{src}: {e}");
+    }
+    let tr = parse(&format!("{BEAST}govde: saldır\ngovde: koş (4,0,0), 1..2")).unwrap();
+    let en = parse("figure govde: front-legs=lf rf, front-knees=lfa rfa, hind-legs=lh rh, hind-knees=lha rha, neck=boyun, head=kafa, tail=kuyruk\ngovde: bite\ngovde: run (4,0,0), 1..2").unwrap();
+    assert_eq!(tr.motions[1].kind, en.motions[1].kind);
+    assert_eq!(tr.motions[0].end, en.motions[0].end);
+    // On a figure with two legs the same word is a punch.
+    let s = parse(&format!("{FIGURE}govde: saldır")).unwrap();
+    assert!(
+        matches!(&s.motions[0].kind, Kind::Act(a) if kimilti::act::ACTIONS[a.action].names[0] == "vur")
+    );
+    // Steps longer than the legs are pointed out.
+    let g = animate(
+        &beast(),
+        &format!("{BEAST}govde: yürü (40,0,0), 0..4, adım=1"),
+        &Options {
+            frames: 0,
+            ..Options::default()
+        },
+    )
+    .unwrap();
+    assert!(g
+        .report
+        .warnings
+        .join(" ")
+        .contains("too long for the legs"));
 }

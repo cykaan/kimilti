@@ -97,7 +97,7 @@ pub const ACTIONS: &[Action] = &[
         ..STILL
     },
     Action {
-        names: &["vur", "punch", "yumruk", "attack"],
+        names: &["vur", "punch", "yumruk", "attack", "saldir"],
         seconds: 0.6,
         keys: &[
             (
@@ -578,7 +578,7 @@ impl Action {
 
 /// A smooth curve through the values `v(i)` at `times[i]` that never overshoots them (monotone
 /// cubic): it rests at every turning point and flows through the keys in between.
-fn through(times: &[f64], v: &dyn Fn(usize) -> f64, t: f64) -> f64 {
+pub(crate) fn through(times: &[f64], v: &dyn Fn(usize) -> f64, t: f64) -> f64 {
     let n = times.len();
     let i = times.partition_point(|&x| x <= t).clamp(1, n - 1) - 1;
     let d = |i: usize| (v(i + 1) - v(i)) / (times[i + 1] - times[i]);
@@ -738,6 +738,7 @@ impl Performer {
         let (p, side, up) = (&pose.p, self.side(), [0.0, 1.0, 0.0]);
         let arm = |k: usize| if k == 0 { L_ARM } else { R_ARM };
         match j {
+            Joint::Neck | Joint::Tail => QI,
             Joint::Head => q_mul(q_axis_angle(up, p[LOOK]), q_axis_angle(side, -p[NOD])),
             Joint::Arm(k) => {
                 let (c, out) = (arm(k), self.arms[k].out);
@@ -775,14 +776,14 @@ impl Performer {
                     Joint::Shin(k),
                 ),
             ),
-            Some(Joint::Head) | None => M_ID,
+            Some(Joint::Head | Joint::Neck | Joint::Tail) | None => M_ID,
         }
     }
 }
 
 impl Leg {
     /// Hip rotation and knee angle that put the sole at `target` (in the body's frame at rest).
-    fn reach(&self, front: V3, target: V3) -> (Q, f64) {
+    pub(crate) fn reach(&self, front: V3, target: V3) -> (Q, f64) {
         let side = cross(front, [0.0, 1.0, 0.0]);
         let v = sub(target, self.hip);
         // Tilt the leg sideways to the target's plane, then solve it seen from the side.
