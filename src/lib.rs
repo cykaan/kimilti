@@ -282,9 +282,9 @@ fn follow_hits(
             out.push(lang::Motion {
                 kind,
                 start: t,
-                end: Some(t + len),
+                // There and back (git-gel) both fit in the hit's time.
+                end: Some(t + if m.pingpong { 0.5 * len } else { len }),
                 repeat: None,
-                pingpong: false,
                 on_hits: false,
                 energy: false,
                 ..m.clone()

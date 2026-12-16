@@ -410,11 +410,7 @@ fn energy_makes_motions_bigger_in_loud_parts() {
             1.7,
             3.0,
         ),
-        (
-            "top: git (0,1,0) (0,3,0), 0v..1v, git-gel, davula, coşku",
-            1.7,
-            3.0,
-        ),
+        ("top: git (0,1,0) (0,3,0), git-gel, davula, coşku", 1.7, 3.0),
     ] {
         let (q, l) = peaks(script, Some(song.clone())).unwrap();
         assert!(
