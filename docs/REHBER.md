@@ -173,6 +173,7 @@ masa: ölçekle 1 1.15, 3..4, sek, menteşe=alt
   *In English:* `energy` makes a motion bigger in the song's loud parts and smaller in its quiet ones; `kimilti tempo song.mp3` lists the parts it found.
 - Davula uyma: `kalp: nabız 0.35, davula` — şarkının her bas davul vuruşunda bir kez atar; vuruş ne kadar güçlüyse o kadar büyür. Düzenli vuruş ızgarası yerine şarkının kendi davul kalıbını izler (rap/trap'te 808 kalıbı gibi). `zıpla`, `nabız`, `salla`, `titre`, `git`, `döndür`, `ölçekle` ile çalışır; `--muzik` gerekir.
 - Yürüyüş örneği: `examples/yuru.kimilti`, `examples/yuru.gif`.
+- Yerinde yürüyüş: `klip yürü, döngü` içinde mesafesiz `yürü` ve `koş` adımın ortasından başlar, dikişsiz döner; iki ayak da her adımda aynı kadar kalkar. `döngü` yazılmazsa ayakta başlar ve ayakta biter.
 - Oyun motorları için klip bilgisi: her animasyonun `extras.kimilti` alanında yazar.
 
   ```text
