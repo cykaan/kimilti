@@ -56,6 +56,8 @@ pub struct Action {
     /// The part in the middle that is held for longer when the move is given more time; getting
     /// there and back takes as long as ever.
     held: Option<(f64, f64)>,
+    /// The part done over again when told to do it several times (`ateş 3`).
+    pub again: Option<(f64, f64)>,
     /// Goes along step by step (or in place, as on a treadmill, when given no distance).
     pub steps: Option<Steps>,
     /// Stays up by itself, as in water.
@@ -94,6 +96,7 @@ const STILL: Action = Action {
     travel: None,
     air: None,
     held: None,
+    again: None,
     steps: None,
     floats: false,
     keys: &[],
@@ -560,6 +563,7 @@ pub const ACTIONS: &[Action] = &[
         seconds: 0.9,
         // With more time it aims for longer, then shoots.
         held: Some((0.25, 0.29)),
+        again: Some((0.3, 0.6)),
         keys: &[
             (
                 0.24,
@@ -766,6 +770,12 @@ impl Action {
     }
 
     /// Leaves the legs alone, so it can be done while walking or jumping.
+    /// How long it takes to do its thing `times` times, in seconds.
+    pub fn lasts(&self, times: u32) -> f64 {
+        let (from, to) = self.again.unwrap_or_default();
+        self.seconds * (1.0 + f64::from(times - 1) * (to - from))
+    }
+
     pub fn upper_body(&self) -> bool {
         let legs = [LOOSE, R_FOOT, R_FOOT + 1, L_FOOT, L_FOOT + 1];
         let used = |&(c, v): &(usize, f64)| v != 0.0 && (legs.contains(&c) || c == DROP && v > 0.3);
@@ -893,6 +903,8 @@ pub(crate) struct Performer {
     pub shape: Vec<(Option<Joint>, V3)>,
     /// How long it has, in seconds.
     pub span: f64,
+    /// How many times it does its thing.
+    pub times: u32,
     /// For a move that goes step by step: the strides it makes and how far it goes (in the
     /// scene's units); 0 when it stays in place.
     pub strides: f64,
@@ -946,19 +958,29 @@ impl Performer {
     /// The moment of the pose table at `u`: more time than the move needs goes to its middle.
     fn held(&self, u: f64) -> f64 {
         let action = &ACTIONS[self.action];
-        let more = self.span - action.seconds;
-        let Some((a, b)) = action.held.filter(|_| more > 1e-9) else {
-            return u;
+        let natural = action.lasts(self.times);
+        let more = match action.held {
+            Some(_) => (self.span - natural).max(0.0),
+            None => 0.0,
         };
-        let t = u * self.span / action.seconds;
-        let (after, end) = (b + more / action.seconds, self.span / action.seconds);
-        if t <= a {
-            t
-        } else if t >= after {
-            1.0 - (end - t)
-        } else {
-            a + (b - a) * (t - a) / (after - a)
+        if more < 1e-9 && self.times < 2 || u >= 1.0 {
+            return u;
         }
+        // From here on in lengths of the pose table.
+        let more = more / action.seconds;
+        let mut t = u * (natural / action.seconds + more);
+        if let Some((a, b)) = action.held {
+            if t > b + more {
+                t -= more;
+            } else if t > a {
+                t = a + (b - a) * (t - a) / (b + more - a);
+            }
+        }
+        if let Some((from, to)) = action.again.filter(|w| t > w.0 && self.times > 1) {
+            let done = ((t - from) / (to - from)).floor();
+            t -= (to - from) * done.min(f64::from(self.times - 1));
+        }
+        t
     }
 
     /// Foot (or hand) `k` of a move that goes step by step, after `c` strides: how far it is

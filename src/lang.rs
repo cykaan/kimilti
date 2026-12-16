@@ -247,6 +247,8 @@ pub struct Act {
     /// (worked out when planning).
     pub distance: Option<f64>,
     pub strides: f64,
+    /// How many times it does its thing (`ateş 3`: three shots).
+    pub times: u32,
     /// Height of a leap; `None` = half a leg.
     pub height: Option<f64>,
     /// The figure's own front; `None` = +X.
@@ -417,6 +419,8 @@ pub struct Script {
     /// Named clips (`klip yürü`): each has its own süre, fps and motions. Lines before the
     /// first `klip` line form the default, unnamed clip.
     pub clips: Vec<(String, Script)>,
+    /// A clip meant to go round and round (`klip yürü, döngü`).
+    pub looped: bool,
 }
 
 #[derive(Debug, Clone)]
@@ -718,6 +722,18 @@ fn parse_motion(
             let action = crate::act::find(name).unwrap_or(0);
             let travels = !beasts_only && crate::act::ACTIONS[action].travel.is_some();
             let steps = !beasts_only && crate::act::ACTIONS[action].steps.is_some();
+            let shoots = !beasts_only && crate::act::ACTIONS[action].again.is_some();
+            let times = match args {
+                [n] if shoots => match num(n) {
+                    Ok(n) if (1.0..=1000.0).contains(&n) && n.fract() == 0.0 => n as u32,
+                    _ => {
+                        return Err(format!(
+                            "{verb} takes an optional number of shots (1 to 1000): {verb} 3"
+                        ))
+                    }
+                },
+                _ => 1,
+            };
             let distance = match args {
                 [d] if steps => {
                     let d = num(d).map_err(|_| {
@@ -733,7 +749,7 @@ fn parse_motion(
             let to = match args {
                 [] => None,
                 [to] if travels => Some(vec3(to)?),
-                [_] if steps => None,
+                [_] if steps || shoots => None,
                 _ if steps => {
                     return Err(format!(
                         "{verb} takes an optional distance, as a number: {verb} 2"
@@ -760,6 +776,7 @@ fn parse_motion(
                 to,
                 distance,
                 strides: 1.0,
+                times,
                 height: None,
                 dir: None,
                 left: false,
@@ -1132,16 +1149,25 @@ pub fn parse_with(src: &str, song: Option<Tempo>) -> Result<Script, String> {
         let err = |e: String| format!("line {n}: {e}");
         let first = fold(line.split_whitespace().next().unwrap_or(""));
         if matches!(first.as_str(), "klip" | "clip") && !line.contains(':') {
-            let name = line[line.find(char::is_whitespace).unwrap_or(line.len())..]
-                .trim()
-                .trim_matches('"');
+            let name = line[line.find(char::is_whitespace).unwrap_or(line.len())..].trim();
+            let (name, looped) = match name.rsplit_once(',') {
+                Some((name, o)) if matches!(fold(o.trim()).as_str(), "dongu" | "loop") => {
+                    (name.trim_end(), true)
+                }
+                _ => (name, false),
+            };
+            let name = name.trim_matches('"');
             if name.is_empty() {
                 return Err(err("klip/clip needs a name: klip yürü".into()));
             }
             if sc.clips.iter().any(|(c, _)| c == name) {
                 return Err(err(format!("clip '{name}' is defined twice")));
             }
-            sc.clips.push((name.to_string(), Script::default()));
+            let clip = Script {
+                looped,
+                ..Script::default()
+            };
+            sc.clips.push((name.to_string(), clip));
             continue;
         }
         // Timed lines go to the clip being written, if any.
@@ -1363,7 +1389,10 @@ pub(crate) fn join_figures(sc: &mut Script) -> Result<(), String> {
         }
         // A move has its own length; waiting lasts as long as the clip.
         let natural = match &m.kind {
-            Kind::Act(a) => Some(&crate::act::ACTIONS[a.action]).map(|a| (a.loops, a.seconds)),
+            Kind::Act(a) => {
+                let action = &crate::act::ACTIONS[a.action];
+                Some((action.loops, action.lasts(a.times)))
+            }
             Kind::Beast(b) => match &b.doing {
                 BeastDoing::Act(a) => {
                     Some(&crate::beast::ACTIONS[a.action]).map(|a| (a.loops, a.seconds))

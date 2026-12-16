@@ -2444,6 +2444,91 @@ fn aims_for_as_long_as_told_and_on_the_move() {
 }
 
 #[test]
+fn shoots_as_many_times_as_told() {
+    let kicks = |script: &str, seconds: f64| {
+        let n = 1200;
+        let at = bones(script, n);
+        // The gun hand goes up with each shot and comes back.
+        let high = |i: usize| at(i, "RightHand")[1] - at(i, "RightArm")[1];
+        let mut times = Vec::new();
+        for i in 1..n {
+            let h = high(i);
+            if h > 0.05 && h > high(i - 1) && h >= high(i + 1) {
+                times.push(i as f64 / n as f64 * seconds);
+            }
+        }
+        assert!(at(0, "RightHand")[1] < 1.1 && at(n, "RightHand")[1] < 1.1);
+        times
+    };
+    assert_eq!(kicks("adam: ateş", 0.9).len(), 1);
+    let four = parse("figür a: kollar=b c\na: ateş 4").unwrap();
+    assert!((four.motions[0].end.unwrap() - 1.71).abs() < 1e-9);
+    let t = kicks("adam: ateş 4", 0.9 + 3.0 * 0.27);
+    assert_eq!(t.len(), 4, "{t:?}");
+    assert!(
+        t.windows(2).all(|w| (w[1] - w[0] - 0.27).abs() < 0.05),
+        "{t:?}"
+    );
+    // With more time it aims for longer first.
+    let t = kicks("adam: ateş 2, 0..3", 3.0);
+    assert!(t.len() == 2 && t[0] > 1.9, "{t:?}");
+    for src in ["govde: ateş 0", "govde: ateş 1.5", "govde: shoot (1,0,0)"] {
+        assert!(parse(src).unwrap_err().contains("number of shots"));
+    }
+}
+
+#[test]
+fn looping_clips_are_named_so() {
+    let src = "klip yürü, döngü\ngovde: salla\nclip b, loop\ngovde: salla\nklip c_loop, döngü\ngovde: salla\nklip d\ngovde: salla";
+    let opts = |clip: &str| Options {
+        clip: Some(clip.into()),
+        ..Options::default()
+    };
+    let out = animate(&figure(), src, &opts("yürü")).unwrap();
+    let names: Vec<_> = out.report.clips.iter().map(|c| c.0.as_str()).collect();
+    assert_eq!(names, ["yürü_loop", "b_loop", "c_loop", "d"]);
+    let json = Glb::parse(&out.glb).unwrap().json;
+    assert_eq!(json["animations"][0]["name"], "yürü_loop");
+    assert!(animate(&figure(), src, &opts("yürü_loop")).is_ok());
+}
+
+#[test]
+fn turning_points_are_never_quite_even() {
+    // Godot's import drops a key with the same speed before and after it, even where the part
+    // turns back: the peak of a running knee.
+    let out = animate(
+        &figure(),
+        &format!("{FIGURE}süre 1.4\ngovde: koş"),
+        &Options::default(),
+    )
+    .unwrap();
+    let glb = Glb::parse(&out.glb).unwrap();
+    let a = &glb.json["animations"][0];
+    let mut peaks = 0;
+    for c in a["channels"].as_array().unwrap() {
+        if c["target"]["path"] != "rotation" {
+            continue;
+        }
+        let s = &a["samplers"][c["sampler"].as_u64().unwrap() as usize];
+        let read = |k: &str, n| {
+            glb.accessor_f32(s[k].as_u64().unwrap() as usize, n)
+                .unwrap()
+        };
+        let (t, q) = (read("input", 1), read("output", 4));
+        let q = |k: usize| [q[4 * k], q[4 * k + 1], q[4 * k + 2], q[4 * k + 3]];
+        for k in 1..t.len() - 2 {
+            let (come, go) = (q_angle(q(k - 1), q(k)), q_angle(q(k), q(k + 1)));
+            if come.min(go) > 1.0 && q_angle(q(k - 1), q(k + 1)) < 0.5 * (come + go) {
+                peaks += 1;
+                let speeds = come / (t[k] - t[k - 1]) - go / (t[k + 1] - t[k]);
+                assert!(speeds.abs() > 1.2, "{k}: {speeds}");
+            }
+        }
+    }
+    assert!(peaks > 0);
+}
+
+#[test]
 fn stepping_moves_take_a_distance() {
     for (src, want) in [
         ("govde: gerile (1,0,0)", "optional distance"),
