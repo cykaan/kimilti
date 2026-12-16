@@ -53,7 +53,31 @@ pub struct Action {
     pub travel: Option<f64>,
     /// From when to when it is in the air.
     air: Option<(f64, f64)>,
+    /// The part in the middle that is held for longer when the move is given more time; getting
+    /// there and back takes as long as ever.
+    held: Option<(f64, f64)>,
+    /// Goes along step by step (or in place, as on a treadmill, when given no distance).
+    pub steps: Option<Steps>,
+    /// Stays up by itself, as in water.
+    floats: bool,
     keys: &'static [Key],
+}
+
+/// A way of getting along that is not walking ahead.
+#[derive(Debug, Clone, Copy)]
+pub struct Steps {
+    pub way: Way,
+    /// Length of one stride (a step with each foot) in leg lengths.
+    pub stride: f64,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub enum Way {
+    Ahead,
+    Back,
+    /// To the right (with `sol` to the left).
+    Side,
+    Up,
 }
 
 const fn r(c: usize) -> usize {
@@ -69,6 +93,9 @@ const STILL: Action = Action {
     loops: false,
     travel: None,
     air: None,
+    held: None,
+    steps: None,
+    floats: false,
     keys: &[],
 };
 
@@ -212,6 +239,7 @@ pub const ACTIONS: &[Action] = &[
     Action {
         names: &["savun", "block", "blok", "guard"],
         seconds: 1.0,
+        held: Some((0.18, 0.75)),
         keys: &[
             (
                 0.18,
@@ -318,6 +346,7 @@ pub const ACTIONS: &[Action] = &[
     Action {
         names: &["comel", "crouch", "duck", "egil"],
         seconds: 1.5,
+        held: Some((0.22, 0.75)),
         keys: &[
             (
                 0.22,
@@ -501,6 +530,228 @@ pub const ACTIONS: &[Action] = &[
         ],
         ..STILL
     },
+    Action {
+        // Both hands on something that shoots, held out in front.
+        names: &["nisan-al", "take-aim", "nisanal"],
+        seconds: 1.5,
+        held: Some((0.2, 0.8)),
+        keys: &[
+            (
+                0.2,
+                &[
+                    (DROP, 0.05),
+                    (LEAN, 4.0),
+                    (NOD, 3.0),
+                    (r(SWING), 88.0),
+                    (r(OUT), -14.0),
+                    (r(ELBOW), 4.0),
+                    (l(SWING), 80.0),
+                    (l(OUT), -36.0),
+                    (l(ELBOW), 22.0),
+                ],
+            ),
+            (0.8, &[]),
+            (1.0, &[]),
+        ],
+        ..STILL
+    },
+    Action {
+        names: &["ates", "shoot", "fire"],
+        seconds: 0.9,
+        // With more time it aims for longer, then shoots.
+        held: Some((0.25, 0.29)),
+        keys: &[
+            (
+                0.24,
+                &[
+                    (DROP, 0.05),
+                    (LEAN, 4.0),
+                    (NOD, 3.0),
+                    (r(SWING), 88.0),
+                    (r(OUT), -14.0),
+                    (r(ELBOW), 4.0),
+                    (l(SWING), 80.0),
+                    (l(OUT), -36.0),
+                    (l(ELBOW), 22.0),
+                ],
+            ),
+            (0.3, &[]),
+            (
+                0.36,
+                &[
+                    (LEAN, -5.0),
+                    (TURN, -5.0),
+                    (r(SWING), 97.0),
+                    (r(ELBOW), 12.0),
+                    (l(SWING), 88.0),
+                    (l(ELBOW), 31.0),
+                ],
+            ),
+            (
+                0.56,
+                &[
+                    (LEAN, 4.0),
+                    (TURN, 0.0),
+                    (r(SWING), 88.0),
+                    (r(ELBOW), 4.0),
+                    (l(SWING), 80.0),
+                    (l(ELBOW), 22.0),
+                ],
+            ),
+            (0.7, &[]),
+            (1.0, &[]),
+        ],
+        ..STILL
+    },
+    Action {
+        // Walks backwards, hands ready.
+        names: &["gerile", "back-up", "backpedal"],
+        seconds: 0.9,
+        loops: true,
+        steps: Some(Steps {
+            way: Way::Back,
+            stride: 0.85,
+        }),
+        keys: &[
+            (
+                0.0,
+                &[
+                    (DROP, 0.03),
+                    (LEAN, 4.0),
+                    (r(SWING), -8.0),
+                    (r(ELBOW), 28.0),
+                    (l(SWING), 14.0),
+                    (l(ELBOW), 28.0),
+                ],
+            ),
+            (0.5, &[(r(SWING), 14.0), (l(SWING), -8.0)]),
+            (1.0, &[]),
+        ],
+        ..STILL
+    },
+    Action {
+        // Side steps, facing ahead.
+        names: &["yanla", "strafe", "sidestep"],
+        seconds: 0.8,
+        loops: true,
+        steps: Some(Steps {
+            way: Way::Side,
+            stride: 0.7,
+        }),
+        keys: &[
+            (
+                0.0,
+                &[
+                    (DROP, 0.06),
+                    (LEAN, 6.0),
+                    (r(SWING), 18.0),
+                    (r(SIDE), 10.0),
+                    (r(ELBOW), 45.0),
+                    (l(SWING), 18.0),
+                    (l(SIDE), 10.0),
+                    (l(ELBOW), 45.0),
+                ],
+            ),
+            (0.5, &[(DROP, 0.075)]),
+            (1.0, &[]),
+        ],
+        ..STILL
+    },
+    Action {
+        // Up a ladder or a wall: hands and feet take turns.
+        names: &["tirman", "climb"],
+        seconds: 1.1,
+        loops: true,
+        steps: Some(Steps {
+            way: Way::Up,
+            stride: 0.75,
+        }),
+        keys: &[
+            (0.0, &[(LEAN, 5.0), (NOD, -18.0), (TURN, 5.0)]),
+            (0.5, &[(TURN, -5.0)]),
+            (1.0, &[]),
+        ],
+        ..STILL
+    },
+    Action {
+        // Breaststroke.
+        names: &["yuz", "swim"],
+        seconds: 1.6,
+        loops: true,
+        floats: true,
+        steps: Some(Steps {
+            way: Way::Ahead,
+            stride: 1.6,
+        }),
+        keys: &[
+            (
+                0.0,
+                &[
+                    (LEAN, 82.0),
+                    (NOD, -30.0),
+                    (LOOSE, 1.0),
+                    (r(SWING), 172.0),
+                    (r(ELBOW), 4.0),
+                    (l(SWING), 172.0),
+                    (l(ELBOW), 4.0),
+                ],
+            ),
+            (0.12, &[]),
+            (
+                0.36,
+                &[
+                    (LEAN, 74.0),
+                    (NOD, -42.0),
+                    (r(SWING), 120.0),
+                    (r(SIDE), 55.0),
+                    (r(ELBOW), 25.0),
+                    (l(SWING), 120.0),
+                    (l(SIDE), 55.0),
+                    (l(ELBOW), 25.0),
+                ],
+            ),
+            (
+                0.54,
+                &[
+                    (LEAN, 70.0),
+                    (TUCK, 0.22),
+                    (r(SWING), 70.0),
+                    (r(SIDE), 15.0),
+                    (r(ELBOW), 110.0),
+                    (l(SWING), 70.0),
+                    (l(SIDE), 15.0),
+                    (l(ELBOW), 110.0),
+                ],
+            ),
+            (
+                0.72,
+                &[
+                    (LEAN, 76.0),
+                    (TUCK, 0.42),
+                    (r(SWING), 140.0),
+                    (r(SIDE), 4.0),
+                    (r(ELBOW), 55.0),
+                    (l(SWING), 140.0),
+                    (l(SIDE), 4.0),
+                    (l(ELBOW), 55.0),
+                ],
+            ),
+            (
+                0.86,
+                &[
+                    (LEAN, 82.0),
+                    (NOD, -32.0),
+                    (TUCK, 0.04),
+                    (r(SWING), 170.0),
+                    (r(ELBOW), 8.0),
+                    (l(SWING), 170.0),
+                    (l(ELBOW), 8.0),
+                ],
+            ),
+            (1.0, &[]),
+        ],
+        ..STILL
+    },
 ];
 
 /// The action with this (folded) name.
@@ -518,16 +769,20 @@ impl Action {
     pub fn upper_body(&self) -> bool {
         let legs = [LOOSE, R_FOOT, R_FOOT + 1, L_FOOT, L_FOOT + 1];
         let used = |&(c, v): &(usize, f64)| v != 0.0 && (legs.contains(&c) || c == DROP && v > 0.3);
-        !self.loops && self.travel.is_none() && !self.keys.iter().flat_map(|k| k.1).any(used)
+        !self.loops
+            && self.steps.is_none()
+            && self.travel.is_none()
+            && !self.keys.iter().flat_map(|k| k.1).any(used)
     }
 
-    /// Goes down on its feet, which only a figure with knees can do.
+    /// Goes down on its feet, steps aside or climbs, which only a figure with knees can do.
     pub fn needs_knees(&self) -> bool {
         let set = |c: usize, v: f64| {
             let mut all = self.keys.iter().flat_map(|k| k.1);
             all.any(|&(k, x)| k == c && x >= v)
         };
-        set(DROP, 0.3) && !set(LOOSE, 1.0)
+        let steps = matches!(&self.steps, Some(s) if matches!(s.way, Way::Side | Way::Up));
+        steps || set(DROP, 0.3) && !set(LOOSE, 1.0)
     }
 
     /// The pose `u` (0..1) of the way through, mirrored for a left-handed figure.
@@ -538,10 +793,15 @@ impl Action {
         for (t, set) in self.keys {
             let mut p = *poses.last().expect("starts standing");
             if *t >= 1.0 && !self.stays() {
-                p = [0.0; N];
+                // Back to how it began: standing, or the start of the next stride.
+                p = poses[0];
             }
             for &(c, v) in *set {
                 p[c] = v;
+            }
+            if *t <= 0.0 {
+                poses[0] = p;
+                continue;
             }
             times.push(*t);
             poses.push(p);
@@ -563,6 +823,9 @@ impl Action {
 
     /// How far it has come (0..1) at `u`, and how high it is in its jump (0..1).
     fn flight(&self, u: f64) -> (f64, f64) {
+        if self.steps.is_some() {
+            return (u.clamp(0.0, 1.0), 0.0);
+        }
         match self.air {
             Some((a, b)) => {
                 let p = ((u - a) / (b - a)).clamp(0.0, 1.0);
@@ -607,6 +870,7 @@ pub(crate) fn through(times: &[f64], v: &dyn Fn(usize) -> f64, t: f64) -> f64 {
 pub(crate) struct Arm {
     pub shoulder: V3,
     pub elbow: Option<V3>,
+    pub hand: V3,
     pub out: f64,
 }
 
@@ -627,6 +891,12 @@ pub(crate) struct Performer {
     pub height: f64,
     /// Corners of the parts, each with the joint it moves with (`None`: the body itself).
     pub shape: Vec<(Option<Joint>, V3)>,
+    /// How long it has, in seconds.
+    pub span: f64,
+    /// For a move that goes step by step: the strides it makes and how far it goes (in the
+    /// scene's units); 0 when it stays in place.
+    pub strides: f64,
+    pub distance: f64,
 }
 
 /// Where everything is at one moment.
@@ -635,6 +905,9 @@ pub(crate) struct Pose {
     pub body: M4,
     p: [f64; N],
     legs: Vec<(Q, f64)>,
+    /// Arms that reach for something, and how much they do (0..1).
+    reach: Vec<(Q, f64)>,
+    grip: f64,
 }
 
 impl Performer {
@@ -650,7 +923,7 @@ impl Performer {
     /// The body's lean and turn alone, for a move done over a walk: the hips stay where the
     /// walk has them.
     pub fn upper(&self, u: f64) -> M4 {
-        let p = ACTIONS[self.action].pose(u, self.left);
+        let p = ACTIONS[self.action].pose(self.held(u), self.left);
         about(self.hips, &m_trs([0.0; 3], self.bend(&p), [1.0; 3]))
     }
 
@@ -664,14 +937,108 @@ impl Performer {
 
     /// How much of the arms such a move has taken over (0..1): it eases in and out of whatever
     /// they were doing.
-    pub fn hold(u: f64) -> f64 {
+    pub fn hold(&self, u: f64) -> f64 {
+        let u = self.held(u);
         let x = (u.min(1.0 - u) / 0.18).clamp(0.0, 1.0);
         x * x * (3.0 - 2.0 * x)
     }
 
+    /// The moment of the pose table at `u`: more time than the move needs goes to its middle.
+    fn held(&self, u: f64) -> f64 {
+        let action = &ACTIONS[self.action];
+        let more = self.span - action.seconds;
+        let Some((a, b)) = action.held.filter(|_| more > 1e-9) else {
+            return u;
+        };
+        let t = u * self.span / action.seconds;
+        let (after, end) = (b + more / action.seconds, self.span / action.seconds);
+        if t <= a {
+            t
+        } else if t >= after {
+            1.0 - (end - t)
+        } else {
+            a + (b - a) * (t - a) / (after - a)
+        }
+    }
+
+    /// Foot (or hand) `k` of a move that goes step by step, after `c` strides: how far it is
+    /// from under the body along the way, in strides, and how far through its swing (0..1..0).
+    fn step(&self, k: usize, c: f64) -> (f64, f64) {
+        const HALF: f64 = 0.3;
+        let n = self.strides;
+        let goes = self.distance > 0.0;
+        let phase = if k == 0 { 0.5 } else { 0.0 };
+        // Moments the foot is right below the body; at the ends it stands there.
+        let mid = |j: f64| {
+            if goes {
+                (phase + j).clamp(0.0, n)
+            } else {
+                phase + j
+            }
+        };
+        let j = (c - phase).floor();
+        let (a, b) = (mid(j), mid(j + 1.0));
+        let stand = |m: f64| {
+            if goes && k == 0 && (m <= 0.0 || m >= n) {
+                0.0
+            } else {
+                HALF
+            }
+        };
+        let (lift, land) = (a + stand(a), b - stand(b));
+        if c <= lift || land <= lift {
+            (a - c, 0.0)
+        } else if c >= land {
+            (b - c, 0.0)
+        } else {
+            let v = (c - lift) / (land - lift);
+            let s = v * v * (3.0 - 2.0 * v);
+            (a + (b - a) * s - c, 4.0 * v * (1.0 - v))
+        }
+    }
+
     pub fn pose(&self, u: f64) -> Pose {
         let action = &ACTIONS[self.action];
-        let p = action.pose(u, self.left);
+        let mut p = action.pose(self.held(u), self.left);
+        // Step by step: one table per stride, getting in and out of it from standing.
+        let strides = u.clamp(0.0, 1.0) * self.strides;
+        let mut in_it = 1.0;
+        if action.steps.is_some() {
+            p = action.pose(
+                if u >= 1.0 && self.distance <= 0.0 {
+                    1.0
+                } else {
+                    strides.fract()
+                },
+                self.left,
+            );
+            if self.distance > 0.0 && !action.floats {
+                let x = (strides.min(self.strides - strides) / 0.4).clamp(0.0, 1.0);
+                in_it = x * x * (3.0 - 2.0 * x);
+                p = p.map(|v| v * in_it);
+            }
+        }
+        let way = action.steps.map(|s| {
+            let long = if self.distance > 0.0 {
+                self.distance / self.strides
+            } else {
+                s.stride * self.leg
+            };
+            let right = if self.left { -1.0 } else { 1.0 };
+            let dir = match s.way {
+                Way::Ahead => self.front,
+                Way::Back => scale(self.front, -1.0),
+                Way::Side => scale(self.side(), right),
+                Way::Up => [0.0, 1.0, 0.0],
+            };
+            (s.way, dir, long)
+        });
+        let climbs = matches!(way, Some((Way::Up, ..)));
+        if let Some((_, _, long)) = way.filter(|_| !climbs && !action.floats) {
+            // Low enough for the legs to reach where the feet stand.
+            let wide = (0.3 * long / self.leg).min(0.9);
+            p[DROP] += (1.0 - (1.0 - wide * wide).sqrt() + 0.015) * in_it;
+        }
         let turn = self.bend(&p);
         let lift = action.flight(u).1 * self.height;
         // Without knees a figure cannot go down.
@@ -686,6 +1053,8 @@ impl Performer {
             body: at(0.0),
             p,
             legs: Vec::new(),
+            reach: Vec::new(),
+            grip: 0.0,
         };
         // Lowest point of the body, arms and head, or of the legs, with the hips at rest height.
         let lowest = |pose: &Pose, legs: bool| {
@@ -696,7 +1065,11 @@ impl Performer {
                 .fold(f64::INFINITY, f64::min)
         };
         // Long arms touch the floor before the body is all the way down: never go through it.
-        let upper = self.floor - lowest(&pose, false);
+        let upper = if action.floats {
+            f64::NEG_INFINITY
+        } else {
+            self.floor - lowest(&pose, false)
+        };
         let y = (lift - drop).max(upper);
         let body = at(y);
         let inv = m_inverse(&body).unwrap_or(M_ID);
@@ -710,7 +1083,19 @@ impl Performer {
                     scale(self.front, p[c] * self.leg),
                     [0.0, p[c + 1] * self.leg + lift, 0.0],
                 );
-                let ground = m_point(&inv, add(leg.foot, step));
+                let mut foot = add(leg.foot, step);
+                if let Some((_, dir, long)) = way.filter(|_| !action.floats) {
+                    let (off, up) = self.step(k, strides);
+                    foot = add(foot, scale(dir, off * long));
+                    if climbs {
+                        // Up on the rungs, stepping out a little to get past the next one.
+                        let on = add(scale(self.front, 0.3 - 0.12 * up), [0.0, 0.25, 0.0]);
+                        foot = add(foot, scale(on, self.leg * in_it));
+                    } else {
+                        foot[1] += 0.09 * self.leg * up;
+                    }
+                }
+                let ground = m_point(&inv, foot);
                 let tuck = p[TUCK] * self.leg;
                 let with_body = add(
                     leg.foot,
@@ -722,9 +1107,48 @@ impl Performer {
                 )
             })
             .collect();
+        if let Some((_, dir, long)) = way.filter(|_| climbs) {
+            pose.grip = in_it;
+            pose.reach = self
+                .arms
+                .iter()
+                .enumerate()
+                .map(|(k, arm)| {
+                    // Each hand goes with the foot of the other side.
+                    let (off, up) = self.step(1 - k.min(1), strides);
+                    let length = len(sub(arm.hand, arm.shoulder));
+                    let rung = add(
+                        scale(self.front, 0.3 * self.leg + (0.1 - 0.12 * up) * length),
+                        [0.0, 0.42 * length, 0.0],
+                    );
+                    let hand = add(add(arm.shoulder, rung), scale(dir, off * long));
+                    let reaching = Leg {
+                        hip: arm.shoulder,
+                        knee: arm.elbow,
+                        foot: arm.hand,
+                        half_foot: 0.0,
+                        back: true,
+                    };
+                    let (hand, shoulder) = (m_point(&inv, hand), arm.shoulder);
+                    // Overhead as well as below: swung there as seen from the side, then on
+                    // aside to where the body's sway has left it.
+                    let (v, side) = (sub(hand, shoulder), self.side());
+                    let flat = sub(v, scale(side, dot(v, side)));
+                    let flat = scale(flat, len(v) / len(flat).max(1e-9));
+                    let (swing, bend) = reaching.angles(self.front, add(shoulder, flat));
+                    let (axis, cos) = (cross(flat, v), dot(flat, v) / dot(v, v).max(1e-12));
+                    let mut q = q_axis_angle(side, swing);
+                    if len(axis) > 1e-9 {
+                        let aside = q_axis_angle(axis, cos.clamp(-1.0, 1.0).acos().to_degrees());
+                        q = q_mul(aside, q);
+                    }
+                    (q, bend)
+                })
+                .collect();
+        }
         let loose = p[LOOSE].clamp(0.0, 1.0);
         pose.body = body;
-        if loose > 0.0 {
+        if loose > 0.0 && !action.floats {
             // Lying or rolling: whatever is lowest touches the ground.
             pose.body = at(0.0);
             let rest = upper.max(self.floor - lowest(&pose, true));
@@ -742,15 +1166,26 @@ impl Performer {
             Joint::Head => q_mul(q_axis_angle(up, p[LOOK]), q_axis_angle(side, -p[NOD])),
             Joint::Arm(k) => {
                 let (c, out) = (arm(k), self.arms[k].out);
-                q_mul(
+                let q = q_mul(
                     q_axis_angle(up, -out * p[c + OUT]),
                     q_mul(
                         q_axis_angle(self.front, -out * p[c + SIDE]),
                         q_axis_angle(side, p[c + SWING]),
                     ),
-                )
+                );
+                match pose.reach.get(k) {
+                    Some((reach, _)) => q_lerp(q, *reach, pose.grip),
+                    None => q,
+                }
             }
-            Joint::Forearm(k) => q_axis_angle(side, p[arm(k) + ELBOW]),
+            Joint::Forearm(k) => {
+                let bend = p[arm(k) + ELBOW];
+                let bend = match pose.reach.get(k) {
+                    Some((_, reach)) => bend + (reach - bend) * pose.grip,
+                    None => bend,
+                };
+                q_axis_angle(side, bend)
+            }
             Joint::Thigh(k) => pose.legs[k].0,
             Joint::Shin(k) => q_axis_angle(side, pose.legs[k].1),
         }

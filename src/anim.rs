@@ -2,7 +2,7 @@
 // kımıltı (kimilti) — Copyright (C) 2026 Kaan (github.com/cykaan)
 //! Turning a script into per-node timelines, evaluating them, and baking them into the `.glb`.
 
-use crate::act::{Arm, Performer, ACTIONS};
+use crate::act::{Arm, Performer, Way, ACTIONS};
 use crate::beast::{self, Build, Doing, Going};
 use crate::climb::{self, Gait, Leg};
 use crate::glb::{Glb, Node};
@@ -78,6 +78,14 @@ impl Show {
         }
     }
 
+    /// How much of the arms a move played over another one has taken over.
+    fn hold(&self, u: f64) -> f64 {
+        match self {
+            Show::Person(p) => p.hold(u),
+            Show::Beast(_) => 1.0,
+        }
+    }
+
     /// The body's lean for a move played over another one.
     fn upper(&self, u: f64) -> M4 {
         match self {
@@ -92,7 +100,7 @@ impl Seg {
     fn end_offset(&self) -> V3 {
         let own = match (&self.kind, &self.curve) {
             (Kind::Move(a, b), _) => lerp(*a, *b, self.ease.apply(1.0)),
-            (Kind::Path(_) | Kind::Act(_) | Kind::Beast(_), Some(c)) => c.at(1.0).0,
+            (Kind::Path(_) | Kind::Act(_) | Kind::Beast(_), Some(c)) => self.own_way(c.at(1.0).0),
             (Kind::Walk(w), Some(c)) => add(c.at(1.0).0, self.walk_shift(w, 1.0)),
             (Kind::Walk(w), None) => walk_offset(w, 1.0),
             _ => [0.0; 3],
@@ -124,8 +132,16 @@ impl Seg {
     /// Where a character move has travelled to at `u`.
     fn act_travel(&self, u: f64) -> V3 {
         match (&self.performer, &self.curve) {
-            (Some(p), Some(c)) => c.at(p.travel(u)).0,
+            (Some(p), Some(c)) => self.own_way(c.at(p.travel(u)).0),
             _ => [0.0; 3],
+        }
+    }
+
+    /// The way of a move told by the figure itself (back, aside) is as the figure faces now.
+    fn own_way(&self, v: V3) -> V3 {
+        match (&self.kind, self.turn) {
+            (Kind::Act(a), Some((r, _))) if a.distance.is_some() => q_rot(r, v),
+            _ => v,
         }
     }
 
@@ -575,6 +591,8 @@ pub fn plan(glb: &Glb, script: &Script, zup: bool) -> Result<(Plan, Vec<String>)
     let script = paced.as_ref().unwrap_or(script);
     let paced = pace_beasts(glb, &nodes, script, zup)?;
     let script = paced.as_ref().unwrap_or(script);
+    let paced = pace_steps(glb, &nodes, script, zup)?;
+    let script = paced.as_ref().unwrap_or(script);
     // Length of the whole animation: given, or the end of the last finite motion.
     let mut finite_end = 0.0f64;
     // (Written with `matches!`: comparing `Option<Option<u32>>` with `==` miscompiled at
@@ -847,6 +865,14 @@ pub fn plan(glb: &Glb, script: &Script, zup: bool) -> Result<(Plan, Vec<String>)
                     }
                     (p, _) => p.as_ref().map(|p| Arc::new(Curve::new(p))),
                 },
+                // Back, aside or up: without turning that way.
+                Kind::Act(a) if a.distance.is_some() => a.to.map(|to| {
+                    Arc::new(Curve::new(&Path {
+                        points: vec![[0.0; 3], to],
+                        closed: false,
+                        face: None,
+                    }))
+                }),
                 Kind::Act(a) => straight(a.to, front_of(a.dir, zup)),
                 Kind::Beast(b) => match &b.doing {
                     BeastDoing::Act(a) => straight(a.to, front_of(b.dir, zup)),
@@ -1330,7 +1356,7 @@ fn expand_act(
         m.start + action.seconds
     });
     base.end = Some(end);
-    if action.loops && m.repeat.is_none() && end > m.start {
+    if action.loops && a.distance.is_none() && m.repeat.is_none() && end > m.start {
         // A whole number of breaths, so the clip loops.
         let n = ((end - m.start) / action.seconds)
             .round()
@@ -1464,6 +1490,58 @@ fn pace_beasts(
         let mo = &mut out.get_or_insert_with(|| script.clone()).motions[i];
         mo.end = end.or(Some(m.start + strides * one));
         mo.kind = Kind::Beast(b);
+    }
+    Ok(out)
+}
+
+/// Gives moves that go step by step somewhere (`gerile 2`) their way, number of strides and,
+/// where the script leaves it open, their length. `None` when there are none.
+fn pace_steps(
+    glb: &Glb,
+    nodes: &[Node],
+    script: &Script,
+    zup: bool,
+) -> Result<Option<Script>, String> {
+    let mut out: Option<Script> = None;
+    for (i, m) in script.motions.iter().enumerate() {
+        let Kind::Act(a) = &m.kind else { continue };
+        let action = &ACTIONS[a.action];
+        let (Some(steps), Some(distance)) = (action.steps, a.distance) else {
+            continue;
+        };
+        let at = |e: String| format!("line {}: {e}", m.line);
+        let body = find_node(nodes, &m.node).map_err(at)?;
+        let front = front_of(a.dir, zup);
+        let limbs = (&a.limbs.legs[..], &a.limbs.knees[..]);
+        let legs = rest_legs(glb, nodes, body, limbs, front).map_err(at)?;
+        let leg = match legs {
+            Some(l) => l.iter().map(Leg::length).fold(0.0, f64::max),
+            None => node_bounds(glb, nodes, body).map_or(1.0, |(lo, hi)| hi[1] - lo[1]),
+        };
+        // Script units; legs are measured in the frame of the body's parent.
+        let unit = nodes[body]
+            .parent
+            .map_or(1.0, |p| len(m_dir(&rest_world(nodes, p), [0.0, 1.0, 0.0])));
+        let strides = (distance / (steps.stride * leg * unit) - 1e-6)
+            .ceil()
+            .clamp(1.0, 10_000.0);
+        let up = [0.0, 1.0, 0.0];
+        let way = match steps.way {
+            Way::Ahead => front,
+            Way::Back => scale(front, -1.0),
+            Way::Side => scale(cross(front, up), if a.left { -1.0 } else { 1.0 }),
+            Way::Up => up,
+        };
+        let way = if zup { [way[0], -way[2], way[1]] } else { way };
+        let mut a = a.clone();
+        a.to = Some(scale(way, distance));
+        a.strides = strides;
+        let mo = &mut out.get_or_insert_with(|| script.clone()).motions[i];
+        mo.end = m
+            .end
+            .or(script.duration)
+            .or(Some(m.start + strides * action.seconds));
+        mo.kind = Kind::Act(a);
     }
     Ok(out)
 }
@@ -1662,7 +1740,11 @@ fn add_performers(
             let known = bodies.iter().find(|(_, b)| b.line == seg.line);
             let performer = match known.and_then(|(_, b)| b.performer.clone()) {
                 Some(p) => p,
-                None => Arc::new(Show::Person(performer(glb, nodes, *body, a, zup)?)),
+                None => {
+                    let mut p = performer(glb, nodes, *body, a, zup)?;
+                    p.span = seg.end - seg.start;
+                    Arc::new(Show::Person(p))
+                }
             };
             if known.is_none()
                 && matches!(&*performer, Show::Person(p) if p.legs.is_empty())
@@ -1675,7 +1757,7 @@ fn add_performers(
             }
             if known.is_none() && a.limbs.knees.is_empty() && ACTIONS[a.action].needs_knees() {
                 warnings.push(format!(
-                    "line {}: {}/{} goes down on bent knees; give the lower legs with dizler=/knees=",
+                    "line {}: {}/{} needs knees that bend; give the lower legs with dizler=/knees=",
                     seg.line, ACTIONS[a.action].names[0], ACTIONS[a.action].names[1]
                 ));
             }
@@ -1754,12 +1836,19 @@ fn performer(
         let i = find_node(nodes, n)?;
         let shoulder = top(i);
         let across = dot(sub(shoulder, middle), side);
+        let lower = elbows.get(k).map(|e| find_node(nodes, e)).transpose()?;
+        let last = lower.unwrap_or(i);
+        let hand = match (given(glb, last, "kimilti_ends"), part(last)) {
+            (Some((_, end)), _) => end,
+            (_, Some((m, (lo, hi)))) => {
+                m_point(&m, [0.5 * (lo[0] + hi[0]), lo[1], 0.5 * (lo[2] + hi[2])])
+            }
+            _ => add(shoulder, [0.0, -1.0, 0.0]),
+        };
         measured.push(Arm {
             shoulder,
-            elbow: match elbows.get(k) {
-                Some(e) => Some(top(find_node(nodes, e)?)),
-                None => None,
-            },
+            elbow: lower.map(top),
+            hand,
             out: if across.abs() > 1e-9 {
                 across.signum()
             } else {
@@ -1809,6 +1898,13 @@ fn performer(
         leg,
         height: a.height.unwrap_or(0.5 * leg),
         shape,
+        span: ACTIONS[a.action].seconds,
+        strides: a.strides,
+        distance: if a.distance.is_some() {
+            a.to.map_or(0.0, len)
+        } else {
+            0.0
+        },
     })
 }
 
@@ -2032,7 +2128,10 @@ impl Plan {
                 }
             } else if let Some(q) = seg.limb_turn(u) {
                 let under = turning.map_or(QI, |(q, _)| q);
-                turning = Some((q_lerp(under, q, Performer::hold(u)), seg.pivot));
+                turning = Some((
+                    q_lerp(under, q, b.performer.as_ref().map_or(1.0, |p| p.hold(u))),
+                    seg.pivot,
+                ));
             }
         }
         if let Some((q, pivot)) = turning {

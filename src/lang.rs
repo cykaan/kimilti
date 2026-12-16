@@ -243,6 +243,10 @@ pub struct Act {
     pub limbs: Limbs,
     /// Where it goes (a leap or a roll).
     pub to: Option<V3>,
+    /// How far a move that goes step by step goes (`gerile 2`), and its number of strides
+    /// (worked out when planning).
+    pub distance: Option<f64>,
+    pub strides: f64,
     /// Height of a leap; `None` = half a leg.
     pub height: Option<f64>,
     /// The figure's own front; `None` = +X.
@@ -713,9 +717,28 @@ fn parse_motion(
             let beasts_only = crate::act::find(name).is_none();
             let action = crate::act::find(name).unwrap_or(0);
             let travels = !beasts_only && crate::act::ACTIONS[action].travel.is_some();
+            let steps = !beasts_only && crate::act::ACTIONS[action].steps.is_some();
+            let distance = match args {
+                [d] if steps => {
+                    let d = num(d).map_err(|_| {
+                        format!("{verb} takes an optional distance, as a number: {verb} 2")
+                    })?;
+                    if d <= 0.0 {
+                        return Err(format!("{verb}: the distance must be more than 0"));
+                    }
+                    Some(d)
+                }
+                _ => None,
+            };
             let to = match args {
                 [] => None,
                 [to] if travels => Some(vec3(to)?),
+                [_] if steps => None,
+                _ if steps => {
+                    return Err(format!(
+                        "{verb} takes an optional distance, as a number: {verb} 2"
+                    ))
+                }
                 _ if travels => {
                     return Err(format!("{verb} takes an optional distance: {verb} (2,0,0)"))
                 }
@@ -735,6 +758,8 @@ fn parse_motion(
                 beasts_only,
                 limbs: Limbs::default(),
                 to,
+                distance,
+                strides: 1.0,
                 height: None,
                 dir: None,
                 left: false,

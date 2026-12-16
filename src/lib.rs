@@ -440,11 +440,17 @@ game character (one word each; each has its own length, a..b or a length changes
   tekme|kick   savun|block   sarsıl|hit (is hit)   öl|die (falls and stays down)
   çömel|crouch   selamla|wave   al|pickup (from the ground)
   atla|leap [(dx,dy,dz)] [, yükseklik=..]   yuvarlan|roll [(dx,dy,dz)]   turn to where they go
+  nişan-al|take-aim (both hands out in front)   ateş|shoot (aims, shoots)
+       given more time (a..b) these two, savun and çömel hold the pose for longer
+  gerile|back-up [distance]   yanla|strafe [distance] (to its right; sol: left)
+  tırman|climb [distance] (up a ladder)   yüz|swim [distance] (breaststroke)
+       go without turning, as the figure faces; with no distance they step on the spot, for a
+       game that moves the character itself. These loop; tırman ends standing at that height.
        options: sol|left (other hand or foot), yön=x (the figure's front), tekrar, devam, and
        the parts as in yürü. Feet on the ground stay put. All but öl end standing, so the
        clips join up; write each in its own klip for a game engine.
-       vur, savur, savun, sarsıl and selamla started during a yürü, koş, atla or bekle of the
-       same body are played over it: arms, head and body do the move, the legs carry on.
+       vur, savur, savun, sarsıl, selamla, nişan-al and ateş started during a yürü, koş, atla,
+       bekle, gerile or yanla of the same body are played over it: arms, head and body do the move, the legs carry on.
 ready-made characters (one piece with a skeleton, Mixamo and the like):
   figür|figure adam: otomatik|auto     finds the bones by their names; then  adam: yürü  and all
        moves above work (and those below, if it stands on four legs). It faces the way it is
