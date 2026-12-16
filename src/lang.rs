@@ -297,16 +297,25 @@ pub struct Bend {
     /// 0 for the first leg's side, 0.5 for the other.
     pub phase: f64,
     pub elbow: bool,
+    /// Goes round and round: it neither starts from standing nor comes to a stop.
+    pub round: bool,
+    /// For an upper leg: how far it swings, in degrees; its knee bends by `angle`.
+    pub hip: Option<f64>,
 }
 
 impl Bend {
     /// Bend angle at `u`. A knee bends while its leg swings forward (most as it passes under
     /// the body) and is straight while it carries the body; an elbow stays bent, a little more
-    /// as its arm swings forward. Both ease in over the first quarter step and out over the last.
+    /// as its arm swings forward. Both ease in over the first quarter step and out over the last,
+    /// unless the walk is a loop.
     pub fn at(&self, u: f64) -> f64 {
         let n = self.cycles as f64;
         let ramp = 0.25 / n;
-        let env = (u / ramp).min((1.0 - u) / ramp).clamp(0.0, 1.0);
+        let env = if self.round {
+            1.0
+        } else {
+            (u / ramp).min((1.0 - u) / ramp).clamp(0.0, 1.0)
+        };
         let c = (std::f64::consts::TAU * (n * u - self.phase)).cos();
         let shape = if self.elbow {
             // The arm on the first leg's side swings forward while that leg goes back.
@@ -315,7 +324,18 @@ impl Bend {
         } else {
             c.max(0.0).powi(2)
         };
-        self.angle * env * shape
+        let bend = self.angle * env * shape;
+        let Some(swing) = self.hip else {
+            return bend;
+        };
+        // Coming forward with its knee still straightening, the foot would dip under the ground
+        // the other one stands on; the thigh lifts just enough to keep it level with that.
+        let swing = swing * (std::f64::consts::TAU * (n * u - self.phase)).sin();
+        let (thigh, half) = (swing.to_radians(), 0.5 * bend.abs().to_radians());
+        if swing <= 0.0 || half >= thigh {
+            return swing;
+        }
+        (half + (thigh.cos() / half.cos()).min(1.0).acos()).to_degrees()
     }
 }
 

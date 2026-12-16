@@ -1020,7 +1020,15 @@ fn short(v: f64) -> f64 {
 /// (the body is highest when the legs pass each other, lowest when they are spread).
 fn walk_offset(w: &Walk, u: f64) -> V3 {
     let p = (u * 2.0 * w.cycles as f64).fract();
-    add(scale(w.to, u), scale(w.sink, 4.0 * p * (1.0 - p)))
+    let dip = if w.run {
+        4.0 * p * (1.0 - p)
+    } else {
+        // Exactly as much as the swung legs are shorter, so the foot stays on the ground.
+        let full = w.angle.to_radians();
+        let now = full * (std::f64::consts::PI * p).sin();
+        (1.0 - now.cos()) / (1.0 - full.cos()).max(1e-12)
+    };
+    add(scale(w.to, u), scale(w.sink, dip))
 }
 
 /// Longest leg of a walk: upper plus lower part, in its parent's units.
@@ -2079,7 +2087,14 @@ fn expand_walk(
             }
         }
     }
+    let whole = m.start < 1e-9 && end > duration - 1e-9;
+    let round = script.looped && whole && !goes(w);
+    let mut hips = Vec::new();
     for (k, leg) in w.legs.iter().enumerate().filter(|_| !reach) {
+        if round && !w.run && w.knees.len() == w.legs.len() && w.angle > 0.0 {
+            hips.push((leg, k));
+            continue;
+        }
         out.push(swing(leg, if k == 0 { w.angle } else { -w.angle }));
     }
     for (k, a) in w.arms.iter().enumerate() {
@@ -2095,6 +2110,8 @@ fn expand_walk(
             cycles: cycles as u32,
             phase: if k == 0 { 0.0 } else { 0.5 },
             elbow,
+            round,
+            hip: None,
         }),
         start: m.start,
         end: Some(end),
@@ -2106,6 +2123,13 @@ fn expand_walk(
         on_hits: false,
         energy: false,
     };
+    for (leg, k) in hips {
+        let mut hip = bend(leg, k, false);
+        if let Kind::Bend(b) = &mut hip.kind {
+            b.hip = Some(w.angle);
+        }
+        out.push(hip);
+    }
     for (k, n) in w.knees.iter().enumerate().filter(|_| !reach) {
         out.push(bend(n, k, false));
     }
@@ -2476,6 +2500,15 @@ impl Plan {
                     ts.push(b);
                 }
             }
+            // The middle of a loop's stride, where the body turns back up.
+            let strides = match &s.kind {
+                Kind::Walk(w) if !goes(w) => w.cycles,
+                Kind::Bend(b) if b.round => b.cycles,
+                _ => 0,
+            };
+            let half = (s.end - s.start) / f64::from(2 * strides.max(1));
+            let half = (1..2 * strides).map(|k| s.start + half * f64::from(k));
+            ts.extend(half.filter(|t| *t < self.duration));
             if s.ease == Ease::Step && s.end - 1e-3 > s.start && s.end <= self.duration {
                 ts.push(s.end - 1e-3);
             }

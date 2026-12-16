@@ -2802,6 +2802,27 @@ fn clips_say_how_fast_their_feet_go() {
     }
 }
 
+#[test]
+fn a_walk_on_the_spot_has_no_seam() {
+    // Both feet do the same, half a stride apart, and neither goes into the ground (0.08: the
+    // height of the ankles), wherever the loop begins.
+    let n = 1200;
+    let src = "figür adam: otomatik\nklip a, döngü\nadam: yürü\nklip b, loop\nadam: run";
+    for (name, _, names, frames) in clips(&skeleton("mixamorig:"), src, n) {
+        let k = |b: &str| names.iter().position(|x| x.ends_with(b)).unwrap();
+        let (l, r) = (k(":LeftFoot"), k(":RightFoot"));
+        let at = |i: usize, f: usize| m_point(&frames[i % n][f], [0.0; 3]);
+        let mut high = 0.0f64;
+        for i in 0..n {
+            let d = sub(at(i, l), at(i + n / 2, r));
+            assert!(d[1].hypot(d[2]) < 0.025, "{name} #{i}: {d:?}");
+            assert!(at(i, l)[1] > 0.08 - 0.012, "{name} #{i}: {:?}", at(i, l));
+            high = high.max(at(i, l)[1]);
+        }
+        assert!(high > 0.15, "{name}: lifts its foot {high}");
+    }
+}
+
 /// The figure made of cubes, with a crate, a stick and a ball lying before it.
 fn with_things() -> Vec<u8> {
     let mut g = Glb::parse(&figure()).unwrap();
