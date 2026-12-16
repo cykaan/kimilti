@@ -301,7 +301,14 @@ pub const ACTIONS: &[Action] = &[
             (0.48, &[(ROLL, 32.0), (LOOSE, 1.0), (TUCK, 0.25)]),
             (
                 0.62,
-                &[(ROLL, 90.0), (LOOSE, 1.0), (TUCK, 0.25), (NECK, 8.0)],
+                &[
+                    (ROLL, 90.0),
+                    (FORE, -0.36),
+                    (HIND, -0.36),
+                    (LOOSE, 1.0),
+                    (TUCK, 0.25),
+                    (NECK, 8.0),
+                ],
             ),
             (0.7, &[(ROLL, 85.0)]),
             (0.8, &[(ROLL, 90.0), (TUCK, 0.1), (NOD, 5.0)]),
@@ -632,6 +639,21 @@ impl Going {
                 m_point(&m_inverse(&root).unwrap_or(M_ID), p)
             }
             None => p,
+        }
+    }
+
+    /// How far through its swing leg `k` is at `u`: 0 while it stands, 1 at the height of it.
+    pub fn raised(&self, k: usize, u: f64) -> f64 {
+        let c = u.clamp(0.0, 1.0) * self.strides;
+        let c = if self.path.is_some() { c } else { c.fract() };
+        let holds = &self.holds[k];
+        let i = holds.partition_point(|h| h.land <= c).max(1) - 1;
+        match holds.get(i + 1).filter(|_| c > holds[i].lift) {
+            Some(b) => {
+                let v = (c - holds[i].lift) / (b.land - holds[i].lift);
+                4.0 * v * (1.0 - v)
+            }
+            None => 0.0,
         }
     }
 

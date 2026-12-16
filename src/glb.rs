@@ -13,6 +13,7 @@ const BIN_CHUNK: u32 = 0x004E_4942;
 /// Largest `.glb` kımıltı reads (512 MiB).
 pub const MAX_BYTES: usize = 512 << 20;
 
+#[derive(Clone)]
 pub struct Glb {
     pub json: Value,
     pub bin: Vec<u8>,
@@ -331,7 +332,7 @@ impl Glb {
         Ok(nodes)
     }
 
-    fn accessor_f32(&self, idx: usize, comps: usize) -> Result<Vec<f64>, String> {
+    pub fn accessor_f32(&self, idx: usize, comps: usize) -> Result<Vec<f64>, String> {
         let a = self
             .arr("accessors")
             .get(idx)
@@ -444,6 +445,10 @@ impl Glb {
                             .iter()
                             .zip(w.as_chunks::<4>().0.iter())
                             .map(|(j, w)| {
+                                // Some files' weights do not add up to 1; players even them out.
+                                let sum: f64 = w.iter().sum();
+                                let even = sum > 0.0 && (sum - 1.0).abs() > 1e-3;
+                                let w = if even { w.map(|w| w / sum) } else { *w };
                                 (
                                     [0, 1, 2, 3].map(|k| j[k] as u16),
                                     [0, 1, 2, 3].map(|k| w[k] as f32),
@@ -736,6 +741,7 @@ impl Glb {
         let comps = match kind {
             "SCALAR" => 1,
             "VEC3" => 3,
+            "MAT4" => 16,
             _ => 4,
         };
         let offset = self.bin.len();

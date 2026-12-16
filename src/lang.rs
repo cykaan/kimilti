@@ -144,6 +144,8 @@ pub struct Limbs {
     pub tail: Option<String>,
     /// On four legs: `arms` and `elbows` are the fore legs.
     pub four: bool,
+    /// `otomatik`: find the parts by the names of the bones.
+    pub auto: bool,
 }
 
 impl Limbs {
@@ -328,6 +330,8 @@ pub struct Walk {
     pub path: Option<Path>,
     /// A run: longer, quicker strides, deep knees, bent arms, and a moment in the air.
     pub run: bool,
+    /// Feet stay where they land on the flat too (a skeleton's walk; set when planning).
+    pub planted: bool,
     /// `tırıs`: a trot, for four-legged figures.
     pub trot: bool,
     /// Filled in when planning: body dip (file coordinates; up for a run) and the number of strides.
@@ -435,6 +439,16 @@ pub fn fold(s: &str) -> String {
         })
         .filter(|&c| c != '\u{307}')
         .collect()
+}
+
+/// A node's name and what follows its colon. A name in quotes may have colons of its own:
+/// `"mixamorig:Hips": yürü`.
+fn split_name(s: &str) -> Option<(&str, &str)> {
+    let quoted = s.trim_start().strip_prefix('"').and_then(|r| {
+        let (name, rest) = r.split_once('"')?;
+        Some((name, rest.trim_start().strip_prefix(':')?))
+    });
+    quoted.or_else(|| s.split_once(':'))
 }
 
 /// Split at top-level commas (not inside parentheses).
@@ -900,6 +914,7 @@ impl Walk {
             dir: None,
             path: None,
             run: false,
+            planted: false,
             trot: false,
             sink: [0.0; 3],
             cycles: 1,
@@ -1163,10 +1178,15 @@ pub fn parse_with(src: &str, song: Option<Tempo>) -> Result<Script, String> {
         ) {
             let rest = line[line.find(char::is_whitespace).unwrap_or(line.len())..].trim();
             let usage = "figür/figure takes a body and its parts: figür govde: bacaklar=sol sag, dizler=.. .., kollar=.. .., dirsekler=.. .., kafa=kafa";
-            let (body, parts) = rest.split_once(':').ok_or_else(|| err(usage.into()))?;
+            let (body, parts) = split_name(rest).ok_or_else(|| err(usage.into()))?;
             let body = body.trim().trim_matches('"');
             let mut limbs = Limbs::default();
-            for part in split_top(parts).into_iter().filter(|p| !p.is_empty()) {
+            if matches!(fold(parts.trim()).as_str(), "otomatik" | "oto" | "auto") {
+                limbs.auto = true;
+            }
+            let named = split_top(parts).into_iter().filter(|p| !p.is_empty());
+            let auto = limbs.auto;
+            for part in named.filter(|_| !auto) {
                 let (k, v) = part.split_once('=').ok_or_else(|| err(usage.into()))?;
                 if !limbs.option(&fold(k.trim()), v.trim()).map_err(err)? {
                     return Err(err(format!("unknown part '{}'; {usage}", k.trim())));
@@ -1272,7 +1292,8 @@ pub fn parse_with(src: &str, song: Option<Tempo>) -> Result<Script, String> {
             }
             continue;
         }
-        let (node, body) = line.split_once(':').expect("checked");
+        let (node, body) =
+            split_name(line).ok_or_else(|| err("missing ':' after the node's name".into()))?;
         let node = node.trim().trim_matches('"');
         if node.is_empty() {
             return Err(err("missing node name before ':'".into()));
@@ -1282,11 +1303,25 @@ pub fn parse_with(src: &str, song: Option<Tempo>) -> Result<Script, String> {
             .push(parse_motion(n, node, body, tempo).map_err(err)?);
     }
     sc.tempo = tempo;
-    // Walks and moves of a figure know its parts.
+    join_figures(&mut sc)?;
+    if let Some((name, _)) = sc.clips.iter().find(|(_, c)| c.motions.is_empty()) {
+        return Err(format!("clip '{name}' has no motions"));
+    }
+    if sc.motions.is_empty() && sc.attach.is_empty() && sc.bones.is_empty() && sc.clips.is_empty() {
+        return Err("script has no motions (write lines like  kapi: döndür z 90, 0..1)".into());
+    }
+    Ok(sc)
+}
+
+/// Walks and moves of a figure learn its parts, and what kind of figure it is.
+pub(crate) fn join_figures(sc: &mut Script) -> Result<(), String> {
     let figures = std::mem::take(&mut sc.figures);
     let clips = sc.clips.iter_mut().flat_map(|(_, c)| &mut c.motions);
     for m in sc.motions.iter_mut().chain(clips) {
         let figure = figures.iter().find(|(_, b, _)| *b == m.node);
+        if figure.is_some_and(|f| f.2.auto) {
+            continue; // its bones are found once the scene is read
+        }
         if let Some((_, _, parts)) = figure.filter(|f| f.2.four) {
             if let Some(kind) =
                 as_beast(&m.kind, parts).map_err(|e| format!("line {}: {e}", m.line))?
@@ -1329,11 +1364,5 @@ pub fn parse_with(src: &str, song: Option<Tempo>) -> Result<Script, String> {
         }
     }
     sc.figures = figures;
-    if let Some((name, _)) = sc.clips.iter().find(|(_, c)| c.motions.is_empty()) {
-        return Err(format!("clip '{name}' has no motions"));
-    }
-    if sc.motions.is_empty() && sc.attach.is_empty() && sc.bones.is_empty() && sc.clips.is_empty() {
-        return Err("script has no motions (write lines like  kapi: döndür z 90, 0..1)".into());
-    }
-    Ok(sc)
+    Ok(())
 }

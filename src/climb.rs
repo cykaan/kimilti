@@ -423,6 +423,20 @@ impl Gait {
         a + (b - a) * (x - i as f64)
     }
 
+    /// How far through its swing leg `k` is at `u`: 0 while it stands, 1 at the height of it.
+    pub fn raised(&self, k: usize, u: f64) -> f64 {
+        let c = u.clamp(0.0, 1.0) * self.cycles;
+        let holds = &self.holds[k];
+        let i = holds.partition_point(|h| h.land <= c).max(1) - 1;
+        match holds.get(i + 1).filter(|_| c > holds[i].lift) {
+            Some(b) => {
+                let v = (c - holds[i].lift) / (b.land - holds[i].lift);
+                4.0 * v * (1.0 - v)
+            }
+            None => 0.0,
+        }
+    }
+
     /// Where a foot is at cycle `c`: planted, or swinging over to its next footing.
     fn foot(&self, k: usize, c: f64) -> V3 {
         let holds = &self.holds[k];
