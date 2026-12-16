@@ -1144,6 +1144,7 @@ fn expand_walk(
         pingpong: false,
         chain: false,
         on_hits: false,
+        energy: false,
     };
     let arm = w.arm_angle.unwrap_or(w.angle);
     // Over uneven ground the legs reach for their footholds instead of just swinging.
@@ -1191,6 +1192,7 @@ fn expand_walk(
         pingpong: false,
         chain: false,
         on_hits: false,
+        energy: false,
     };
     for (k, n) in w.knees.iter().enumerate().filter(|_| !reach) {
         out.push(bend(n, k, false));

@@ -69,6 +69,37 @@ def song(bpm, first, length, sr, stereo=False, swing=0.0):
     return out[:, None]
 
 
+def song_with_chorus(bpm, first, sr, plan):
+    """plan: (bars, full) for each part; a full part has the whole kit and louder chords."""
+    spb = 60.0 / bpm
+    n = int((first + 4 * spb * sum(b for b, _ in plan) + 0.5) * sr)
+    out = np.zeros(n)
+
+    def put(x, at, g=1.0):
+        i = int(at * sr)
+        k = min(x.size, n - i)
+        out[i:i + k] += g * x[:k]
+
+    roots = [110.0, 87.31, 130.81, 98.0]
+    bar = 0
+    for bars, full in plan:
+        for _ in range(bars):
+            t = first + 4 * bar * spb
+            root = roots[bar % 4]
+            for m in (1.0, 1.26, 1.5):
+                put(tone(sr, root * 2 * m, spb * 3.9, 0.16 if full else 0.08), t)
+            for b in range(4):
+                put(kick(sr), t + b * spb, (1.0 if b % 2 == 0 else 0.0) * (1.0 if full else 0.45))
+                if b % 2:
+                    put(snare(sr), t + b * spb, 0.8 if full else 0.2)
+                if full:
+                    put(hat(sr), t + b * spb, 0.7)
+                    put(hat(sr), t + (b + 0.5) * spb, 0.5)
+                put(tone(sr, root, spb * 0.9, 0.35 if full else 0.2), t + b * spb)
+            bar += 1
+    return (out / (np.max(np.abs(out)) * 1.1))[:, None]
+
+
 def write_wav(path, x, sr):
     with wave.open(path, 'wb') as w:
         w.setnchannels(x.shape[1]); w.setsampwidth(2); w.setframerate(sr)
@@ -88,4 +119,7 @@ if __name__ == '__main__':
     write_mp3(f'{ROOT}/examples/ritim_sarki.mp3', song(131, 0.36, 8.0, 22050), 22050, 96)
     # test: 12 s of a stereo rock beat at 96 bpm, first beat at 0.35 s, 64 kbps
     write_mp3(f'{ROOT}/tests/data/rock_96bpm.mp3', song(96, 0.35, 12.0, 44100, stereo=True), 44100, 64)
+    # quiet (4 bars), chorus (4), quiet (2), chorus (4) at 120 bpm
+    write_mp3(f'{ROOT}/examples/nakaratli_sarki.mp3',
+              song_with_chorus(120, 0.2, 22050, [(4, False), (4, True), (2, False), (4, True)]), 22050, 64)
     print('songs written')

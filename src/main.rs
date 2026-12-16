@@ -14,7 +14,7 @@ USAGE:
   kimilti build <model+motion.kimilti> -o <out.glb> ...   one file: Sculta model, then a line
                                        '--- hareket ---', then the motion script
   kimilti nodes <scene.glb> [--json]     list the node names a script can move
-  kimilti tempo <song.mp3|wav> [--json]  find a song's tempo and first beat
+  kimilti tempo <song.mp3|wav> [--json]  find a song's tempo, first beat and quiet/loud parts
   kimilti spec                           print the script language
   kimilti --version
 
@@ -79,13 +79,29 @@ fn run(args: &[String]) -> Result<(), Fail> {
             if json {
                 println!(
                     "{}",
-                    serde_json::json!({"ok": true, "bpm": s.tempo.bpm, "first_beat": s.tempo.first, "length": s.length})
+                    serde_json::json!({"ok": true, "bpm": s.tempo.bpm, "first_beat": s.tempo.first, "length": s.length,
+                        "sections": s.sections.iter().map(|p| serde_json::json!({"start": p.start, "end": p.end, "energy": p.energy})).collect::<Vec<_>>()})
                 );
             } else {
                 println!(
                     "tempo={:.1} bpm, first beat at {:.2}s, length {:.1}s",
                     s.tempo.bpm, s.tempo.first, s.length
                 );
+                if s.sections.len() > 1 {
+                    for p in &s.sections {
+                        let what = match p.energy {
+                            e if e >= 0.67 => "loud",
+                            e if e <= 0.33 => "quiet",
+                            _ => "medium",
+                        };
+                        println!(
+                            "  {:>6.1}s .. {:>6.1}s  {what} ({:.0}%)",
+                            p.start,
+                            p.end,
+                            100.0 * p.energy
+                        );
+                    }
+                }
             }
             Ok(())
         }

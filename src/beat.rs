@@ -29,6 +29,34 @@ pub struct Song {
     pub length: f64,
     /// Drum hits (bass drum and snare): time in seconds and strength (0..1, 1 = the loudest).
     pub hits: Vec<(f64, f64)>,
+    /// Its quiet and loud parts in order, covering the whole song.
+    pub sections: Vec<Section>,
+}
+
+/// A stretch of a song that stays about as loud and full: a quiet verse, a chorus.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct Section {
+    pub start: f64,
+    pub end: f64,
+    /// 0 for the song's quietest part, 1 for its loudest.
+    pub energy: f64,
+}
+
+impl Song {
+    /// Average energy (0..1) from time `a` to `b`.
+    pub fn energy(&self, a: f64, b: f64) -> f64 {
+        let (mut sum, mut time) = (0.0, 0.0);
+        for s in &self.sections {
+            let t = (b.min(s.end) - a.max(s.start)).max(0.0);
+            sum += s.energy * t;
+            time += t;
+        }
+        if time > 0.0 {
+            sum / time
+        } else {
+            1.0
+        }
+    }
 }
 
 /// Mono samples and their rate.
@@ -378,7 +406,138 @@ pub fn analyze(audio: &Audio) -> Result<Song, String> {
         tempo,
         length,
         hits,
+        sections: sections(audio, tempo, length),
     })
+}
+
+/// Splits a song into quiet and loud parts. Every bar gets a level (how loud it is, and how
+/// loud its high sounds are: a chorus adds cymbals and voices even when it is mixed no louder);
+/// the song is then cut where the level really changes, and each cut is set on its beat.
+fn sections(audio: &Audio, tempo: Tempo, length: f64) -> Vec<Section> {
+    // Running sums of the sound's power, whole and high-pitched (its change from sample to sample).
+    let x = &audio.samples;
+    let mut pre = Vec::with_capacity(x.len() + 1);
+    pre.push([0.0f64; 2]);
+    let (mut sum, mut last) = ([0.0f64; 2], 0.0f32);
+    for &v in x {
+        sum[0] += (v as f64).powi(2);
+        sum[1] += ((v - last) as f64).powi(2);
+        last = v;
+        pre.push(sum);
+    }
+    let at = |t: f64| ((t * audio.rate as f64).max(0.0) as usize).min(x.len());
+    let spb = tempo.spb();
+    let bars = ((length - tempo.first) / (4.0 * spb)).round().max(1.0) as usize;
+    let beat = |k: f64| tempo.first + k * spb;
+    // Level in decibels from beat `a` to beat `b`; near silence counts as 40 dB down.
+    let total = pre[x.len()];
+    let level = |a: f64, b: f64| -> f64 {
+        let (i, j) = (at(beat(a)), at(beat(b)));
+        if j <= i {
+            return -40.0;
+        }
+        (0..2)
+            .map(|k| {
+                let mean = total[k] / x.len().max(1) as f64;
+                let p = (pre[j][k] - pre[i][k]) / (j - i) as f64;
+                10.0 * (p / mean.max(1e-30)).max(1e-4).log10()
+            })
+            .sum::<f64>()
+            / 2.0
+    };
+    let v: Vec<f64> = (0..bars)
+        .map(|b| level(4.0 * b as f64, 4.0 * b as f64 + 4.0))
+        .collect();
+    // The cheapest way to cut the bars into level stretches of two bars or more, where each
+    // cut must be worth it.
+    const CUT: f64 = 12.0;
+    let (mut s1, mut s2) = (vec![0.0; bars + 1], vec![0.0; bars + 1]);
+    for (i, l) in v.iter().enumerate() {
+        s1[i + 1] = s1[i] + l;
+        s2[i + 1] = s2[i] + l * l;
+    }
+    let spread = |a: usize, b: usize| {
+        let m = s1[b] - s1[a];
+        s2[b] - s2[a] - m * m / (b - a) as f64
+    };
+    let mut best = vec![(f64::INFINITY, 0usize); bars + 1];
+    best[0] = (0.0, 0);
+    for b in 1..=bars {
+        for a in 0..b {
+            if b - a < 2 && bars >= 2 {
+                continue;
+            }
+            let c = best[a].0 + spread(a, b) + CUT;
+            if c < best[b].0 {
+                best[b] = (c, a);
+            }
+        }
+    }
+    let mut cuts = vec![bars];
+    while let Some(&b) = cuts.last().filter(|&&b| b > 0) {
+        cuts.push(best[b].1);
+    }
+    cuts.reverse();
+    // Bars were counted from the first beat found, which may not be a bar's first: move each
+    // cut to the beat where the sound changes most.
+    let beats: Vec<usize> = cuts
+        .iter()
+        .enumerate()
+        .map(|(i, &c)| {
+            let k = 4 * c;
+            if i == 0 || i + 1 == cuts.len() {
+                return k;
+            }
+            let up = v[c] + v[(c + 1).min(bars - 1)] > v[c - 1] + v[c.saturating_sub(2)];
+            let jump = |k: usize| {
+                // The stretch before ends a little early: a drum hit a hair ahead of its
+                // beat belongs to what follows.
+                let k = k as f64;
+                let d = level(k, k + 4.0) - level(k - 4.15, k - 0.15);
+                if up {
+                    d
+                } else {
+                    -d
+                }
+            };
+            (k - 3..=k + 3)
+                .max_by(|&a, &b| {
+                    // Of equals, the one nearest the bar.
+                    (jump(a) - 0.01 * a.abs_diff(k) as f64)
+                        .total_cmp(&(jump(b) - 0.01 * b.abs_diff(k) as f64))
+                })
+                .unwrap_or(k)
+        })
+        .collect();
+    let levels: Vec<f64> = beats
+        .windows(2)
+        .map(|w| level(w[0] as f64, w[1] as f64))
+        .collect();
+    let (lo, hi) = levels
+        .iter()
+        .fold((f64::INFINITY, f64::NEG_INFINITY), |(a, b), &l| {
+            (a.min(l), b.max(l))
+        });
+    let n = levels.len();
+    // A song that hardly changes has no quiet part.
+    if n < 2 || hi - lo < 1.5 {
+        return vec![Section {
+            start: 0.0,
+            end: length,
+            energy: 1.0,
+        }];
+    }
+    (0..n)
+        .map(|i| Section {
+            start: if i == 0 { 0.0 } else { beat(beats[i] as f64) },
+            end: if i + 1 == n {
+                length
+            } else {
+                beat(beats[i + 1] as f64)
+            },
+            energy: (levels[i] - lo) / (hi - lo),
+        })
+        .collect()
 }
 
 /// A curve softened a little, so hits a fraction of a frame apart still line up.
