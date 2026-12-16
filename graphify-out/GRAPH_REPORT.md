@@ -1,18 +1,18 @@
 # Graph Report - kimilti  (2026-12-16)
 
 ## Corpus Check
-- 37 files · ~65,989 words
+- 37 files · ~66,070 words
 - Verdict: corpus is large enough that graph structure adds value.
 - Unclassified: 42 file(s) not represented in the graph (top: .glb 15, .kimilti 11, .kpr 7)
 - WARNING: 42 of 126 files seen (33%) have no supported extractor and are missing from this graph entirely. It may look complete while representing only part of the codebase.
 
 ## Summary
-- 685 nodes · 2051 edges · 26 communities (20 shown, 6 thin omitted)
-- Extraction: 88% EXTRACTED · 12% INFERRED · 0% AMBIGUOUS · INFERRED: 248 edges (avg confidence: 0.67)
+- 685 nodes · 2049 edges · 26 communities (19 shown, 7 thin omitted)
+- Extraction: 88% EXTRACTED · 12% INFERRED · 0% AMBIGUOUS · INFERRED: 248 edges (avg confidence: 0.68)
 - Token cost: 0 input · 0 output
 
 ## Graph Freshness
-- Built from commit: `9e4e0974`
+- Built from commit: `1af41a1a`
 - Run `git rev-parse HEAD` and compare to check if the graph is stale.
 - Run `graphify update .` after code changes (no API cost).
 
@@ -41,19 +41,19 @@
 - Ease
 - Leg
 - Build
-- .at
+- .total
 
 ## God Nodes (most connected - your core abstractions)
 1. `V3` - 101 edges
 2. `plan()` - 54 edges
-3. `Glb` - 47 edges
+3. `Glb` - 48 edges
 4. `sub()` - 40 edges
 5. `M4` - 38 edges
 6. `animate()` - 35 edges
 7. `m_point()` - 33 edges
-8. `Node` - 32 edges
-9. `Kind` - 32 edges
-10. `cubes()` - 32 edges
+8. `cubes()` - 32 edges
+9. `Node` - 32 edges
+10. `Kind` - 32 edges
 
 ## Surprising Connections (you probably didn't know these)
 - `SOLE` --references--> `V3`  [INFERRED]
@@ -71,16 +71,16 @@
 - 2-file cycle: `src/anim.rs -> src/beast.rs -> src/anim.rs`
 - 2-file cycle: `src/anim.rs -> src/climb.rs -> src/anim.rs`
 - 2-file cycle: `src/act.rs -> src/anim.rs -> src/act.rs`
-- 3-file cycle: `src/act.rs -> src/anim.rs -> src/beast.rs -> src/act.rs`
 - 3-file cycle: `src/anim.rs -> src/beast.rs -> src/climb.rs -> src/anim.rs`
+- 3-file cycle: `src/act.rs -> src/anim.rs -> src/beast.rs -> src/act.rs`
 - 3-file cycle: `src/act.rs -> src/climb.rs -> src/anim.rs -> src/act.rs`
 - 4-file cycle: `src/act.rs -> src/climb.rs -> src/anim.rs -> src/beast.rs -> src/act.rs`
 
-## Communities (26 total, 6 thin omitted)
+## Communities (26 total, 7 thin omitted)
 
 ### Community 0 - "V3"
-Cohesion: 0.11
-Nodes (50): Arm, Leg, Performer, Pose, about(), face_rotation(), Pose, place() (+42 more)
+Cohesion: 0.09
+Nodes (58): Arm, Leg, Performer, Pose, about(), active(), face_rotation(), Seg (+50 more)
 
 ### Community 1 - "tests/anim.rs"
 Cohesion: 0.07
@@ -154,28 +154,24 @@ Nodes (13): Curve, FINE, Gait, Hold, Leg, Level, natural_cycles(), ride() (+5 mo
 Cohesion: 0.24
 Nodes (7): Build, Gait, Going, Pace, Gallop, Trot, Walk
 
-### Community 28 - ".at"
-Cohesion: 0.17
-Nodes (9): active(), Seg, shake(), Show, Beast, Person, walk_offset(), Curve (+1 more)
-
 ## Knowledge Gaps
-- **47 isolated node(s):** `Beast`, `Node`, `Walk`, `Trot`, `Gallop` (+42 more)
+- **47 isolated node(s):** `Beast`, `Node`, `Leg`, `Arm`, `Leg` (+42 more)
   These have ≤1 connection - possible missing edges or undocumented components. (Counts symbols only; 200 node(s) total have ≤1 connection when file, concept and rationale nodes are included.)
-- **6 thin communities (<3 nodes) omitted from report** — run `graphify query` to explore isolated nodes.
+- **7 thin communities (<3 nodes) omitted from report** — run `graphify query` to explore isolated nodes.
 
 ## Suggested Questions
 _Questions this graph is uniquely positioned to answer:_
 
-- **Why does `V3` connect `V3` to `tests/anim.rs`, `Plan`, `lang.rs`, `src/beat.rs`, `beast.rs`, `src/anim.rs`, `Leg`, `Build`, `.at`?**
-  _High betweenness centrality (0.129) - this node is a cross-community bridge._
+- **Why does `V3` connect `V3` to `tests/anim.rs`, `Plan`, `lang.rs`, `src/beat.rs`, `beast.rs`, `src/anim.rs`, `Leg`, `Build`?**
+  _High betweenness centrality (0.128) - this node is a cross-community bridge._
 - **Are the 68 inferred relationships involving `V3` (e.g. with `Arm` and `.reach()`) actually correct?**
   _`V3` has 68 INFERRED edges - model-reasoned connections that need verification._
-- **What connects `Beast`, `Node`, `Walk` to the rest of the system?**
+- **What connects `Beast`, `Node`, `Leg` to the rest of the system?**
   _47 weakly-connected nodes found - possible documentation gaps or missing edges._
 - **Should `V3` be split into smaller, more focused modules?**
-  _Cohesion score 0.10799726589200273 - nodes in this community are weakly interconnected._
-- **Why does `Tempo` connect `lang.rs` to `src/beat.rs`, `src/anim.rs`?**
-  _High betweenness centrality (0.051) - this node is a cross-community bridge._
+  _Cohesion score 0.08520934146854618 - nodes in this community are weakly interconnected._
+- **Why does `Glb` connect `src/anim.rs` to `V3`, `tests/anim.rs`, `Plan`?**
+  _High betweenness centrality (0.054) - this node is a cross-community bridge._
 - **Are the 10 inferred relationships involving `plan()` (e.g. with `.at()` and `.joint()`) actually correct?**
   _`plan()` has 10 INFERRED edges - model-reasoned connections that need verification._
 - **Should `tests/anim.rs` be split into smaller, more focused modules?**

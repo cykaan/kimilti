@@ -1633,6 +1633,18 @@ fn add_performers(
                         let way = (seg.curve.clone(), seg.pivot);
                         let show = beast_show(glb, nodes, *body, b, way, zup)
                             .map_err(|e| format!("line {}: {e}", seg.line))?;
+                        let l = &b.limbs;
+                        for (knees, what) in [
+                            (&l.elbows, "ön-dizler=/front-knees="),
+                            (&l.knees, "arka-dizler=/hind-knees="),
+                        ] {
+                            if knees.is_empty() {
+                                warnings.push(format!(
+                                    "line {}: stiff legs cannot be lifted cleanly; give the lower legs with {what}",
+                                    seg.line
+                                ));
+                            }
+                        }
                         if matches!(&show.doing, Doing::Going(g) if g.stretched) {
                             warnings.push(format!(
                                 "line {}: the steps are too long for the legs; leave out adım=/stride= or make it shorter",

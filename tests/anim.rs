@@ -1968,6 +1968,18 @@ fn beast_words_and_errors() {
     assert!(
         matches!(&s.motions[0].kind, Kind::Act(a) if kimilti::act::ACTIONS[a.action].names[0] == "vur")
     );
+    // Legs in one piece cannot bend: say so.
+    let opts = Options {
+        frames: 0,
+        ..Options::default()
+    };
+    let stiff = BEAST.replace("ön-dizler=lfa rfa, ", "");
+    let g = animate(&beast(), &format!("{stiff}govde: yürü (4,0,0)"), &opts).unwrap();
+    let w = g.report.warnings.join(" ");
+    assert!(
+        w.contains("ön-dizler=") && !w.contains("arka-dizler="),
+        "{w}"
+    );
     // Steps longer than the legs are pointed out.
     let g = animate(
         &beast(),
