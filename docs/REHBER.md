@@ -86,6 +86,8 @@ masa: ölçekle 1 1.15, 3..4, sek, menteşe=alt
 
   `gerile`, `yanla`, `tırman` ve `yüz` tek başına yazılınca yerinde döner; karakteri oyun motoru taşıyacaksa böyle kullan. Sayı verilince o kadar yol alır ve süresi kendiliğinden çıkar: `gerile 2`, `yanla 1.5, sol`, `tırman 3`. Yol alanlardan `yüz` dışındakiler ayakta başlar, ayakta biter. `yüz` hep yatay kalır. `tırman` zemini aramaz: tırmanılacak yükseklik kadar sayı ver, sonra `yürü ..., devam` ile üstte yürüt.
 
+  `yuvarlan` tek başına yazılınca karakteri öne taşır; oyunda klip bitince karakter eski yerine döner. Karakteri oyun motoru taşıyacaksa `yuvarlan, yerinde` yaz: takla olduğu yerde atılır, klip süresince karakteri bacak boyunun yaklaşık 2,2 katı kadar ilerletmek oyunun işidir. `atla` mesafe yazılmazsa zaten yerindedir.
+
   `nişan-al`, `ateş`, `savun` ve `çömel` daha uzun bir aralık alınca ağır çekime girmez, duruşu o kadar uzun tutar: `nişan-al, 0..5`. `ateş, 0..3` üç saniye boyunca nişan alıp sonunda ateş eder.
 
   Üst üste bindirme: `vur`, `savur`, `savun`, `sarsıl`, `selamla`, `nişan-al` ve `ateş`, aynı figürün `yürü`, `koş`, `atla`, `bekle`, `gerile` ya da `yanla` hareketi sürerken başlarsa onun üstüne oynar. Kollar, kafa ve gövde hareketi yapar, bacaklar kendi işine aynen devam eder:
@@ -97,7 +99,7 @@ masa: ölçekle 1 1.15, 3..4, sek, menteşe=alt
 
   `tekme`, `çömel`, `yuvarlan`, `al` ve `öl` bacakları da kullandığı için bindirilemez; program uyarır ve sonraki hareket öncekinin yerini alır.
 
-  `sol` öteki eli ya da ayağı kullandırır, `0..0.4` gibi bir aralık hareketi hızlandırır ya da yavaşlatır, `tekrar` yineler, `devam` bir önceki hareketin bıraktığı yerden ve yönden sürdürür. Yere basan ayak kaymaz. `öl` dışındaki hareketler ayakta başlar ve ayakta biter, bu yüzden klipler birbirine eklenir. `figür` satırı `yürü` ve `koş` için de geçerlidir. Çömelme ve atlama için iki parçalı bacak (`dizler=`) gerekir. Örnek: `examples/karakter.kimilti`, `examples/karakter.glb` (17 klip), `examples/karakter.gif`. Nişan, geri ve yan yürüme, tırmanma, yüzme: `examples/macera.kimilti`, `examples/macera.gif`, `examples/macera_tirman.gif`.
+  `sol` öteki eli ya da ayağı kullandırır, `0..0.4` gibi bir aralık hareketi hızlandırır ya da yavaşlatır, `tekrar` yineler, `devam` bir önceki hareketin bıraktığı yerden ve yönden sürdürür. Yere basan ayak kaymaz. `öl` dışındaki hareketler ayakta başlar ve ayakta biter, bu yüzden klipler birbirine eklenir. `figür` satırı `yürü` ve `koş` için de geçerlidir. Çömelme ve atlama için iki parçalı bacak (`dizler=`) gerekir. Örnek: `examples/karakter.kimilti`, `examples/karakter.glb` (18 klip), `examples/karakter.gif`. Nişan, geri ve yan yürüme, tırmanma, yüzme: `examples/macera.kimilti`, `examples/macera.gif`, `examples/macera_tirman.gif`.
 - Hazır karakterler (tek parça, içi iskeletli; Mixamo ve benzerleri): tek satır yeter.
 
   ```text
