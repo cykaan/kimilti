@@ -1631,6 +1631,15 @@ fn figure_line_names_the_parts_once() {
         let e = parse(src).unwrap_err();
         assert!(e.contains(want), "{src}: {e}");
     }
+    // Going down takes knees: say so instead of just leaning.
+    let g = Glb::parse(&figure()).unwrap();
+    let warns = |s: &str| plan(&g, &parse(s).unwrap(), false).unwrap().1.join(" ");
+    for verb in ["çömel", "atla", "al"] {
+        let w = warns(&format!("govde: {verb}, bacaklar=su ru"));
+        assert!(w.contains("dizler="), "{verb}: {w}");
+    }
+    assert_eq!(warns("govde: vur, bacaklar=su ru"), "");
+    assert_eq!(warns("govde: çömel, bacaklar=su ru, dizler=sb rb"), "");
     // A figure with no limbs named still plays its body's part.
     let g = Glb::parse(&figure()).unwrap();
     let (p, _) = plan(&g, &parse("govde: sarsıl").unwrap(), false).unwrap();

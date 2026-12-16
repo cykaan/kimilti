@@ -514,6 +514,15 @@ impl Action {
         self.names[0] == "ol"
     }
 
+    /// Goes down on its feet, which only a figure with knees can do.
+    pub fn needs_knees(&self) -> bool {
+        let set = |c: usize, v: f64| {
+            let mut all = self.keys.iter().flat_map(|k| k.1);
+            all.any(|&(k, x)| k == c && x >= v)
+        };
+        set(DROP, 0.3) && !set(LOOSE, 1.0)
+    }
+
     /// The pose `u` (0..1) of the way through, mirrored for a left-handed figure.
     fn pose(&self, u: f64, left: bool) -> [f64; N] {
         // Key poses in full: standing, the table, and standing again (unless it stays down).

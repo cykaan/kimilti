@@ -1231,6 +1231,12 @@ fn add_performers(
                     seg.line
                 ));
             }
+            if known.is_none() && a.limbs.knees.is_empty() && ACTIONS[a.action].needs_knees() {
+                warnings.push(format!(
+                    "line {}: {}/{} goes down on bent knees; give the lower legs with dizler=/knees=",
+                    seg.line, ACTIONS[a.action].names[0], ACTIONS[a.action].names[1]
+                ));
+            }
             seg.performer = Some(performer);
             bodies.push((*body, Arc::new(seg.clone())));
         }
