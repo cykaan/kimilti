@@ -255,6 +255,8 @@ pub struct Act {
     pub dir: Option<V3>,
     /// Done with the left hand or foot.
     pub left: bool,
+    /// Does not travel: the game moves the figure (`yuvarlan, yerinde`).
+    pub in_place: bool,
     /// Played by the upper body only, over a walk or another move that is still going on
     /// (worked out when planning).
     pub over: bool,
@@ -780,6 +782,7 @@ fn parse_motion(
                 height: None,
                 dir: None,
                 left: false,
+                in_place: false,
                 over: false,
             }))
         }
@@ -1044,6 +1047,12 @@ fn act_option(kind: &mut Kind, key: &str, val: Option<&str>) -> Result<bool, Str
     };
     match (key, val) {
         ("sol" | "solak" | "left", None) => a.left = true,
+        ("yerinde" | "in-place" | "inplace", None) => {
+            if a.to.is_some() || a.distance.is_some() {
+                return Err("yerinde/in-place goes nowhere; leave out the distance".into());
+            }
+            a.in_place = true;
+        }
         ("yon" | "dir" | "direction", Some(v)) => a.dir = Some(axis(v)?),
         ("yukseklik" | "height", Some(v)) if crate::act::ACTIONS[a.action].names[0] == "atla" => {
             let h = num(v)?;

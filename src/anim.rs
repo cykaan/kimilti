@@ -1335,7 +1335,8 @@ fn expand_act(
         }
     }
     let mut a = a.clone();
-    if let (None, Some(far)) = (a.to, action.travel.filter(|&d| d > 0.0)) {
+    let far = action.travel.filter(|&d| d > 0.0 && !a.in_place);
+    if let (None, Some(far)) = (a.to, far) {
         // Straight ahead, as far as suits the legs (or the body, for a figure with none).
         let legs = rest_legs(glb, nodes, body, (&limbs.legs, &limbs.knees), front).map_err(at)?;
         let leg = match legs {

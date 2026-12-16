@@ -458,7 +458,8 @@ game character (one word each; each has its own length, a..b or a length changes
   tırman|climb [distance] (up a ladder)   yüz|swim [distance] (breaststroke)
        go without turning, as the figure faces; with no distance they step on the spot, for a
        game that moves the character itself. These loop; tırman ends standing at that height.
-       options: sol|left (other hand or foot), yön=x (the figure's front), tekrar, devam, and
+       options: sol|left (other hand or foot), yön=x (the figure's front), tekrar, devam,
+       yerinde|in-place (yuvarlan stays where it is, for a game that moves the figure), and
        the parts as in yürü. Feet on the ground stay put. All but öl end standing, so the
        clips join up; write each in its own klip for a game engine.
        vur, savur, savun, sarsıl, selamla, nişan-al and ateş started during a yürü, koş, atla,

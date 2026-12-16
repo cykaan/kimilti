@@ -2478,6 +2478,29 @@ fn shoots_as_many_times_as_told() {
 }
 
 #[test]
+fn rolls_and_leaps_on_the_spot_for_a_game_that_moves_the_figure() {
+    let far = |line: &str| {
+        let at = bones(&format!("adam: {line}"), 90);
+        let o = at(0, "Hips");
+        let off = |i: usize| (at(i, "Hips")[0] - o[0]).hypot(at(i, "Hips")[2] - o[2]);
+        let most = (0..=90).map(off).fold(0.0, f64::max);
+        let high = (0..=90).map(|i| at(i, "Hips")[1]).fold(0.0, f64::max);
+        (most, off(90), high)
+    };
+    let (_, end, _) = far("yuvarlan");
+    assert!(end > 1.5, "{end}");
+    for line in ["yuvarlan, yerinde", "roll, in-place"] {
+        let (most, end, _) = far(line);
+        assert!(end < 1e-6 && most < 0.5, "{line}: {most} {end}");
+    }
+    let (_, end, high) = far("atla, yerinde");
+    assert!(end < 1e-6 && high > 1.3, "{end} {high}");
+    for src in ["a: yuvarlan (2,0,0), yerinde", "a: gerile 2, in-place"] {
+        assert!(parse(src).unwrap_err().contains("goes nowhere"), "{src}");
+    }
+}
+
+#[test]
 fn looping_clips_are_named_so() {
     let src = "klip yürü, döngü\ngovde: salla\nclip b, loop\ngovde: salla\nklip c_loop, döngü\ngovde: salla\nklip d\ngovde: salla";
     let opts = |clip: &str| Options {

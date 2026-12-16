@@ -55,6 +55,10 @@ govde: atla (1.5,0,0)
 klip yuvarlan
 govde: yuvarlan
 
+# Karakteri oyun taşıyacaksa: takla yerinde atılır, klip bitince geri sıçramaz.
+klip yuvarlan_yerinde
+govde: yuvarlan, yerinde
+
 klip selamla
 govde: selamla, sol
 
