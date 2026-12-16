@@ -48,7 +48,7 @@ Measured on 14 December 2026, release build, one 2.3 GHz cloud CPU core:
 | --- | --- |
 | The room above: door, fan, ball, table ([`oda.kpr`](examples/oda.kpr)) | animated in **4 ms**, a 51 KB `.glb` |
 | Same, with the looping GIF preview | **215 ms**, a 159 KB GIF that opens on any phone |
-| The whole program | **1.0 MB**, one file, nothing else to install |
+| The whole program | **1.1 MB**, one file, nothing else to install |
 | Same input twice | the same bytes, every time |
 
 ## What it moves
@@ -63,12 +63,17 @@ Measured on 14 December 2026, release build, one 2.3 GHz cloud CPU core:
   knees bend, arms swing against the legs, and a walk eases into a run without a jolt.
 - **Up stairs and down ramps.** The path's heights are the ground: `basamak=0.18` makes it a
   staircase, and each foot lands on its step and stays there.
+- **Game characters.** Name the parts once (`figür`), then one word per move: `bekle`, `vur`,
+  `savur`, `tekme`, `savun`, `sarsıl`, `çömel`, `atla`, `yuvarlan`, `öl` (idle, punch, slash, kick,
+  block, hit, crouch, leap, roll, die). Each is its own clip in one `.glb`.
 - **To the music.** Write times in beats (`0v..1v`), or give it a song: `--muzik song.mp3` and
   kımıltı finds the tempo and the first beat itself. `davula` follows the kick drum, hit by hit.
 - **Ready-made moves.** `zıpla`, `salla`, `titre`, `nabız`: one word each.
 - **Cameras.** Move a camera, make it look at a car (`bak araba`), preview through its eyes.
 - **Several clips in one file.** `klip bekle`, `klip selamla`: the game engine plays the one it
   wants.
+
+![Twelve moves of one game character, each written in one word](examples/karakter.gif)
 
 ![A figure climbs a staircase step by step, crosses the landing and walks down a ramp](examples/merdiven.gif)
 

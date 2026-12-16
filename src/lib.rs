@@ -4,6 +4,7 @@
 //! Made as a companion to Sculta-TR (github.com/cykaan/sculta-tr): it reads the `.glb` files Forma
 //! exports and talks to Forma only through those files.
 
+pub mod act;
 pub mod anim;
 pub mod beat;
 pub mod build;
@@ -99,38 +100,27 @@ pub fn animate(glb_bytes: &[u8], script_src: &str, opts: &Options) -> Result<Out
         let pi = anim::find_node(&nodes, parent).map_err(at)?;
         glb.reparent(ci, pi).map_err(at)?;
     }
-    // A walking body carries its legs and arms: loose parts are attached to it (as with bağla).
-    let walks = script
+    // A figure's body carries its legs, arms and head: loose parts are attached (as with bağla),
+    // lower legs and forearms to the upper ones.
+    let motions = script
         .motions
         .iter()
         .chain(script.clips.iter().flat_map(|(_, c)| c.motions.iter()));
-    for m in walks {
-        let lang::Kind::Walk(w) = &m.kind else {
-            continue;
-        };
-        let at = |e: String| format!("line {}: {e}", m.line);
-        // Upper legs and arms hang from the body, lower ones from the upper ones.
-        let holders = w
-            .legs
-            .iter()
-            .chain(&w.arms)
-            .map(|_| m.node.clone())
-            .chain(w.legs.iter().cloned())
-            .chain(w.arms.iter().cloned());
-        for (part, holder) in w
-            .legs
-            .iter()
-            .chain(&w.arms)
-            .chain(&w.knees)
-            .chain(&w.elbows)
-            .zip(holders)
-        {
+    let figures = motions.filter_map(|m| match &m.kind {
+        lang::Kind::Walk(w) => Some((m.line, &m.node, w.limbs())),
+        lang::Kind::Act(a) => Some((m.line, &m.node, a.limbs.clone())),
+        _ => None,
+    });
+    let named = script.figures.iter().map(|(n, b, l)| (*n, b, l.clone()));
+    for (line, node, limbs) in named.chain(figures) {
+        let at = |e: String| format!("line {line}: {e}");
+        for (part, holder) in limbs.holders(node) {
             let nodes = glb.nodes()?;
             let body = anim::find_node(&nodes, &holder).map_err(at)?;
-            let pi = anim::find_node(&nodes, part).map_err(at)?;
+            let pi = anim::find_node(&nodes, &part).map_err(at)?;
             if pi != body
                 && nodes[pi].parent.is_none()
-                && !script.attach.iter().any(|(_, c, _)| c == part)
+                && !script.attach.iter().any(|(_, c, _)| *c == part)
             {
                 glb.reparent(pi, body).map_err(at)?;
             }
@@ -347,6 +337,16 @@ ready-made (one word, own shape; time range and tekrar still apply):
        on the treads. Give dizler= for this; without adım= the stride fits the steps.
   koş|run ...  same options as yürü: quicker, longer strides (adım=0.7, açı=40), deep knees
        (90), bent arms (80), and a moment in the air (body lifts a tenth of the leg)
+game character (one word each; each has its own length, a..b or a length changes it):
+  figür|figure <body>: bacaklar=sol sag, dizler=.. .., kollar=.. .., dirsekler=.. .., kafa=kafa
+       names a figure's parts once; every yürü, koş and move below on that body then knows them
+  bekle|idle (breathes, loops)   vur|punch   savur|slash (a weapon attached to the forearm)
+  tekme|kick   savun|block   sarsıl|hit (is hit)   öl|die (falls and stays down)
+  çömel|crouch   selamla|wave   al|pickup (from the ground)
+  atla|leap [(dx,dy,dz)] [, yükseklik=..]   yuvarlan|roll [(dx,dy,dz)]   turn to where they go
+       options: sol|left (other hand or foot), yön=x (the figure's front), tekrar, devam, and
+       the parts as in yürü. Feet on the ground stay put. All but öl end standing, so the
+       clips join up; write each in its own klip for a game engine.
 options after commas:  a..b (seconds; or just b = 0..b; default whole length)
   ease: doğrusal|linear  yumuşak|smooth  hızlan|ease-in  yavaşla|ease-out  sek|bounce  aniden|step
   tekrar|repeat (until the end) or tekrar=N    git-gel|pingpong (there and back)

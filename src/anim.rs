@@ -2,9 +2,12 @@
 // kımıltı (kimilti) — Copyright (C) 2026 Kaan (github.com/cykaan)
 //! Turning a script into per-node timelines, evaluating them, and baking them into the `.glb`.
 
+use crate::act::{Arm, Performer, ACTIONS};
 use crate::climb::{self, Gait, Leg};
 use crate::glb::{Glb, Node};
-use crate::lang::{Bend, Ease, Kind, LookAt, Motion, Path, Pivot, Script, Step, Walk};
+use crate::lang::{
+    Act, Bend, Ease, Joint, Kind, Limbs, LookAt, Motion, Path, Pivot, Script, Step, Walk,
+};
 use crate::math::*;
 use serde_json::json;
 use std::sync::Arc;
@@ -35,6 +38,10 @@ struct Seg {
     gait: Option<Arc<Gait>>,
     /// For a leg of such a walk: the body's walk.
     body: Option<Arc<Seg>>,
+    /// The figure playing a character move.
+    performer: Option<Arc<Performer>>,
+    /// For a limb of such a move: from the frame of the body's parent to that of the limb's.
+    frame: M4,
 }
 
 impl Seg {
@@ -42,7 +49,7 @@ impl Seg {
     fn end_offset(&self) -> V3 {
         let own = match (&self.kind, &self.curve) {
             (Kind::Move(a, b), _) => lerp(*a, *b, self.ease.apply(1.0)),
-            (Kind::Path(_), Some(c)) => c.at(1.0).0,
+            (Kind::Path(_) | Kind::Act(_), Some(c)) => c.at(1.0).0,
             (Kind::Walk(w), Some(c)) => add(c.at(1.0).0, self.walk_shift(w, 1.0)),
             (Kind::Walk(w), None) => walk_offset(w, 1.0),
             _ => [0.0; 3],
@@ -54,6 +61,14 @@ impl Seg {
     fn own_facing(&self, u: f64) -> Option<Q> {
         let c = self.curve.as_ref()?;
         c.facing(self.travel(u))
+    }
+
+    /// Where a character move has travelled to at `u`.
+    fn act_travel(&self, u: f64) -> V3 {
+        match (&self.performer, &self.curve) {
+            (Some(p), Some(c)) => c.at(p.travel(u)).0,
+            _ => [0.0; 3],
+        }
     }
 
     /// Body offset of a walk on top of its path: the dip of its steps, or over uneven ground
@@ -117,6 +132,18 @@ impl Seg {
             ),
             (Kind::Walk(w), None) => m_trs(walk_offset(w, u), QI, [1.0; 3]),
             (Kind::Path(_), Some(c)) => face(m_trs(c.at(u).0, QI, [1.0; 3]), self.own_facing(u)),
+            (Kind::Act(_), _) => {
+                let Some(p) = &self.performer else {
+                    return M_ID;
+                };
+                // The figure bends and leans in its own frame, so facing comes first.
+                let at = m_trs(self.act_travel(u), QI, [1.0; 3]);
+                let faced = match self.own_facing(u).map(|r| (r, self.pivot)).or(self.turn) {
+                    Some((r, c)) => m_mul(&at, &about(c, &m_trs([0.0; 3], r, [1.0; 3]))),
+                    None => at,
+                };
+                m_mul(&faced, &p.pose(u).body)
+            }
             _ => M_ID,
         }
     }
@@ -482,6 +509,7 @@ pub fn plan(glb: &Glb, script: &Script, zup: bool) -> Result<(Plan, Vec<String>)
     {
         let one = match &m.kind {
             Kind::Walk(w) => w.stride,
+            Kind::Act(a) => ACTIONS[a.action].seconds,
             _ => 1.0,
         };
         let end = m
@@ -510,6 +538,7 @@ pub fn plan(glb: &Glb, script: &Script, zup: bool) -> Result<(Plan, Vec<String>)
     for m in &script.motions {
         match &m.kind {
             Kind::Walk(w) => motions.extend(expand_walk(glb, &nodes, m, w, script, duration, zup)?),
+            Kind::Act(a) => motions.extend(expand_act(glb, &nodes, m, a, script, duration, zup)?),
             _ => motions.push(m.clone()),
         }
     }
@@ -632,6 +661,12 @@ pub fn plan(glb: &Glb, script: &Script, zup: bool) -> Result<(Plan, Vec<String>)
                 axis: norm(vc(s.axis)),
                 ..s.clone()
             }),
+            Kind::Act(a) => Kind::Act(Box::new(Act {
+                to: a.to.map(vc),
+                height: a.height.map(|h| h * len(m_dir(&inv, [0.0, 1.0, 0.0]))),
+                ..(**a).clone()
+            })),
+            Kind::Limb(j) => Kind::Limb(*j),
         };
         let aim = match &m.kind {
             Kind::Look(l) => {
@@ -686,6 +721,8 @@ pub fn plan(glb: &Glb, script: &Script, zup: bool) -> Result<(Plan, Vec<String>)
                     Kind::Walk(w) => Kind::Walk(w.clone()),
                     Kind::Bend(b) => Kind::Bend(b.clone()),
                     Kind::Step(s) => Kind::Step(s.clone()),
+                    Kind::Act(a) => Kind::Act(a.clone()),
+                    Kind::Limb(j) => Kind::Limb(*j),
                     Kind::Path(p) => {
                         let mut r = p.clone();
                         r.points.reverse();
@@ -709,6 +746,15 @@ pub fn plan(glb: &Glb, script: &Script, zup: bool) -> Result<(Plan, Vec<String>)
                     }
                     (p, _) => p.as_ref().map(|p| Arc::new(Curve::new(p))),
                 },
+                Kind::Act(a) => a.to.filter(|d| len([d[0], 0.0, d[2]]) > 1e-9).map(|to| {
+                    let mut c = Curve::new(&Path {
+                        points: vec![[0.0; 3], to],
+                        closed: false,
+                        face: Some(act_front(a, zup)),
+                    });
+                    c.upright = true;
+                    Arc::new(c)
+                }),
                 _ => None,
             };
             let seg = Seg {
@@ -726,16 +772,21 @@ pub fn plan(glb: &Glb, script: &Script, zup: bool) -> Result<(Plan, Vec<String>)
                 turn: None,
                 gait: None,
                 body: None,
+                performer: None,
+                frame: M_ID,
             };
             match seg.kind {
                 Kind::Move(..)
                 | Kind::Path(..)
                 | Kind::Shake(..)
                 | Kind::Hop(..)
-                | Kind::Walk(..) => tr.moves.push(seg),
-                Kind::Rotate(..) | Kind::Look(..) | Kind::Bend(..) | Kind::Step(..) => {
-                    tr.rots.push(seg)
-                }
+                | Kind::Walk(..)
+                | Kind::Act(..) => tr.moves.push(seg),
+                Kind::Rotate(..)
+                | Kind::Look(..)
+                | Kind::Bend(..)
+                | Kind::Step(..)
+                | Kind::Limb(..) => tr.rots.push(seg),
                 Kind::Scale(..) => tr.scales.push(seg),
             }
         }
@@ -787,6 +838,7 @@ pub fn plan(glb: &Glb, script: &Script, zup: bool) -> Result<(Plan, Vec<String>)
         }
     }
     add_gaits(glb, &nodes, &mut tracks, &mut warnings)?;
+    add_performers(glb, &nodes, &mut tracks, &mut warnings, zup)?;
     warnings.dedup();
     let samples = (duration * fps).ceil() as usize + 1;
     if samples.saturating_mul(tracks.len()) > 5_000_000 {
@@ -869,15 +921,15 @@ fn rest_legs(
     glb: &Glb,
     nodes: &[Node],
     body: usize,
-    w: &Walk,
+    (legs, knees): (&[String], &[String]),
     front: V3,
 ) -> Result<Option<Vec<Leg>>, String> {
     let frame = |i: usize| nodes[i].parent.map_or(M_ID, |p| rest_world(nodes, p));
     let inv = m_inverse(&frame(body)).unwrap_or(M_ID);
     let mut out = Vec::new();
-    for (k, name) in w.legs.iter().enumerate() {
+    for (k, name) in legs.iter().enumerate() {
         let upper = find_node(nodes, name)?;
-        let lower = w.knees.get(k).map(|n| find_node(nodes, n)).transpose()?;
+        let lower = knees.get(k).map(|n| find_node(nodes, n)).transpose()?;
         // Middle of a part's top (its joint) and bottom, and half its length along the front.
         let ends = |i: usize| {
             let (lo, hi) = node_bounds(glb, nodes, i)?;
@@ -948,7 +1000,9 @@ fn pace_climbs(
         if w.stride_set {
             continue;
         }
-        let Some(legs) = rest_legs(glb, nodes, body, w, walk_front(w, zup)).map_err(at)? else {
+        let Some(legs) =
+            rest_legs(glb, nodes, body, (&w.legs, &w.knees), walk_front(w, zup)).map_err(at)?
+        else {
             continue;
         };
         let leg = legs.iter().map(Leg::length).fold(0.0, f64::max);
@@ -1002,7 +1056,7 @@ fn add_gaits(
                 }
                 continue;
             }
-            let Some(legs) = rest_legs(glb, nodes, *body, w, front)? else {
+            let Some(legs) = rest_legs(glb, nodes, *body, (&w.legs, &w.knees), front)? else {
                 continue;
             };
             if w.knees.is_empty() {
@@ -1052,6 +1106,252 @@ fn add_gaits(
         }
     }
     Ok(())
+}
+
+/// The figure's front on the ground, in file axes.
+fn act_front(a: &Act, zup: bool) -> V3 {
+    let f = to_file(a.dir.unwrap_or([1.0, 0.0, 0.0]), zup);
+    norm([f[0], 0.0, f[2]])
+}
+
+/// Turns a character move into the body's motion plus one for each limb.
+fn expand_act(
+    glb: &Glb,
+    nodes: &[Node],
+    m: &Motion,
+    a: &Act,
+    script: &Script,
+    duration: f64,
+    zup: bool,
+) -> Result<Vec<Motion>, String> {
+    let at = |e: String| format!("line {}: {e}", m.line);
+    let action = &ACTIONS[a.action];
+    let limbs = &a.limbs;
+    if limbs.legs.is_empty() && !limbs.knees.is_empty()
+        || limbs.arms.is_empty() && !limbs.elbows.is_empty()
+    {
+        return Err(at(
+            "dizler/knees need bacaklar=, and dirsekler/elbows need kollar=".into(),
+        ));
+    }
+    let front = act_front(a, zup);
+    if len(front) < 0.5 {
+        return Err(at(
+            "the figure's front (yön=) cannot point straight up".into()
+        ));
+    }
+    let body = find_node(nodes, &m.node).map_err(at)?;
+    for (part, _) in limbs.holders("") {
+        if find_node(nodes, &part).map_err(at)? == body {
+            return Err(at(format!(
+                "'{part}' is the body itself; name its legs, arms and head"
+            )));
+        }
+    }
+    let mut a = a.clone();
+    if let (None, Some(far)) = (a.to, action.travel.filter(|&d| d > 0.0)) {
+        // Straight ahead, as far as suits the legs (or the body, for a figure with none).
+        let legs = rest_legs(glb, nodes, body, (&limbs.legs, &limbs.knees), front).map_err(at)?;
+        let leg = match legs {
+            Some(l) => l.iter().map(Leg::length).fold(0.0, f64::max),
+            None => node_bounds(glb, nodes, body).map_or(1.0, |(lo, hi)| hi[1] - lo[1]),
+        };
+        let f = a.dir.unwrap_or([1.0, 0.0, 0.0]);
+        a.to = Some(scale(norm(f), far * leg));
+    }
+    let mut base = Motion {
+        ease: Ease::Linear,
+        pingpong: false,
+        ..m.clone()
+    };
+    let end = m.end.unwrap_or(if script.duration.is_some() {
+        duration
+    } else {
+        m.start + action.seconds
+    });
+    base.end = Some(end);
+    if action.loops && m.repeat.is_none() && end > m.start {
+        // A whole number of breaths, so the clip loops.
+        let n = ((end - m.start) / action.seconds)
+            .round()
+            .clamp(1.0, 10_000.0);
+        base.end = Some(m.start + (end - m.start) / n);
+        base.repeat = Some(Some(n as u32));
+    }
+    let mut out = vec![Motion {
+        kind: Kind::Act(Box::new(a.clone())),
+        ..base.clone()
+    }];
+    let mut limb = |node: &String, j: Joint, pivot: Pivot| {
+        out.push(Motion {
+            node: node.clone(),
+            kind: Kind::Limb(j),
+            pivot,
+            chain: false,
+            ..base.clone()
+        })
+    };
+    for (names, joint) in [
+        (&limbs.legs, Joint::Thigh as fn(usize) -> Joint),
+        (&limbs.knees, Joint::Shin),
+        (&limbs.arms, Joint::Arm),
+        (&limbs.elbows, Joint::Forearm),
+    ] {
+        for (k, node) in names.iter().enumerate() {
+            limb(node, joint(k), Pivot::Top);
+        }
+    }
+    if let Some(h) = &limbs.head {
+        limb(h, Joint::Head, Pivot::Bottom);
+    }
+    Ok(out)
+}
+
+/// Measures the figures that play character moves and hands them to the body and its limbs.
+fn add_performers(
+    glb: &Glb,
+    nodes: &[Node],
+    tracks: &mut [(usize, Track)],
+    warnings: &mut Vec<String>,
+    zup: bool,
+) -> Result<(), String> {
+    let frame = |i: usize| nodes[i].parent.map_or(M_ID, |p| rest_world(nodes, p));
+    let mut bodies: Vec<(usize, Arc<Seg>)> = Vec::new();
+    for (body, tr) in tracks.iter_mut() {
+        for seg in &mut tr.moves {
+            let Kind::Act(a) = &seg.kind else { continue };
+            let known = bodies.iter().find(|(_, b)| b.line == seg.line);
+            let performer = match known.and_then(|(_, b)| b.performer.clone()) {
+                Some(p) => p,
+                None => Arc::new(performer(glb, nodes, *body, a, zup)?),
+            };
+            if known.is_none() && performer.legs.is_empty() && !a.limbs.legs.is_empty() {
+                warnings.push(format!(
+                    "line {}: the legs have no shape of their own to measure, so they stay still",
+                    seg.line
+                ));
+            }
+            seg.performer = Some(performer);
+            bodies.push((*body, Arc::new(seg.clone())));
+        }
+    }
+    for (ni, tr) in tracks.iter_mut() {
+        for seg in &mut tr.rots {
+            let Kind::Limb(j) = seg.kind else { continue };
+            let Some((body, b)) = bodies
+                .iter()
+                .find(|(_, b)| b.line == seg.line && (b.start - seg.start).abs() < 1e-9)
+            else {
+                continue;
+            };
+            let legless = b.performer.as_ref().is_some_and(|p| p.legs.is_empty());
+            if legless && matches!(j, Joint::Thigh(_) | Joint::Shin(_)) {
+                continue;
+            }
+            seg.frame = m_mul(&m_inverse(&frame(*ni)).unwrap_or(M_ID), &frame(*body));
+            seg.body = Some(b.clone());
+        }
+    }
+    Ok(())
+}
+
+/// A figure measured at rest, in the frame of its body's parent.
+fn performer(
+    glb: &Glb,
+    nodes: &[Node],
+    body: usize,
+    a: &Act,
+    zup: bool,
+) -> Result<Performer, String> {
+    let front = act_front(a, zup);
+    let side = cross(front, [0.0, 1.0, 0.0]);
+    let frame = |i: usize| nodes[i].parent.map_or(M_ID, |p| rest_world(nodes, p));
+    let inv = m_inverse(&frame(body)).unwrap_or(M_ID);
+    // A part's box in this frame (its parents at rest), and the middle of its top.
+    let part = |i: usize| node_bounds(glb, nodes, i).map(|b| (m_mul(&inv, &frame(i)), b));
+    let top = |i: usize| match part(i) {
+        Some((m, (lo, hi))) => m_point(&m, [0.5 * (lo[0] + hi[0]), hi[1], 0.5 * (lo[2] + hi[2])]),
+        None => m_point(&m_mul(&inv, &frame(i)), nodes[i].t),
+    };
+    let Limbs {
+        legs,
+        knees,
+        arms,
+        elbows,
+        head,
+    } = &a.limbs;
+    let rest = rest_legs(glb, nodes, body, (legs, knees), front)?.unwrap_or_default();
+    let (lo, hi) = part(body).map_or(([0.0; 3], [0.0; 3]), |(m, b)| box_through(&m, b));
+    let middle = scale(add(lo, hi), 0.5);
+    let hips = if rest.is_empty() {
+        [middle[0], lo[1], middle[2]]
+    } else {
+        scale(
+            rest.iter().fold([0.0; 3], |s, l| add(s, l.hip)),
+            1.0 / rest.len() as f64,
+        )
+    };
+    let mut measured = Vec::new();
+    for (k, n) in arms.iter().enumerate() {
+        let i = find_node(nodes, n)?;
+        let shoulder = top(i);
+        let across = dot(sub(shoulder, middle), side);
+        measured.push(Arm {
+            shoulder,
+            elbow: match elbows.get(k) {
+                Some(e) => Some(top(find_node(nodes, e)?)),
+                None => None,
+            },
+            out: if across.abs() > 1e-9 {
+                across.signum()
+            } else {
+                [-1.0, 1.0][k.min(1)]
+            },
+        });
+    }
+    let mut shape = Vec::new();
+    let mut corners = |i: usize, j: Option<Joint>| {
+        if let Some((m, (lo, hi))) = part(i) {
+            for c in 0..8 {
+                let p = [0, 1, 2].map(|k| if c >> k & 1 == 0 { lo[k] } else { hi[k] });
+                shape.push((j, m_point(&m, p)));
+            }
+        }
+    };
+    corners(body, None);
+    for (names, joint) in [
+        (arms, Joint::Arm as fn(usize) -> Joint),
+        (elbows, Joint::Forearm),
+        (legs, Joint::Thigh),
+        (knees, Joint::Shin),
+    ] {
+        for (k, n) in names.iter().enumerate() {
+            if rest.is_empty() && matches!(joint(k), Joint::Thigh(_) | Joint::Shin(_)) {
+                continue;
+            }
+            corners(find_node(nodes, n)?, Some(joint(k)));
+        }
+    }
+    if let Some(h) = head {
+        corners(find_node(nodes, h)?, Some(Joint::Head));
+    }
+    let leg = if rest.is_empty() {
+        (hi[1] - lo[1]).max(1e-6)
+    } else {
+        rest.iter().map(Leg::length).fold(0.0, f64::max)
+    };
+    Ok(Performer {
+        action: a.action,
+        left: a.left,
+        front,
+        floor: rest.iter().map(|l| l.foot[1]).fold(lo[1], f64::min),
+        legs: rest,
+        arms: measured,
+        hips,
+        leg,
+        height: a.height.unwrap_or(0.5 * leg),
+        shape,
+    })
 }
 
 /// Turns a `yürü` line into the body's walk plus a swing for each leg and arm (script coordinates).
@@ -1147,7 +1447,8 @@ fn expand_walk(
     };
     let arm = w.arm_angle.unwrap_or(w.angle);
     // Over uneven ground the legs reach for their footholds instead of just swinging.
-    let reach = is_climb(w, zup) && rest_legs(glb, nodes, body, w, walk_front(w, zup))?.is_some();
+    let reach = is_climb(w, zup)
+        && rest_legs(glb, nodes, body, (&w.legs, &w.knees), walk_front(w, zup))?.is_some();
     if reach {
         for (lower, names) in [(false, &w.legs), (true, &w.knees)] {
             for (leg, node) in names.iter().enumerate() {
@@ -1222,7 +1523,7 @@ impl Plan {
         let mut a = M_ID;
         if let Some((seg, u)) = active(&tr.moves, t) {
             a = seg.matrix(u, t);
-            if let Some((r, p)) = seg.turn {
+            if let Some((r, p)) = seg.turn.filter(|_| seg.performer.is_none()) {
                 a = m_mul(&a, &about(p, &m_trs([0.0; 3], r, [1.0; 3])));
             }
             a = m_mul(&m_trs(seg.base, QI, [1.0; 3]), &a);
@@ -1249,8 +1550,18 @@ impl Plan {
                 }),
                 _ => None,
             };
-            if let Some((ax, deg)) = turn {
-                let r = m_trs([0.0; 3], q_axis_angle(ax, deg), [1.0; 3]);
+            let turn = match (&seg.kind, &seg.body) {
+                (Kind::Limb(j), Some(b)) => b.performer.as_ref().map(|p| {
+                    let q = p.joint(&p.pose(u), *j);
+                    // The same turn, about its axis as the limb's parent sees it.
+                    let v = [q[0], q[1], q[2]];
+                    let ax = scale(norm(m_dir(&seg.frame, v)), len(v));
+                    [ax[0], ax[1], ax[2], q[3]]
+                }),
+                _ => turn.map(|(ax, deg)| q_axis_angle(ax, deg)),
+            };
+            if let Some(q) = turn {
+                let r = m_trs([0.0; 3], q, [1.0; 3]);
                 a = m_mul(&a, &about(seg.pivot, &r));
             }
         }
@@ -1281,6 +1592,7 @@ impl Plan {
                     }
                     (Kind::Walk(w), None) => add(n.t, walk_offset(w, u)),
                     (Kind::Path(_), Some(c)) => add(n.t, c.at(u).0),
+                    (Kind::Act(_), _) => add(n.t, seg.act_travel(u)),
                     _ => n.t,
                 },
             ),
@@ -1387,6 +1699,7 @@ impl Plan {
                 let name = &self.nodes[*ni].name;
                 let moves = |m: &&crate::lang::Motion| {
                     find_node(&self.nodes, &m.node).ok() == Some(*ni)
+                        || matches!(&m.kind, Kind::Act(a) if a.limbs.holders("").iter().any(|(p, _)| find_node(&self.nodes, p).ok() == Some(*ni)))
                         || matches!(&m.kind, Kind::Walk(w) if w.legs.iter().chain(&w.arms).chain(&w.knees).chain(&w.elbows).any(|p| find_node(&self.nodes, p).ok() == Some(*ni)))
                 };
                 let motions = script.motions.iter().filter(moves).count();
