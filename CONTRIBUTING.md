@@ -27,12 +27,16 @@ CI runs all of these and scans every commit for secrets.
 
 - `src/lang.rs`: the script language (Turkish and English keywords); `kimilti spec` prints it
 - `src/anim.rs`: motions, paths, walks and runs, chains, bones and skin
+- `src/climb.rs`: footsteps of walks over slopes and stairs
 - `src/beat.rs`: tempo, first beat and kick-drum detection for `--muzik`
 - `src/glb.rs`, `src/render.rs`, `src/gif.rs`: reading and writing `.glb`, the frame preview, the GIF
 - `src/build.rs`: `kimilti build`, which runs Sculta-TR and then adds the motion
 - `examples/`: scenes, scripts and the GIFs in the README
 - `tests/`: integration tests; `tools/make_songs.py` makes the sample songs from scratch
 - `docs/`: the [full guide](docs/REHBER.md)
+- `graphify-out/`, `CLAUDE.md`, `.claude/`: a map of the code for AI assistants, made by
+  [graphify](https://pypi.org/project/graphifyy/). Optional: `uv tool install graphifyy`, then
+  `graphify update .` after changing code
 
 ## Five Rules to Keep in Mind
 

@@ -1,1 +1,5 @@
 target/
+# graphify: only the graph and its report are shared; the rest is local cache
+graphify-out/*
+!graphify-out/graph.json
+!graphify-out/GRAPH_REPORT.md
