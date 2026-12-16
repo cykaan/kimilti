@@ -554,8 +554,8 @@ impl Plan {
                 .map(|k| size.real[k] / across[k].abs())
                 .fold(f64::MAX, f64::min)
                 + 0.04 * leg;
-            for k in 0..2 {
-                let d = scale(across, out * who.arms[k].out);
+            for (k, arm) in who.arms.iter().enumerate() {
+                let d = scale(across, out * arm.out);
                 let own: V3 = std::array::from_fn(|i| size.mid[i] + d[i] / s[i]);
                 grips.push((k, own));
             }
