@@ -6,6 +6,7 @@
 
 pub mod act;
 pub mod anim;
+pub mod beast;
 pub mod beat;
 pub mod build;
 mod climb;
@@ -424,6 +425,14 @@ game character (one word each; each has its own length, a..b or a length changes
        clips join up; write each in its own klip for a game engine.
        vur, savur, savun, sarsıl and selamla started during a yürü, koş, atla or bekle of the
        same body are played over it: arms, head and body do the move, the legs carry on.
+four-legged figures (horses, wolves...): fore and hind legs in the figür line make one
+  figür|figure <body>: ön-bacaklar|front-legs=sol sag, ön-dizler|front-knees=.. ..,
+       arka-bacaklar|hind-legs=.. .., arka-dizler|hind-knees=.. .., boyun|neck=.., kafa|head=..,
+       kuyruk|tail=..
+  yürü|walk, tırıs|trot, koş|run (a gallop): as above, with (dx,dy,dz), yol, basamak=, adım=;
+       every foot is planted on the ground under it and the back follows slopes and stairs.
+       With no distance: one stride in place that loops, for a game engine.
+  bekle|idle  saldır|bite  şahlan|rear  ye|eat  ulu|howl  sarsıl|hit  öl|die  atla|leap [(dx,dy,dz)]
 options after commas:  a..b (seconds; or just b = 0..b; default whole length)
   ease: doğrusal|linear  yumuşak|smooth  hızlan|ease-in  yavaşla|ease-out  sek|bounce  aniden|step
   tekrar|repeat (until the end) or tekrar=N    git-gel|pingpong (there and back)

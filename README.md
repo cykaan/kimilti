@@ -48,7 +48,7 @@ Measured on 14 December 2026, release build, one 2.3 GHz cloud CPU core:
 | --- | --- |
 | The room above: door, fan, ball, table ([`oda.kpr`](examples/oda.kpr)) | animated in **4 ms**, a 51 KB `.glb` |
 | Same, with the looping GIF preview | **215 ms**, a 159 KB GIF that opens on any phone |
-| The whole program | **1.1 MB**, one file, nothing else to install |
+| The whole program | **1.2 MB**, one file, nothing else to install |
 | Same input twice | the same bytes, every time |
 
 ## What it moves
@@ -67,6 +67,9 @@ Measured on 14 December 2026, release build, one 2.3 GHz cloud CPU core:
   `savur`, `tekme`, `savun`, `sarsıl`, `çömel`, `atla`, `yuvarlan`, `selamla`, `al`, `öl` (idle,
   punch, slash, kick, block, hit, crouch, leap, roll, wave, pickup, die). Start a slash during a
   run or a leap and the arms do it while the legs carry on. Each is its own clip in one `.glb`.
+- **Horses and wolves.** Name fore and hind legs in the `figür` line and the same words move a
+  beast: `yürü`, `tırıs`, `koş` (walk, trot, gallop), `saldır`, `şahlan`, `ye`, `ulu`, `öl` (bite,
+  rear, eat, howl, die). Hooves stay where they land, on ramps and stairs too.
 - **To the music.** Write times in beats (`0v..1v`), or give it a song: `--muzik song.mp3` and
   kımıltı finds the tempo and the first beat itself. `davula` follows the kick drum, hit by hit;
   `coşku` makes a motion grow in the chorus and calm down in the verse.
@@ -76,6 +79,10 @@ Measured on 14 December 2026, release build, one 2.3 GHz cloud CPU core:
   wants.
 
 ![Twelve moves of one game character, each written in one word](examples/karakter.gif)
+
+| A wolf's gaits and moves | A horse gallops up a ramp and rears |
+| --- | --- |
+| ![](examples/kurt.gif) | ![](examples/at.gif) |
 
 ![A figure climbs a staircase step by step, crosses the landing and walks down a ramp](examples/merdiven.gif)
 

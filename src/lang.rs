@@ -99,6 +99,8 @@ pub enum Kind {
     Step(Step),
     /// A game character's move: punch, roll, idle...
     Act(Box<Act>),
+    /// A four-legged figure's walk or move (made from `yürü`, `saldır`... when the body is one).
+    Beast(Box<Beast>),
     /// A limb of such a move (made by it, not written directly).
     Limb(Joint),
 }
@@ -111,6 +113,23 @@ pub enum Joint {
     Forearm(usize),
     Thigh(usize),
     Shin(usize),
+    Neck,
+    Tail,
+}
+
+/// What a four-legged figure does. Its fore legs are the `arms` of its parts.
+#[derive(Debug, Clone, PartialEq)]
+pub struct Beast {
+    pub limbs: Limbs,
+    pub doing: BeastDoing,
+    /// The figure's own front; `None` = +X.
+    pub dir: Option<V3>,
+}
+
+#[derive(Debug, Clone, PartialEq)]
+pub enum BeastDoing {
+    Go(crate::beast::Pace, Box<Walk>),
+    Act(Box<Act>),
 }
 
 /// The parts of a figure, each pair left then right; empty when not given.
@@ -121,6 +140,10 @@ pub struct Limbs {
     pub arms: Vec<String>,
     pub elbows: Vec<String>,
     pub head: Option<String>,
+    pub neck: Option<String>,
+    pub tail: Option<String>,
+    /// On four legs: `arms` and `elbows` are the fore legs.
+    pub four: bool,
 }
 
 impl Limbs {
@@ -131,7 +154,14 @@ impl Limbs {
             out.extend(upper.iter().map(|p| (p.clone(), body.to_string())));
             out.extend(lower.iter().cloned().zip(upper.iter().cloned()));
         }
-        out.extend(self.head.iter().map(|h| (h.clone(), body.to_string())));
+        let holds_head = self.neck.as_deref().unwrap_or(body);
+        out.extend(self.neck.iter().map(|n| (n.clone(), body.to_string())));
+        out.extend(
+            self.head
+                .iter()
+                .map(|h| (h.clone(), holds_head.to_string())),
+        );
+        out.extend(self.tail.iter().map(|t| (t.clone(), body.to_string())));
         out
     }
 
@@ -146,6 +176,15 @@ impl Limbs {
             "dirsekler" | "dirsek" | "on-kollar" | "elbows" | "forearms" => {
                 self.elbows = pair("dirsekler", v)?
             }
+            "on-bacaklar" | "front-legs" | "forelegs" => {
+                self.arms = pair("ön-bacaklar", v)?;
+                self.four = true;
+            }
+            "on-dizler" | "front-knees" => self.elbows = pair("ön-dizler", v)?,
+            "arka-bacaklar" | "hind-legs" | "back-legs" => self.legs = pair("arka-bacaklar", v)?,
+            "arka-dizler" | "hind-knees" | "back-knees" => self.knees = pair("arka-dizler", v)?,
+            "boyun" | "neck" => self.neck = Some(v.trim_matches('"').to_string()),
+            "kuyruk" | "tail" => self.tail = Some(v.trim_matches('"').to_string()),
             "kafa" | "bas" | "head" => self.head = Some(v.trim_matches('"').to_string()),
             _ => return Ok(false),
         }
@@ -169,6 +208,9 @@ impl Limbs {
         if self.head.is_none() {
             self.head.clone_from(&from.head);
         }
+        self.neck.clone_from(&from.neck);
+        self.tail.clone_from(&from.tail);
+        self.four = from.four;
     }
 }
 
@@ -191,8 +233,11 @@ fn pair(what: &str, v: &str) -> Result<Vec<String>, String> {
 
 #[derive(Debug, Clone, PartialEq)]
 pub struct Act {
-    /// Which one, in `act::ACTIONS`.
+    /// Which one, in `act::ACTIONS` (in `beast::ACTIONS` for a four-legged figure).
     pub action: usize,
+    /// The word it was asked for with (folded), and that it is a move of beasts only.
+    pub verb: String,
+    pub beasts_only: bool,
     pub limbs: Limbs,
     /// Where it goes (a leap or a roll).
     pub to: Option<V3>,
@@ -283,6 +328,8 @@ pub struct Walk {
     pub path: Option<Path>,
     /// A run: longer, quicker strides, deep knees, bent arms, and a moment in the air.
     pub run: bool,
+    /// `tırıs`: a trot, for four-legged figures.
+    pub trot: bool,
     /// Filled in when planning: body dip (file coordinates; up for a run) and the number of strides.
     pub sink: V3,
     pub cycles: u32,
@@ -640,12 +687,22 @@ fn parse_motion(
         },
         "yuru" | "walk" => Kind::Walk(Box::new(Walk::default_to([0.0; 3]).along(args, "yürü")?)),
         "kos" | "run" => Kind::Walk(Box::new(Walk::run_to([0.0; 3]).along(args, "koş")?)),
-        name if crate::act::find(name).is_some() => {
-            let action = crate::act::find(name).expect("checked");
+        "tiris" | "trot" => Kind::Walk(Box::new(Walk {
+            trot: true,
+            ..Walk::run_to([0.0; 3]).along(args, "tırıs")?
+        })),
+        name if crate::act::find(name)
+            .or(crate::beast::find(name))
+            .is_some() =>
+        {
+            // Which figure it is, and so which table the move is from, is known at the end.
+            let beasts_only = crate::act::find(name).is_none();
+            let action = crate::act::find(name).unwrap_or(0);
+            let travels = !beasts_only && crate::act::ACTIONS[action].travel.is_some();
             let to = match args {
                 [] => None,
-                [to] if crate::act::ACTIONS[action].travel.is_some() => Some(vec3(to)?),
-                _ if crate::act::ACTIONS[action].travel.is_some() => {
+                [to] if travels => Some(vec3(to)?),
+                _ if travels => {
                     return Err(format!("{verb} takes an optional distance: {verb} (2,0,0)"))
                 }
                 _ => {
@@ -656,6 +713,12 @@ fn parse_motion(
             };
             Kind::Act(Box::new(Act {
                 action,
+                verb: if beasts_only {
+                    name.to_string()
+                } else {
+                    crate::act::ACTIONS[action].names[0].to_string()
+                },
+                beasts_only,
                 limbs: Limbs::default(),
                 to,
                 height: None,
@@ -805,13 +868,6 @@ fn parse_motion(
     if m.energy && (!returns || m.chain) {
         return Err("coşku/energy changes the size of every play, so each must come back to where it began: use it with zıpla, nabız, salla, titre, or with git-gel".into());
     }
-    if let (Kind::Act(a), None) = (&m.kind, m.end) {
-        // A move has its own length; waiting lasts as long as the clip.
-        let action = &crate::act::ACTIONS[a.action];
-        if !action.loops {
-            m.end = Some(m.start + action.seconds);
-        }
-    }
     Ok(m)
 }
 
@@ -822,7 +878,7 @@ impl Walk {
             knees: self.knees.clone(),
             arms: self.arms.clone(),
             elbows: self.elbows.clone(),
-            head: None,
+            ..Limbs::default()
         }
     }
 
@@ -844,6 +900,7 @@ impl Walk {
             dir: None,
             path: None,
             run: false,
+            trot: false,
             sink: [0.0; 3],
             cycles: 1,
         }
@@ -879,6 +936,48 @@ impl Walk {
         }
         Ok(self)
     }
+}
+
+/// A walk or move as a four-legged figure does it; `None` for other motions.
+fn as_beast(kind: &Kind, parts: &Limbs) -> Result<Option<Kind>, String> {
+    use crate::beast::{find, Pace, ACTIONS};
+    let (doing, dir) = match kind {
+        Kind::Walk(w) => {
+            let pace = match (w.trot, w.run) {
+                (true, _) => Pace::Trot,
+                (_, true) => Pace::Gallop,
+                _ => Pace::Walk,
+            };
+            (BeastDoing::Go(pace, w.clone()), w.dir)
+        }
+        Kind::Act(a) => {
+            let Some(action) = find(&a.verb) else {
+                let can: Vec<&str> = ACTIONS.iter().map(|a| a.names[0]).collect();
+                return Err(format!(
+                    "a four-legged figure cannot do '{}' (it can: yürü, tırıs, koş, {})",
+                    a.verb,
+                    can.join(", ")
+                ));
+            };
+            if a.to.is_some() && !ACTIONS[action].travel {
+                return Err(format!(
+                    "'{}' is done on the spot; it takes no distance",
+                    a.verb
+                ));
+            }
+            let act = Act {
+                action,
+                ..(**a).clone()
+            };
+            (BeastDoing::Act(Box::new(act)), a.dir)
+        }
+        _ => return Ok(None),
+    };
+    Ok(Some(Kind::Beast(Box::new(Beast {
+        limbs: parts.clone(),
+        doing,
+        dir,
+    }))))
 }
 
 /// Options of a character move; returns false for keys it does not know.
@@ -1086,6 +1185,11 @@ pub fn parse_with(src: &str, song: Option<Tempo>) -> Result<Script, String> {
                     "dizler/knees need bacaklar=, and dirsekler/elbows need kollar=".into(),
                 ));
             }
+            if limbs.four && limbs.legs.is_empty() {
+                return Err(err(
+                    "ön-bacaklar/front-legs need arka-bacaklar=/hind-legs= too".into(),
+                ));
+            }
             sc.figures.push((n, body.to_string(), limbs));
             continue;
         }
@@ -1182,7 +1286,36 @@ pub fn parse_with(src: &str, song: Option<Tempo>) -> Result<Script, String> {
     let figures = std::mem::take(&mut sc.figures);
     let clips = sc.clips.iter_mut().flat_map(|(_, c)| &mut c.motions);
     for m in sc.motions.iter_mut().chain(clips) {
-        let Some((_, _, parts)) = figures.iter().find(|(_, b, _)| *b == m.node) else {
+        let figure = figures.iter().find(|(_, b, _)| *b == m.node);
+        if let Some((_, _, parts)) = figure.filter(|f| f.2.four) {
+            if let Some(kind) =
+                as_beast(&m.kind, parts).map_err(|e| format!("line {}: {e}", m.line))?
+            {
+                m.kind = kind;
+            }
+        } else if matches!(&m.kind, Kind::Act(a) if a.beasts_only)
+            || matches!(&m.kind, Kind::Walk(w) if w.trot)
+        {
+            return Err(format!(
+                "line {}: that is a move of four-legged figures; name the parts first: figür {}: ön-bacaklar=sol sag, arka-bacaklar=sol sag",
+                m.line, m.node
+            ));
+        }
+        // A move has its own length; waiting lasts as long as the clip.
+        let natural = match &m.kind {
+            Kind::Act(a) => Some(&crate::act::ACTIONS[a.action]).map(|a| (a.loops, a.seconds)),
+            Kind::Beast(b) => match &b.doing {
+                BeastDoing::Act(a) => {
+                    Some(&crate::beast::ACTIONS[a.action]).map(|a| (a.loops, a.seconds))
+                }
+                BeastDoing::Go(..) => None,
+            },
+            _ => None,
+        };
+        if let (None, Some((false, seconds))) = (m.end, natural) {
+            m.end = Some(m.start + seconds);
+        }
+        let Some((_, _, parts)) = figure else {
             continue;
         };
         match &mut m.kind {
