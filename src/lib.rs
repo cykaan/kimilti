@@ -168,7 +168,7 @@ pub fn animate(glb_bytes: &[u8], script_src: &str, opts: &Options) -> Result<Out
         // With a song, a clip with no süre lasts as long as the song.
         // Motions that follow the drums become one play per drum hit.
         let with_song;
-        let clip: &lang::Script = if clip.motions.iter().any(|m| m.on_hits)
+        let clip: &lang::Script = if clip.motions.iter().any(|m| m.on_hits || m.energy)
             || (opts.song.is_some() && clip.duration.is_none())
         {
             let mut c = (*clip).clone();
@@ -176,6 +176,7 @@ pub fn animate(glb_bytes: &[u8], script_src: &str, opts: &Options) -> Result<Out
                 c.duration = c.duration.or(Some(s.length.min(3600.0)));
             }
             c.motions = follow_hits(&c.motions, opts.song.as_ref())?;
+            c.motions = follow_energy(&c.motions, opts.song.as_ref(), c.duration)?;
             with_song = c;
             &with_song
         } else {
@@ -263,27 +264,101 @@ fn follow_hits(
             if len < 0.03 {
                 continue;
             }
-            let g = 0.3 + 0.7 * strength;
-            let kind = match &m.kind {
-                lang::Kind::Move(a, b) => lang::Kind::Move(math::scale(*a, g), math::scale(*b, g)),
-                lang::Kind::Rotate(ax, a, b) => lang::Kind::Rotate(*ax, a * g, b * g),
-                lang::Kind::Scale(a, b) => lang::Kind::Scale(
-                    a.map(|v| 1.0 + (v - 1.0) * g),
-                    b.map(|v| 1.0 + (v - 1.0) * g),
-                ),
-                lang::Kind::Hop(h) => lang::Kind::Hop(h * g),
-                lang::Kind::Shake(a) => lang::Kind::Shake(a * g),
-                other => other.clone(),
-            };
+            let mut g = 0.3 + 0.7 * strength;
+            if m.energy {
+                g *= liveliness(song, t, t + len);
+            }
+            let kind = grown(&m.kind, g);
             out.push(lang::Motion {
                 kind,
                 start: t,
-                end: Some(t + len),
+                // There and back (git-gel) both fit in the hit's time.
+                end: Some(t + if m.pingpong { 0.5 * len } else { len }),
                 repeat: None,
-                pingpong: false,
                 on_hits: false,
+                energy: false,
                 ..m.clone()
             });
+        }
+    }
+    Ok(out)
+}
+
+/// A motion made `g` times as big: it starts where it did and goes `g` times as far.
+fn grown(kind: &lang::Kind, g: f64) -> lang::Kind {
+    let far = |a: math::V3, b: math::V3| math::add(a, math::scale(math::sub(b, a), g));
+    match kind {
+        lang::Kind::Move(a, b) => lang::Kind::Move(*a, far(*a, *b)),
+        lang::Kind::Rotate(ax, a, b) => lang::Kind::Rotate(*ax, *a, a + (b - a) * g),
+        lang::Kind::Scale(a, b) => lang::Kind::Scale(*a, far(*a, *b)),
+        lang::Kind::Hop(h) => lang::Kind::Hop(h * g),
+        lang::Kind::Shake(a) => lang::Kind::Shake(a * g),
+        other => other.clone(),
+    }
+}
+
+/// How big a `coşku` motion is from `a` to `b`: full size in the song's loudest part, about a
+/// third in its quietest.
+fn liveliness(song: &beat::Song, a: f64, b: f64) -> f64 {
+    0.35 + 0.65 * song.energy(a, b)
+}
+
+/// Writes out each play of a `coşku` motion with the size its moment in the song asks for.
+fn follow_energy(
+    motions: &[lang::Motion],
+    song: Option<&beat::Song>,
+    duration: Option<f64>,
+) -> Result<Vec<lang::Motion>, String> {
+    let mut out = Vec::new();
+    for m in motions {
+        if !m.energy {
+            out.push(m.clone());
+            continue;
+        }
+        let at = |e: &str| format!("line {}: {e}", m.line);
+        let song = song.ok_or_else(|| {
+            at("coşku/energy follows a song's quiet and loud parts; give the song with --muzik")
+        })?;
+        let length = duration.unwrap_or(song.length);
+        let end = m.end.unwrap_or(length);
+        let mut push = |a: f64, b: f64, pingpong: bool, size: (f64, f64)| {
+            out.push(lang::Motion {
+                kind: grown(&m.kind, liveliness(song, size.0, size.1)),
+                start: a,
+                end: Some(b),
+                repeat: None,
+                pingpong,
+                energy: false,
+                ..m.clone()
+            })
+        };
+        if m.repeat.is_none() && !m.pingpong && matches!(m.kind, lang::Kind::Shake(_)) {
+            // One long tremble: changes size where the song does.
+            for s in &song.sections {
+                let (a, b) = (m.start.max(s.start), end.min(s.end));
+                if b - a > 1e-3 {
+                    push(a, b, false, (a, b));
+                }
+            }
+            continue;
+        }
+        let span = end - m.start;
+        if span <= 0.0 {
+            return Err(at("motion starts after the animation ends"));
+        }
+        // There and back count as one play, so both ways are the same size.
+        let plays = match m.repeat {
+            Some(Some(n)) => n as usize,
+            Some(None) => ((length - m.start) / span).ceil().clamp(1.0, 100_000.0) as usize,
+            None if m.pingpong => 2,
+            None => 1,
+        };
+        let ways = if m.pingpong { 2 } else { 1 };
+        for k in (0..plays).step_by(ways) {
+            let a = m.start + span * k as f64;
+            let both = m.pingpong && k + 1 < plays;
+            let played = if both { 2.0 * span } else { span };
+            push(a, a + span, both, (a, a + played));
         }
     }
     Ok(out)
@@ -352,6 +427,8 @@ options after commas:  a..b (seconds; or just b = 0..b; default whole length)
   tekrar|repeat (until the end) or tekrar=N    git-gel|pingpong (there and back)
   davula|drums      with --muzik: play the motion once on every drum hit of the song (bass
                     drum, set onto the beat grid), as big as the hit is loud
+  coşku|energy      with --muzik: bigger in the song's loud parts (the chorus), about a third
+                    of the size in its quiet ones; for zıpla, nabız, salla, titre or git-gel
   devam|sonra|then  start from where the node's previous movement ended (git, yol, yürü,
                     koş, zıpla), instead of from its rest place; it keeps the facing the
                     last movement turned it to, and walks/runs that follow on without a

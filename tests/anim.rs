@@ -1124,6 +1124,7 @@ fn davula_plays_on_each_drum_hit() {
         },
         length: 3.0,
         hits: vec![(0.5, 1.0), (1.0, 0.3), (2.25, 1.0)],
+        sections: Vec::new(),
     };
     let opts = Options {
         frames: 0,

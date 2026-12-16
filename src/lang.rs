@@ -337,6 +337,8 @@ pub struct Motion {
     pub chain: bool,
     /// `davula`: play once on every drum hit of the song (in its time range).
     pub on_hits: bool,
+    /// `coşku`: bigger in the song's loud parts, smaller in its quiet ones.
+    pub energy: bool,
 }
 
 #[derive(Debug, Clone, Default)]
@@ -676,6 +678,7 @@ fn parse_motion(
         pingpong: false,
         chain: false,
         on_hits: false,
+        energy: false,
     };
     // Presets carry their own shape of motion; a time range and tekrar still apply.
     match fold(verb).as_str() {
@@ -742,6 +745,7 @@ fn parse_motion(
                 }
                 _ => m.on_hits = true,
             },
+            ("cosku" | "coskuyla" | "energy", None) => m.energy = true,
             ("devam" | "ardindan" | "sonra" | "then" | "continue", None) => match m.kind {
                 Kind::Move(..) | Kind::Path(_) | Kind::Walk(_) | Kind::Hop(_) | Kind::Act(_) => m.chain = true,
                 _ => return Err(format!("'{opt}' carries on from where the last movement ended; it applies to git, yol, yürü, koş and zıpla")),
@@ -789,6 +793,13 @@ fn parse_motion(
             }
             _ => return Err(format!("unknown option '{opt}'")),
         }
+    }
+    // Plays of different sizes only join up when each one ends where it began.
+    let returns = matches!(m.kind, Kind::Hop(_) | Kind::Shake(_))
+        || matches!(m.ease, Ease::Hop | Ease::Wave | Ease::Pulse)
+        || m.pingpong && matches!(m.kind, Kind::Move(..) | Kind::Rotate(..) | Kind::Scale(..));
+    if m.energy && (!returns || m.chain) {
+        return Err("coşku/energy changes the size of every play, so each must come back to where it began: use it with zıpla, nabız, salla, titre, or with git-gel".into());
     }
     if let (Kind::Act(a), None) = (&m.kind, m.end) {
         // A move has its own length; waiting lasts as long as the clip.

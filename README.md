@@ -67,7 +67,8 @@ Measured on 14 December 2026, release build, one 2.3 GHz cloud CPU core:
   `savur`, `tekme`, `savun`, `sarsıl`, `çömel`, `atla`, `yuvarlan`, `selamla`, `al`, `öl` (idle,
   punch, slash, kick, block, hit, crouch, leap, roll, wave, pickup, die). Each is its own clip in one `.glb`.
 - **To the music.** Write times in beats (`0v..1v`), or give it a song: `--muzik song.mp3` and
-  kımıltı finds the tempo and the first beat itself. `davula` follows the kick drum, hit by hit.
+  kımıltı finds the tempo and the first beat itself. `davula` follows the kick drum, hit by hit;
+  `coşku` makes a motion grow in the chorus and calm down in the verse.
 - **Ready-made moves.** `zıpla`, `salla`, `titre`, `nabız`: one word each.
 - **Cameras.** Move a camera, make it look at a car (`bak araba`), preview through its eyes.
 - **Several clips in one file.** `klip bekle`, `klip selamla`: the game engine plays the one it
@@ -91,7 +92,7 @@ kimilti anim scene.glb motion.kpr -o out.glb      add motion to any .glb
 kimilti build model.sculta motion.kpr -o out.glb   model with Sculta-TR, then move it
 kimilti build both.kimilti -o out.glb             model and motion in one file
 kimilti nodes scene.glb                           the parts a script can move
-kimilti tempo song.mp3                            a song's tempo and first beat
+kimilti tempo song.mp3                            a song's tempo, first beat, quiet and loud parts
 kimilti spec                                      the whole script language
 ```
 

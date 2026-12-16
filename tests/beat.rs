@@ -271,3 +271,162 @@ fn finds_drum_hits_on_time() {
     assert!(extra <= 3, "{} extra hits: {:?}", extra, s.hits); // a loud hi-hat now and then
     assert!(s.hits.iter().all(|h| h.1 > 0.0 && h.1 <= 1.0));
 }
+
+/// Kick and snare with parts of different loudness: (beats, gain), beats not always whole bars.
+fn parts_song(bpm: f64, first: f64, parts: &[(usize, f64)]) -> Vec<u8> {
+    let rate = 22050;
+    let spb = 60.0 / bpm;
+    let total: usize = parts.iter().map(|p| p.0).sum();
+    let n = ((first + total as f64 * spb) * rate as f64) as usize;
+    let mut seed = 99u32;
+    let mut x = vec![0.0f32; n];
+    for (i, v) in x.iter_mut().enumerate() {
+        seed = seed.wrapping_mul(1_103_515_245).wrapping_add(12345);
+        let noise = (seed >> 9) as f64 / 4_194_304.0 - 1.0;
+        let t = i as f64 / rate as f64 - first;
+        if t < 0.0 {
+            continue;
+        }
+        let (k, since) = ((t / spb) as usize, t % spb);
+        let mut left = k;
+        let gain = parts
+            .iter()
+            .find(|p| {
+                let hit = left < p.0;
+                left = left.saturating_sub(p.0);
+                hit
+            })
+            .map_or(0.0, |p| p.1);
+        let hit = if k % 2 == 0 {
+            (-since * 25.0).exp() * (std::f64::consts::TAU * 60.0 * since).sin()
+        } else {
+            0.5 * (-since * 20.0).exp() * noise
+        };
+        let chord = (std::f64::consts::TAU * 220.0 * t).sin() * 0.15;
+        *v = (gain * (0.7 * hit + chord)) as f32;
+    }
+    wav(rate, &x)
+}
+
+#[test]
+fn finds_quiet_and_loud_parts() {
+    // Gains 4 dB apart (0.5 and 0.8), as in a modestly mixed song; the last part starts off the bar.
+    let b = parts_song(120.0, 0.2, &[(16, 0.5), (16, 0.8), (18, 0.5), (16, 0.8)]);
+    let s = analyze(&read_wav(&b).unwrap()).unwrap();
+    let got: Vec<(f64, f64)> = s.sections.iter().map(|p| (p.start, p.energy)).collect();
+    assert_eq!(got.len(), 4, "{got:?}");
+    for ((start, energy), (want, loud)) in
+        got.iter()
+            .zip([(0.0, false), (8.2, true), (16.2, false), (25.2, true)])
+    {
+        assert!((start - want).abs() < 0.1, "{got:?}");
+        assert!(if loud { *energy > 0.9 } else { *energy < 0.1 }, "{got:?}");
+    }
+    assert!((s.sections.last().unwrap().end - s.length).abs() < 1e-9);
+    // A song that stays the same is one part at full size.
+    for flat in [song(128.0, 0.3, 30.0, true), song(90.0, 0.1, 8.0, false)] {
+        let s = analyze(&read_wav(&flat).unwrap()).unwrap();
+        assert!(
+            s.sections.len() == 1 && s.sections[0].energy == 1.0,
+            "{:?}",
+            s.sections
+        );
+    }
+}
+
+#[test]
+fn energy_makes_motions_bigger_in_loud_parts() {
+    use kimilti::beat::{Section, Song, Tempo};
+    use kimilti::glb::Glb;
+    use serde_json::json;
+    let mut g = Glb {
+        json: json!({"asset": {"version": "2.0", "generator": "test"}}),
+        bin: Vec::new(),
+    };
+    let a = g.push_floats(&[0.0, 0.0, 0.0, 1.0, 0.0, 0.0, 0.0, 1.0, 0.0], "VEC3", true);
+    g.json["meshes"] = json!([{"primitives": [{"attributes": {"POSITION": a}}]}]);
+    g.json["nodes"] = json!([{"name": "top", "mesh": 0}]);
+    g.json["scenes"] = json!([{"nodes": [0]}]);
+    let glb = g.to_bytes();
+    let part = |start, end, energy| Section { start, end, energy };
+    let song = Song {
+        tempo: Tempo {
+            bpm: 60.0,
+            first: 0.0,
+        },
+        length: 8.0,
+        hits: vec![(1.0, 1.0), (5.0, 1.0)],
+        sections: vec![part(0.0, 4.0, 0.0), part(4.0, 8.0, 1.0)],
+    };
+    // Highest point in each half of the baked animation.
+    let peaks = |script: &str, song: Option<Song>| -> Result<(f64, f64), String> {
+        let opts = kimilti::Options {
+            frames: 0,
+            song,
+            ..kimilti::Options::default()
+        };
+        let out = kimilti::animate(&glb, script, &opts)?;
+        assert!(out.report.warnings.is_empty(), "{:?}", out.report.warnings);
+        let g = Glb::parse(&out.glb)?;
+        let s = &g.json["animations"][0]["samplers"][0];
+        let read = |i: &serde_json::Value, n: usize| -> Vec<f32> {
+            let acc = &g.json["accessors"][i.as_u64().unwrap() as usize];
+            let view = &g.json["bufferViews"][acc["bufferView"].as_u64().unwrap() as usize];
+            let at =
+                view["byteOffset"].as_u64().unwrap_or(0) + acc["byteOffset"].as_u64().unwrap_or(0);
+            (0..acc["count"].as_u64().unwrap() as usize * n)
+                .map(|k| {
+                    let p = at as usize + 4 * k;
+                    f32::from_le_bytes(g.bin[p..p + 4].try_into().unwrap())
+                })
+                .collect()
+        };
+        let (t, p) = (read(&s["input"], 1), read(&s["output"], 3));
+        let top = |from: f32, to: f32| {
+            t.iter()
+                .zip(p.chunks(3))
+                .filter(|(t, _)| **t >= from && **t <= to)
+                .map(|(_, p)| p[1].abs() as f64)
+                .fold(0.0, f64::max)
+        };
+        Ok((top(0.0, 4.0), top(4.0, 8.0)))
+    };
+    for script in [
+        "top: zıpla 1, 0v..1v, tekrar, coşku",
+        "top: jump 1, 0v..1v, repeat, energy",
+        "top: git (0,1,0), 0v..1v, git-gel, tekrar, coşku",
+        "top: zıpla 1, davula, coşku",
+    ] {
+        let (quiet, loud) = peaks(script, Some(song.clone())).unwrap();
+        assert!(
+            (quiet - 0.35).abs() < 0.02 && (loud - 1.0).abs() < 0.02,
+            "{script}: {quiet} {loud}"
+        );
+    }
+    // A motion that starts away from the rest place keeps its start; only its way gets shorter.
+    for (script, quiet, loud) in [
+        (
+            "top: git (0,1,0) (0,3,0), 0v..1v, git-gel, tekrar, coşku",
+            1.7,
+            3.0,
+        ),
+        ("top: git (0,1,0) (0,3,0), git-gel, davula, coşku", 1.7, 3.0),
+    ] {
+        let (q, l) = peaks(script, Some(song.clone())).unwrap();
+        assert!(
+            (q - quiet).abs() < 0.05 && (l - loud).abs() < 0.05,
+            "{script}: {q} {l}"
+        );
+    }
+    let (quiet, loud) = peaks("top: titre 1, coşku", Some(song.clone())).unwrap();
+    assert!(quiet < 0.5 * loud, "{quiet} {loud}");
+    let e = peaks("top: zıpla 1, coşku", None).unwrap_err();
+    assert!(e.contains("--muzik"), "{e}");
+    for bad in [
+        "top: döndür y 360, 0v..1v, tekrar, coşku",
+        "top: yürü (1,0,0), coşku",
+    ] {
+        let e = peaks(bad, Some(song.clone())).unwrap_err();
+        assert!(e.contains("come back"), "{bad}: {e}");
+    }
+}
