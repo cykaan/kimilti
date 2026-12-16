@@ -1021,6 +1021,54 @@ pub const ACTIONS: &[Action] = &[
         ..STILL
     },
     Action {
+        // Opens a door, a lid or a lever (see `anim::hold::swing`).
+        names: &["ac", "open"],
+        seconds: 1.6,
+        reaches: true,
+        keys: &[
+            (
+                0.32,
+                &[
+                    (DROP, 0.74),
+                    (FWD, -0.1),
+                    (LEAN, 64.0),
+                    (NOD, -12.0),
+                    (r(SWING), 62.0),
+                    (l(SWING), 62.0),
+                    (r(ELBOW), 8.0),
+                    (l(ELBOW), 8.0),
+                ],
+            ),
+            (0.6, &[(DROP, 0.6), (LEAN, 70.0)]),
+            (1.0, &[]),
+        ],
+        ..STILL
+    },
+    Action {
+        // Closes it again.
+        names: &["kapat", "close", "shut"],
+        seconds: 1.6,
+        reaches: true,
+        keys: &[
+            (
+                0.32,
+                &[
+                    (DROP, 0.74),
+                    (FWD, -0.1),
+                    (LEAN, 64.0),
+                    (NOD, -12.0),
+                    (r(SWING), 62.0),
+                    (l(SWING), 62.0),
+                    (r(ELBOW), 8.0),
+                    (l(ELBOW), 8.0),
+                ],
+            ),
+            (0.6, &[(DROP, 0.6), (LEAN, 70.0)]),
+            (1.0, &[]),
+        ],
+        ..STILL
+    },
+    Action {
         // Throws what it has in its hand.
         names: &["firlat", "throw"],
         seconds: 0.9,
@@ -1443,7 +1491,7 @@ pub(crate) struct Arm {
 }
 
 /// A figure ready to play one action.
-#[derive(Debug)]
+#[derive(Debug, Clone)]
 pub(crate) struct Performer {
     pub action: usize,
     pub left: bool,

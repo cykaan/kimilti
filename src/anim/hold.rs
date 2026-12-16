@@ -1,11 +1,15 @@
 // SPDX-License-Identifier: MIT OR Apache-2.0
 // kımıltı (kimilti) — Copyright (C) 2026 Kaan (github.com/cykaan)
-//! Things a figure picks up, carries, puts down and throws (`tut`, `bırak`, `fırlat top`).
+//! Things a figure picks up, carries, puts down and throws (`tut`, `bırak`, `fırlat top`), and
+//! doors, lids and levers it opens and closes (`aç kapi`, `kapat sandik`; see `swing`).
 //!
 //! A thing held in both hands goes with the body, and the hands stay on it whatever the body
 //! does. One held in one hand goes with that hand, so a sword swings with the arm.
 
 use super::*;
+
+mod swing;
+use swing::Swing;
 
 /// From a figure's hand coming for a thing to the thing being let go of.
 #[derive(Debug)]
@@ -28,6 +32,8 @@ pub(super) struct Hold {
     /// One hand: the thing as the hand sees it as it is taken.
     taken: M4,
     end: Option<End>,
+    /// It does not come along: it turns about its hinge, hands on it.
+    swing: Option<Swing>,
 }
 
 #[derive(Debug)]
@@ -69,6 +75,8 @@ enum Doing {
     Take,
     Put,
     Throw,
+    Open,
+    Close,
 }
 
 fn doing(a: &Act) -> Option<Doing> {
@@ -76,6 +84,8 @@ fn doing(a: &Act) -> Option<Doing> {
     match ACTIONS[a.action].names[0] {
         "tut" => Some(Doing::Take),
         "birak" => Some(Doing::Put),
+        "ac" => Some(Doing::Open),
+        "kapat" => Some(Doing::Close),
         _ => Some(Doing::Throw),
     }
 }
@@ -174,6 +184,7 @@ pub(super) fn bend(
     let (take, at) = match doing(a) {
         Some(Doing::Take) => (true, TAKE.0),
         Some(Doing::Put) => (false, PUT.0),
+        Some(Doing::Open | Doing::Close) => (true, swing::OPEN.0),
         _ => return Ok(()),
     };
     let unit = len(m_dir(home, [0.0, 1.0, 0.0]));
@@ -184,8 +195,12 @@ pub(super) fn bend(
     // Both hands take it by its sides, one from above.
     let both = a.both.unwrap_or(s.wide(who.leg * unit));
     let over = if both { 0.0 } else { half };
-    let high = if take {
-        let floor = m_point(home, [who.hips[0], who.floor, who.hips[2]])[1];
+    let floor = m_point(home, [who.hips[0], who.floor, who.hips[2]])[1];
+    let turns = matches!(doing(a), Some(Doing::Open | Doing::Close));
+    let high = if turns {
+        let s = swing::handle(a, &s, &world, home, who)?;
+        s[1] - floor
+    } else if take {
         m_point(&world, s.mid)[1] + over - floor
     } else {
         a.height.unwrap_or(0.0) + half + over
@@ -212,6 +227,10 @@ pub(super) fn bend(
             hi = who.low;
         }
     }
+    if turns {
+        // Leans into it a little in any case.
+        who.low = who.low.max(0.25);
+    }
     Ok(())
 }
 
@@ -219,6 +238,9 @@ impl Hold {
     /// How much a hand is on the thing rather than where the figure's move has it.
     fn weight(&self, t: f64) -> f64 {
         let on = smooth(t, self.start, self.grab);
+        if let Some(s) = &self.swing {
+            return if t < self.grab { on } else { s.hold(t) };
+        }
         let (end, off) = match &self.end {
             Some(e) => (t >= e.start, 1.0 - smooth(t, e.let_go, e.done)),
             None => (false, 1.0),
@@ -251,6 +273,9 @@ impl Plan {
     pub(super) fn held_at(&self, ni: usize, t: f64) -> Option<M4> {
         let mut all = self.holds.iter().rev().filter(|h| h.object == ni);
         let h = all.find(|h| h.grab <= t)?;
+        if let Some(s) = &h.swing {
+            return Some(s.at(t));
+        }
         if let Some(e) = h.end.as_ref().filter(|e| t >= e.let_go) {
             let Some(f) = &e.flight else {
                 return Some(e.to);
@@ -408,7 +433,15 @@ impl Plan {
         let open = self
             .holds
             .iter()
-            .rposition(|h| h.object == object && h.end.is_none());
+            .rposition(|h| h.object == object && h.end.is_none() && h.swing.is_none());
+        if matches!(what, Doing::Open | Doing::Close) {
+            if open.is_some() {
+                return Err(format!("'{name}' is in someone's hands; bırak it first"));
+            }
+            self.swing(glb, a, body, (object, &size), (start, end), zup)?;
+            self.check_reach(name, warnings, m.line);
+            return Ok(());
+        }
         if what == Doing::Take || open.is_none() {
             if let Some(k) = open {
                 let who = &self.nodes[self.holds[k].body].name;
@@ -613,24 +646,7 @@ impl Plan {
             carry = m_mul(&back, &m_trs(at, to, s));
             grips.push((k, grip));
         }
-        let mut hands = Vec::new();
-        for (k, grip) in grips {
-            let part = |name: &str, joint: V3| -> Result<(usize, M4, V3), String> {
-                let i = find_node(&self.nodes, name)?;
-                let into = m_mul(&m_inverse(&frame(i)).unwrap_or(M_ID), &home);
-                Ok((i, into, m_point(&into, joint)))
-            };
-            let arm = &who.arms[k];
-            hands.push(Hand {
-                k,
-                upper: part(&a.limbs.arms[k], arm.shoulder)?,
-                lower: match (a.limbs.elbows.get(k), arm.elbow) {
-                    (Some(n), Some(j)) => Some(part(n, j)?),
-                    _ => None,
-                },
-                grip,
-            });
-        }
+        let hands = self.hands(a, body, &who, grips)?;
         self.holds.push(Hold {
             body,
             object,
@@ -645,6 +661,7 @@ impl Plan {
             carry,
             taken: carry,
             end: None,
+            swing: None,
         });
         if !both && grab.is_finite() {
             let h = self.holds.last().expect("just added");
@@ -653,6 +670,40 @@ impl Plan {
             self.holds.last_mut().expect("just added").taken = taken;
         }
         Ok(())
+    }
+
+    /// The parts of the arms that take hold, each at its place on the thing.
+    fn hands(
+        &self,
+        a: &Act,
+        body: usize,
+        who: &Performer,
+        grips: Vec<(usize, V3)>,
+    ) -> Result<Vec<Hand>, String> {
+        let frame = |i: usize| {
+            let up = self.nodes[i].parent;
+            up.map_or(M_ID, |p| rest_world(&self.nodes, p))
+        };
+        let home = frame(body);
+        let part = |name: &str, joint: V3| -> Result<(usize, M4, V3), String> {
+            let i = find_node(&self.nodes, name)?;
+            let into = m_mul(&m_inverse(&frame(i)).unwrap_or(M_ID), &home);
+            Ok((i, into, m_point(&into, joint)))
+        };
+        let mut hands = Vec::new();
+        for (k, grip) in grips {
+            let arm = &who.arms[k];
+            hands.push(Hand {
+                k,
+                upper: part(&a.limbs.arms[k], arm.shoulder)?,
+                lower: match (a.limbs.elbows.get(k), arm.elbow) {
+                    (Some(n), Some(j)) => Some(part(n, j)?),
+                    _ => None,
+                },
+                grip,
+            });
+        }
+        Ok(hands)
     }
 
     /// Where a held thing goes: down in front of the figure, or through the air.
@@ -761,6 +812,7 @@ impl Plan {
         let mut out = Vec::new();
         for h in &self.holds {
             out.push(h.grab);
+            out.extend(h.swing.as_ref().map(|s| s.done));
             if let Some(e) = &h.end {
                 out.push(e.let_go);
                 out.extend(e.flight.as_ref().map(|f| e.let_go + f.seconds));

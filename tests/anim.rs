@@ -2825,13 +2825,18 @@ fn a_walk_on_the_spot_has_no_seam() {
 
 /// The figure made of cubes, with a crate, a stick and a ball lying before it.
 fn with_things() -> Vec<u8> {
-    let mut g = Glb::parse(&figure()).unwrap();
-    let mesh = g.json["nodes"][0]["mesh"].clone();
-    for (name, t, s) in [
+    with(&[
         ("kutu", [1.3, 0.0, 0.1], [0.8, 0.8, 0.8]),
         ("sopa", [1.2, 0.0, 1.4], [2.0, 0.1, 0.1]),
         ("top", [1.2, 0.0, 1.3], [0.4, 0.4, 0.4]),
-    ] {
+    ])
+}
+
+/// The figure made of cubes and some boxes: name, lowest corner, size.
+fn with(things: &[(&str, V3, V3)]) -> Vec<u8> {
+    let mut g = Glb::parse(&figure()).unwrap();
+    let mesh = g.json["nodes"][0]["mesh"].clone();
+    for (name, t, s) in things {
         let nodes = g.json["nodes"].as_array_mut().unwrap();
         nodes.push(serde_json::json!({"name": name, "mesh": mesh, "translation": t, "scale": s}));
         let n = nodes.len() - 1;
@@ -2978,6 +2983,102 @@ fn things_in_hand_from_the_start() {
     );
     let far = far.unwrap().report.warnings;
     assert!(far.iter().any(|w| w.contains("out of reach")), "{far:?}");
+}
+
+#[test]
+fn opens_and_closes_doors_lids_and_levers() {
+    // A door with its hinge on the left (-Z), a lid, a lever.
+    let things = with(&[
+        ("kapi", [1.3, 0.0, -0.6], [0.1, 4.6, 2.0]),
+        ("kapak", [1.4, 1.0, -0.4], [1.0, 0.1, 1.8]),
+        ("salter", [1.3, 1.2, 1.2], [0.1, 1.2, 0.1]),
+    ]);
+    let n = 320;
+    // What, the angle it opens, a point that must not move, one that does, and where that goes.
+    for (name, deg, hinge, edge, to) in [
+        (
+            "kapi",
+            90.0,
+            [0.5, 0.0, 0.0],
+            [0.5, 0.0, 1.0],
+            [3.35, 0.0, -0.6],
+        ),
+        (
+            "kapak",
+            90.0,
+            [1.0, 0.0, 0.5],
+            [0.0, 0.0, 0.5],
+            [2.4, 2.0, 0.5],
+        ),
+        (
+            "salter",
+            60.0,
+            [0.5, 0.0, 0.5],
+            [0.5, 1.0, 0.5],
+            [0.3107695, 1.8, 1.25],
+        ),
+    ] {
+        let open = Played::of(&things, &format!("{FIGURE}govde: aç {name} {deg}"), n);
+        assert!(
+            close(open.at(n, name, edge), to),
+            "{name}: {:?}",
+            open.at(n, name, edge)
+        );
+        let both = format!("{FIGURE}govde: aç {name} {deg}\ngovde: kapat {name}, 1.6..3.2");
+        let opts = Options::default();
+        let out = animate(&things, &both, &opts).unwrap();
+        let g = Glb::parse(&out.glb).unwrap();
+        let (p, _) = plan(&g, &parse(&both).unwrap(), false).unwrap();
+        let k = p.nodes.iter().position(|x| x.name == name).unwrap();
+        let at = |t: f64, q: V3| m_point(&p.world_at(t)[k], q);
+        assert!(close(at(3.2, edge), at(0.0, edge)), "{name}: shut again");
+        assert!(close(at(1.6, edge), to), "{name}");
+        let mut held = 0;
+        for i in 0..=n {
+            let t = 3.2 * i as f64 / n as f64;
+            assert!(
+                close(at(t, hinge), at(0.0, hinge)),
+                "{name} #{i}: off its hinge"
+            );
+            if i > 0 {
+                let d = len(sub(at(t, edge), at(t - 3.2 / n as f64, edge)));
+                assert!(d < 0.09, "{name} #{i}: jumps {d}");
+            }
+            // While a hand has it, the hand stays at one place of it.
+            let hands = ["so", "ro"].map(|arm| {
+                let h = seen(&open, i, name, arm, SOLE);
+                (0..3)
+                    .map(|k| (h[k] - h[k].clamp(0.0, 1.0)).powi(2))
+                    .sum::<f64>()
+                    .sqrt()
+            });
+            held += usize::from(hands[0].min(hands[1]) < 0.3);
+        }
+        assert!(held > 20, "{name}: in its hand for {held} of {n}");
+    }
+    // By itself in a clip, `kapat` finds it open; hinge and hand can be told; two languages.
+    let glb = |s: &str| {
+        animate(&things, &format!("{FIGURE}govde: {s}"), &Options::default())
+            .unwrap()
+            .glb
+    };
+    let p = Played::of(&things, &format!("{FIGURE}govde: kapat kapak"), 10);
+    assert!(p.at(0, "kapak", [0.0, 0.0, 0.5])[1] > 1.9 && p.at(10, "kapak", MID)[1] < 1.1);
+    assert!(glb("aç kapi, menteşe=sağ") == glb("open kapi, hinge=right"));
+    let p = Played::of(&things, &format!("{FIGURE}govde: aç kapi, sol"), 10);
+    assert!(close(p.at(10, "kapi", [0.5, 0.0, 0.0]), [3.35, 0.0, 1.4]));
+    for (src, want) in [
+        ("aç", "name of a thing"),
+        ("aç kapi 400", "1 to 180"),
+        ("aç kapi, menteşe=üst", "sol/left"),
+        ("aç kapi\ngovde: aç kapi, 2..3", "already open"),
+    ] {
+        let src = format!("{FIGURE}govde: {src}");
+        match animate(&things, &src, &Options::default()) {
+            Err(e) => assert!(e.contains(want), "{src}: {e}"),
+            Ok(_) => panic!("{src} is accepted"),
+        }
+    }
 }
 
 #[test]

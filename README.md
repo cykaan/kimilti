@@ -77,6 +77,8 @@ Measured on 14 December 2026, release build, one 2.3 GHz cloud CPU core:
   the seat, `kalk` stands up into `bekle`; `yükseklik=0` sits cross-legged on the ground.
 - **Things in hand.** `tut kutu` bends and takes a crate with both hands, `bırak kutu` puts it on a
   table, `tut kilic` then `savur` swings a sword, `fırlat top (3,0,0)` throws a ball that lands there.
+- **Doors, chests, levers.** `aç kapi` (`open`) turns a door on its hinge with the hand on the
+  handle, `aç kapak` lifts a lid, `aç salter` pulls a lever; `kapat` (`close`) closes them again.
 - **Facts for the engine.** Each animation carries `extras.kimilti`: whether it loops, how fast its
   feet go (m/s), which way it faces, how long a step takes, how high it sits.
 - **Characters you already have.** One piece with a skeleton, from Mixamo or anywhere else:
@@ -102,6 +104,8 @@ Measured on 14 December 2026, release build, one 2.3 GHz cloud CPU core:
 ![Sitting, carrying, pushing, sneaking, throwing, falling and getting up](examples/gunluk.gif)
 
 ![Taking a crate to a table, swinging a sword, throwing a ball](examples/tasima.gif)
+
+![Through a door and shut behind, a chest opened and closed, a lever pulled](examples/kapi.gif)
 
 ![Strafes, shoots, climbs a ladder and walks along the top of the wall](examples/macera_tirman.gif)
 

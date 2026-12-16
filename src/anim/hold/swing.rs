@@ -1,0 +1,342 @@
+// SPDX-License-Identifier: MIT OR Apache-2.0
+// kımıltı (kimilti) — Copyright (C) 2026 Kaan (github.com/cykaan)
+//! Doors, lids and levers: a hand takes the handle and the thing turns about its hinge with the
+//! hand on it, for as long as the arm reaches; then it goes the rest of the way by itself.
+//!
+//! What it is comes from its shape: thin and upright is a door (hinge at a side), a rod is a
+//! lever (turns about its foot, towards the figure), anything else a lid (hinge at the far edge).
+
+use super::*;
+
+/// Parts of `aç` and `kapat` when the hand has the handle and when the thing has turned all the
+/// way.
+pub(super) const OPEN: (f64, f64) = (0.34, 0.92);
+
+#[derive(Debug, Clone)]
+pub(super) struct Swing {
+    hinge: Hinge,
+    /// Where it is when it is shut.
+    shut: M4,
+    /// Degrees open, from and to.
+    from: f64,
+    to: f64,
+    begin: f64,
+    pub(super) done: f64,
+    /// The hand lets go from here to there.
+    let_go: (f64, f64),
+}
+
+/// All in the scene.
+#[derive(Debug, Clone)]
+struct Hinge {
+    at: V3,
+    axis: V3,
+    /// How far it opens if not told.
+    wide: f64,
+    /// Where the hand goes when it is shut, and along which way two hands lie.
+    handle: V3,
+    along: Option<V3>,
+    /// The hand lies on this side or the other, this far from the middle.
+    face: V3,
+    /// The handle is on the figure's left.
+    left: bool,
+}
+
+impl Swing {
+    fn open(&self, t: f64) -> f64 {
+        self.from + (self.to - self.from) * smooth(t, self.begin, self.done)
+    }
+
+    pub(super) fn at(&self, t: f64) -> M4 {
+        self.hinge.turned(&self.shut, self.open(t))
+    }
+
+    pub(super) fn hold(&self, t: f64) -> f64 {
+        1.0 - smooth(t, self.let_go.0, self.let_go.1)
+    }
+}
+
+impl Hinge {
+    fn turned(&self, shut: &M4, deg: f64) -> M4 {
+        let turn = m_trs([0.0; 3], q_axis_angle(self.axis, deg), [1.0; 3]);
+        m_mul(&about(self.at, &turn), shut)
+    }
+
+    /// Works it out for a figure with its feet at `feet`, facing `front`.
+    fn find(
+        a: &Act,
+        size: &Size,
+        shut: &M4,
+        feet: V3,
+        front: V3,
+        leg: f64,
+    ) -> Result<Hinge, String> {
+        let up = [0.0, 1.0, 0.0];
+        let side = cross(front, up);
+        let (_, q, _) = m_decompose(shut);
+        let edge = |k: usize| {
+            let mut e = [0.0; 3];
+            e[k] = 1.0;
+            q_rot(q, e)
+        };
+        // The same edge, pointing the way of `d`.
+        let like = |k: usize, d: V3| {
+            let e = edge(k);
+            scale(e, if dot(e, d) < 0.0 { -1.0 } else { 1.0 })
+        };
+        let mid = m_point(shut, size.mid);
+        let [x, y, z] = size.order();
+        let flat = size.real[y] > 2.5 * size.real[z];
+        if !flat && size.long() {
+            // A rod: by its free end.
+            let long = size.real[x];
+            let upright = edge(x)[1].abs() > 0.5;
+            let d = like(x, if upright { up } else { scale(front, -1.0) });
+            let to = if upright {
+                scale(front, -1.0)
+            } else {
+                scale(up, -1.0)
+            };
+            let axis = cross(d, to);
+            if len(axis) < 1e-6 {
+                return Err("the lever points at the figure's feet; it cannot be pulled".into());
+            }
+            return Ok(Hinge {
+                at: sub(mid, scale(d, long)),
+                axis: norm(axis),
+                wide: 60.0,
+                handle: add(mid, scale(d, 0.85 * long)),
+                along: None,
+                face: [0.0; 3],
+                left: a.left,
+            });
+        }
+        if flat && edge(z)[1].abs() < 0.7 {
+            // A door: the handle by the edge away from the hinge, as high as suits the figure.
+            let w = if edge(x)[1].abs() < edge(y)[1].abs() {
+                x
+            } else {
+                y
+            };
+            let tall = if w == x { y } else { x };
+            let left = a.hinge.unwrap_or(!a.left);
+            let d = like(w, scale(side, if left { 1.0 } else { -1.0 }));
+            let away = like(z, front);
+            let high = size.real[tall] * edge(tall)[1].abs();
+            let y = (feet[1] + 1.1 * leg).clamp(mid[1] - 0.85 * high, mid[1] + 0.85 * high);
+            let mut handle = add(mid, scale(d, 0.84 * size.real[w]));
+            handle[1] = y;
+            return Ok(Hinge {
+                at: sub(mid, scale(d, size.real[w])),
+                axis: norm(cross(d, away)),
+                wide: 90.0,
+                handle,
+                along: None,
+                face: scale(away, size.real[z]),
+                left: !left,
+            });
+        }
+        // A lid: the near edge comes up.
+        let tall = (0..3)
+            .max_by(|&a, &b| edge(a)[1].abs().total_cmp(&edge(b)[1].abs()))
+            .expect("three");
+        let deep = (0..3)
+            .filter(|&k| k != tall)
+            .max_by(|&a, &b| {
+                let on = |k: usize| dot(edge(k), front).abs();
+                on(a).total_cmp(&on(b))
+            })
+            .expect("two");
+        let broad = 3 - tall - deep;
+        let d = like(deep, scale(front, -1.0));
+        let low = scale(up, -size.real[tall]);
+        Ok(Hinge {
+            at: add(sub(mid, scale(d, size.real[deep])), low),
+            axis: norm(cross(d, up)),
+            wide: 100.0,
+            handle: add(mid, scale(d, size.real[deep])),
+            along: (2.0 * size.real[broad] > 0.5 * leg)
+                .then(|| scale(like(broad, side), size.real[broad])),
+            face: [0.0; 3],
+            left: a.left,
+        })
+    }
+}
+
+/// Where the hand of a figure at rest would go.
+pub(super) fn handle(
+    a: &Act,
+    size: &Size,
+    world: &M4,
+    home: &M4,
+    who: &Performer,
+) -> Result<V3, String> {
+    let feet = m_point(home, [who.hips[0], who.floor, who.hips[2]]);
+    let unit = len(m_dir(home, [0.0, 1.0, 0.0]));
+    let front = norm(m_dir(home, who.front));
+    Ok(Hinge::find(a, size, world, feet, front, who.leg * unit)?.handle)
+}
+
+impl Plan {
+    pub(super) fn swing(
+        &mut self,
+        glb: &Glb,
+        a: &Act,
+        body: usize,
+        (object, size): (usize, &Size),
+        (start, end): (f64, f64),
+        zup: bool,
+    ) -> Result<(), String> {
+        if a.limbs.arms.is_empty() {
+            return Err("to open something it needs arms; name them with kollar=/arms=".into());
+        }
+        let opens = ACTIONS[a.action].names[0] == "ac";
+        let who = performer(glb, &self.nodes, body, a, zup)?;
+        let up = self.nodes[body].parent;
+        let home = up.map_or(M_ID, |p| rest_world(&self.nodes, p));
+        let leg = who.leg * len(m_dir(&home, [0.0, 1.0, 0.0]));
+        let part = |x: f64| start + (end - start) * x;
+        let (grab, done) = (part(OPEN.0), part(OPEN.1));
+        let now = self.swept(body, start);
+        let feet = m_point(&now, m_point(&home, [who.hips[0], who.floor, who.hips[2]]));
+        let rest = norm(m_dir(&home, who.front));
+        let front = q_rot(heading(&now, rest), rest);
+        // As the last one to turn it left it; the first to close it finds it open.
+        let before = self.holds.iter().rev().find(|h| h.object == object);
+        let (hinge, shut, from) = match before.and_then(|h| h.swing.as_ref()) {
+            Some(s) if s.to != 0.0 => (s.hinge.clone(), s.shut, s.to),
+            _ => {
+                let shut = self.world_of(object, grab);
+                let h = Hinge::find(a, size, &shut, feet, front, leg)?;
+                let from = if opens {
+                    0.0
+                } else {
+                    a.angle.unwrap_or(h.wide)
+                };
+                (h, shut, from)
+            }
+        };
+        let to = if opens {
+            a.angle.unwrap_or(hinge.wide)
+        } else {
+            0.0
+        };
+        if (to - from).abs() < 1e-6 {
+            let how = if opens { "open" } else { "shut" };
+            return Err(format!("it is already {how}"));
+        }
+        let pose = hinge.turned(&shut, from);
+        // Which of its faces the figure is at, as it stands now.
+        let back = m_inverse(&shut).unwrap_or(M_ID);
+        let seen = |p: V3| m_point(&pose, m_point(&back, p));
+        let face = sub(seen(add(hinge.handle, hinge.face)), seen(hinge.handle));
+        let near = if dot(sub(feet, seen(hinge.handle)), face) < 0.0 {
+            -1.0
+        } else {
+            1.0
+        };
+        let handle = match a.grip {
+            Some(p) => to_file(p, zup),
+            None => add(hinge.handle, scale(hinge.face, near)),
+        };
+        let mut grips = Vec::new();
+        let two = a.both.unwrap_or(hinge.along.is_some() && a.grip.is_none());
+        match hinge.along.filter(|_| two && who.arms.len() > 1) {
+            Some(along) => {
+                for (k, arm) in who.arms.iter().enumerate() {
+                    let wide = dot(sub(arm.shoulder, who.hips), who.side()).abs();
+                    let wide = (wide * leg / who.leg / len(along)).min(0.8);
+                    let at = add(handle, scale(along, wide * arm.out));
+                    grips.push((k, m_point(&back, at)));
+                }
+            }
+            None => {
+                // The hand on the handle's side, seen from where the figure stands.
+                let side = cross(front, [0.0, 1.0, 0.0]);
+                let aside = dot(sub(seen(handle), feet), side);
+                let left = a.left
+                    || if opens {
+                        hinge.left
+                    } else {
+                        aside < -0.05 * leg
+                    };
+                let k = usize::from(!left).min(who.arms.len() - 1);
+                grips.push((k, m_point(&back, handle)));
+            }
+        }
+        let hands = self.hands(a, body, &who, grips)?;
+        if !opens && before.is_none_or(|h| h.swing.is_none()) {
+            // It stands the way it is from the beginning of the clip.
+            self.holds.push(Hold {
+                body,
+                object,
+                who: who.clone(),
+                both: true,
+                mid: size.mid,
+                hands: Vec::new(),
+                start: f64::NEG_INFINITY,
+                grab: f64::NEG_INFINITY,
+                ready: f64::NEG_INFINITY,
+                from: pose,
+                carry: pose,
+                taken: pose,
+                end: None,
+                swing: Some(Swing {
+                    hinge: hinge.clone(),
+                    shut,
+                    from,
+                    to: from,
+                    begin: start,
+                    done: start,
+                    let_go: (start, start),
+                }),
+            });
+        }
+        let mut swing = Swing {
+            hinge,
+            shut,
+            from,
+            to,
+            begin: grab,
+            done,
+            let_go: (done, end),
+        };
+        // Lets go when it turns out of reach.
+        let n = 60;
+        let reaches = |t: f64| {
+            let m = m_mul(&self.swept(body, t), &home);
+            hands.iter().all(|h| {
+                let arm = &who.arms[h.k];
+                let joint = arm.elbow.unwrap_or(arm.hand);
+                let long = len(sub(joint, arm.shoulder)) + len(sub(arm.hand, joint));
+                let far = sub(m_point(&swing.at(t), h.grip), m_point(&m, arm.shoulder));
+                len(far) <= 1.06 * long * leg / who.leg
+            })
+        };
+        // (At first it may be at its fingertips, coming closer.)
+        let last = (0..=n)
+            .map(|i| grab + (done - grab) * f64::from(i) / f64::from(n))
+            .skip_while(|&t| t < part(0.6) && !reaches(t))
+            .take_while(|&t| reaches(t))
+            .last()
+            .unwrap_or(grab);
+        swing.let_go = (last, (last + 0.25 * (end - start)).min(end));
+        self.holds.push(Hold {
+            body,
+            object,
+            who,
+            both: true,
+            mid: size.mid,
+            hands,
+            start,
+            grab,
+            ready: grab,
+            from: pose,
+            carry: pose,
+            taken: pose,
+            end: None,
+            swing: Some(swing),
+        });
+        Ok(())
+    }
+}
