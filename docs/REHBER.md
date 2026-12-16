@@ -77,6 +77,16 @@ masa: ölçekle 1 1.15, 3..4, sek, menteşe=alt
   | `yuvarlan` | `roll` | öne takla atar | 0.9 s |
   | `selamla` | `wave` | el sallar | 1.8 s |
   | `al` | `pickup` | eğilip yerden alır | 1.5 s |
+  | `kullan` | `use` | elini uzatıp kapıyı, düğmeyi, kolu kullanır | 0.9 s |
+  | `fırlat` | `throw` | elindekini omzunun üstünden atar | 0.9 s |
+  | `iç` | `drink` | elini ağzına götürüp içer ya da yer | 1.8 s |
+  | `kutla` | `cheer` | iki kolunu havaya kaldırıp sevinir | 1.8 s |
+  | `kucakla` | `carry` | iki koluyla önünde bir şey tutar; yürürken taşımak için | 1.5 s |
+  | `otur` | `sit` | arkasındaki, dizi yüksekliğinde bir yere oturur, kalkar | 2 s |
+  | `kalk` | `get-up` | `öl`'ün bıraktığı yerden ayağa kalkar | 2 s |
+  | `it` | `push` | ağır bir şeye yaslanıp ite ite yürür | adımı 1.1 s, döngü |
+  | `çek` | `pull` | ağır bir şeyi geri geri çeker | adımı 1.2 s, döngü |
+  | `sinsi` | `sneak` | eğilip sessizce yürür | adımı 1.4 s, döngü |
   | `nişan-al` | `take-aim` | iki eliyle silahı öne doğrultur, indirir | 1.5 s |
   | `ateş` | `shoot` | nişan alıp ateş eder, silah geri teper; `ateş 4` art arda dört kez | 0.9 s, sonraki her atış 0.27 s |
   | `gerile` | `back-up` | önüne bakarak geri geri yürür | adımı 0.9 s, döngü |
@@ -84,13 +94,15 @@ masa: ölçekle 1 1.15, 3..4, sek, menteşe=alt
   | `tırman` | `climb` | el el, ayak ayak merdivene tırmanır | adımı 1.1 s, döngü |
   | `yüz` | `swim` | kurbağalama yüzer | kulacı 1.6 s, döngü |
 
-  `gerile`, `yanla`, `tırman` ve `yüz` tek başına yazılınca yerinde döner; karakteri oyun motoru taşıyacaksa böyle kullan. Sayı verilince o kadar yol alır ve süresi kendiliğinden çıkar: `gerile 2`, `yanla 1.5, sol`, `tırman 3`. Yol alanlardan `yüz` dışındakiler ayakta başlar, ayakta biter. `yüz` hep yatay kalır. `tırman` zemini aramaz: tırmanılacak yükseklik kadar sayı ver, sonra `yürü ..., devam` ile üstte yürüt.
+  `gerile`, `yanla`, `it`, `çek`, `sinsi`, `tırman` ve `yüz` tek başına yazılınca yerinde döner; karakteri oyun motoru taşıyacaksa böyle kullan. Sayı verilince o kadar yol alır ve süresi kendiliğinden çıkar: `gerile 2`, `yanla 1.5, sol`, `tırman 3`. Yol alanlardan `yüz` dışındakiler ayakta başlar, ayakta biter. `yüz` hep yatay kalır. `tırman` zemini aramaz: tırmanılacak yükseklik kadar sayı ver, sonra `yürü ..., devam` ile üstte yürüt.
 
   `yuvarlan` tek başına yazılınca karakteri öne taşır; oyunda klip bitince karakter eski yerine döner. Karakteri oyun motoru taşıyacaksa `yuvarlan, yerinde` yaz: takla olduğu yerde atılır, klip süresince karakteri bacak boyunun yaklaşık 2,2 katı kadar ilerletmek oyunun işidir. `atla` mesafe yazılmazsa zaten yerindedir.
 
-  `nişan-al`, `ateş`, `savun` ve `çömel` daha uzun bir aralık alınca ağır çekime girmez, duruşu o kadar uzun tutar: `nişan-al, 0..5`. `ateş, 0..3` üç saniye boyunca nişan alıp sonunda ateş eder.
+  `otur, 0..10` on saniye oturtur; oturma yeri figürün dizi kadar yüksek ve bacak boyunun yarısı kadar arkasında olmalı. Düşüp kalkma: `adam: öl, 0..1.4` ve ardından `adam: kalk, 1.4..3.4, devam`; `öl, sol` ardından `kalk, sol` gelir. Elde bir şey taşımak için nesneyi ön kola bağla (`bağla kutu -> sag_on_kol`).
 
-  Üst üste bindirme: `vur`, `savur`, `savun`, `sarsıl`, `selamla`, `nişan-al` ve `ateş`, aynı figürün `yürü`, `koş`, `atla`, `bekle`, `gerile` ya da `yanla` hareketi sürerken başlarsa onun üstüne oynar. Kollar, kafa ve gövde hareketi yapar, bacaklar kendi işine aynen devam eder:
+  `nişan-al`, `ateş`, `kucakla`, `iç`, `otur`, `savun` ve `çömel` daha uzun bir aralık alınca ağır çekime girmez, duruşu o kadar uzun tutar: `nişan-al, 0..5`. `ateş, 0..3` üç saniye boyunca nişan alıp sonunda ateş eder.
+
+  Üst üste bindirme: `vur`, `savur`, `savun`, `sarsıl`, `selamla`, `kullan`, `fırlat`, `iç`, `kutla`, `kucakla`, `nişan-al` ve `ateş`, aynı figürün `yürü`, `koş`, `atla`, `bekle`, `otur` gibi bir hareketi ya da adım adım giden hareketleri (`gerile`, `sinsi`...) sürerken başlarsa onun üstüne oynar. Kollar, kafa ve gövde hareketi yapar, bacaklar kendi işine aynen devam eder:
 
   ```text
   govde: koş (6,0,0), 0..2
@@ -99,7 +111,7 @@ masa: ölçekle 1 1.15, 3..4, sek, menteşe=alt
 
   `tekme`, `çömel`, `yuvarlan`, `al` ve `öl` bacakları da kullandığı için bindirilemez; program uyarır ve sonraki hareket öncekinin yerini alır.
 
-  `sol` öteki eli ya da ayağı kullandırır, `0..0.4` gibi bir aralık hareketi hızlandırır ya da yavaşlatır, `tekrar` yineler, `devam` bir önceki hareketin bıraktığı yerden ve yönden sürdürür. Yere basan ayak kaymaz. `öl` dışındaki hareketler ayakta başlar ve ayakta biter, bu yüzden klipler birbirine eklenir. `figür` satırı `yürü` ve `koş` için de geçerlidir. Çömelme ve atlama için iki parçalı bacak (`dizler=`) gerekir. Örnek: `examples/karakter.kimilti`, `examples/karakter.glb` (18 klip), `examples/karakter.gif`. Nişan, geri ve yan yürüme, tırmanma, yüzme: `examples/macera.kimilti`, `examples/macera.gif`, `examples/macera_tirman.gif`.
+  `sol` öteki eli ya da ayağı kullandırır, `0..0.4` gibi bir aralık hareketi hızlandırır ya da yavaşlatır, `tekrar` yineler, `devam` bir önceki hareketin bıraktığı yerden ve yönden sürdürür. Yere basan ayak kaymaz. `öl` ve `kalk` dışındaki hareketler ayakta başlar ve ayakta biter, bu yüzden klipler birbirine eklenir. `figür` satırı `yürü` ve `koş` için de geçerlidir. Çömelme ve atlama için iki parçalı bacak (`dizler=`) gerekir. Örnek: `examples/karakter.kimilti`, `examples/karakter.glb` (18 klip), `examples/karakter.gif`. Nişan, geri ve yan yürüme, tırmanma, yüzme: `examples/macera.kimilti`, `examples/macera.gif`, `examples/macera_tirman.gif`. Oturma, taşıma, itme, düşüp kalkma: `examples/gunluk.kimilti`, `examples/gunluk.gif`.
 - Hazır karakterler (tek parça, içi iskeletli; Mixamo ve benzerleri): tek satır yeter.
 
   ```text

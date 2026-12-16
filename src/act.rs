@@ -756,6 +756,438 @@ pub const ACTIONS: &[Action] = &[
         ],
         ..STILL
     },
+    Action {
+        // Down onto a seat behind it, as high as its knees.
+        names: &["otur", "sit"],
+        seconds: 2.0,
+        held: Some((0.3, 0.72)),
+        keys: &[
+            (
+                0.12,
+                &[
+                    (DROP, 0.2),
+                    (FWD, -0.14),
+                    (LEAN, 32.0),
+                    (NOD, -12.0),
+                    (r(SWING), 30.0),
+                    (l(SWING), 30.0),
+                    (r(ELBOW), 30.0),
+                    (l(ELBOW), 30.0),
+                ],
+            ),
+            (
+                0.27,
+                &[
+                    (DROP, 0.5),
+                    (FWD, -0.46),
+                    (LEAN, 4.0),
+                    (NOD, 0.0),
+                    (r(SWING), 32.0),
+                    (l(SWING), 32.0),
+                    (r(SIDE), 4.0),
+                    (l(SIDE), 4.0),
+                    (r(ELBOW), 48.0),
+                    (l(ELBOW), 48.0),
+                ],
+            ),
+            (0.75, &[]),
+            (
+                0.87,
+                &[
+                    (DROP, 0.24),
+                    (FWD, -0.16),
+                    (LEAN, 36.0),
+                    (NOD, -14.0),
+                    (r(SWING), 34.0),
+                    (l(SWING), 34.0),
+                    (r(ELBOW), 34.0),
+                    (l(ELBOW), 34.0),
+                ],
+            ),
+            (1.0, &[]),
+        ],
+        ..STILL
+    },
+    Action {
+        // Up from where `öl` leaves it.
+        names: &["kalk", "get-up", "getup"],
+        seconds: 2.0,
+        keys: &[
+            (
+                0.0,
+                &[
+                    (DROP, 0.5),
+                    (FWD, -0.45),
+                    (LEAN, -90.0),
+                    (TURN, 14.0),
+                    (LOOSE, 1.0),
+                    (r(SIDE), 60.0),
+                    (r(ELBOW), 10.0),
+                    (l(SIDE), 50.0),
+                    (l(ELBOW), 15.0),
+                ],
+            ),
+            (0.1, &[]),
+            (
+                0.32,
+                &[
+                    (LEAN, -32.0),
+                    (TURN, 4.0),
+                    (NOD, 12.0),
+                    (TUCK, 0.42),
+                    (r(SWING), -78.0),
+                    (r(SIDE), 18.0),
+                    (r(ELBOW), 12.0),
+                    (l(SWING), -78.0),
+                    (l(SIDE), 18.0),
+                    (l(ELBOW), 12.0),
+                ],
+            ),
+            (
+                0.5,
+                &[
+                    (LEAN, 12.0),
+                    (NOD, -6.0),
+                    (DROP, 0.64),
+                    (FWD, -0.36),
+                    (LOOSE, 0.5),
+                    (r(SWING), 45.0),
+                    (r(SIDE), 20.0),
+                    (r(ELBOW), 70.0),
+                    (l(SWING), 45.0),
+                    (l(SIDE), 20.0),
+                    (l(ELBOW), 70.0),
+                ],
+            ),
+            (
+                0.64,
+                &[
+                    (DROP, 0.62),
+                    (FWD, -0.3),
+                    (LEAN, 34.0),
+                    (TURN, 0.0),
+                    (NOD, -12.0),
+                    (LOOSE, 0.0),
+                    (TUCK, 0.0),
+                    (r(SWING), 48.0),
+                    (l(SWING), 48.0),
+                    (r(SIDE), 4.0),
+                    (l(SIDE), 4.0),
+                    (r(ELBOW), 30.0),
+                    (l(ELBOW), 30.0),
+                ],
+            ),
+            (
+                0.83,
+                &[
+                    (DROP, 0.3),
+                    (FWD, -0.1),
+                    (LEAN, 30.0),
+                    (NOD, -12.0),
+                    (r(SWING), 24.0),
+                    (l(SWING), 24.0),
+                    (r(ELBOW), 25.0),
+                    (l(ELBOW), 25.0),
+                ],
+            ),
+            (1.0, &[]),
+        ],
+        ..STILL
+    },
+    Action {
+        // Throws what it has in its hand.
+        names: &["firlat", "throw"],
+        seconds: 0.9,
+        keys: &[
+            (
+                0.34,
+                &[
+                    (TURN, -32.0),
+                    (LEAN, -9.0),
+                    (NOD, -4.0),
+                    (DROP, 0.08),
+                    (r(SWING), 150.0),
+                    (r(SIDE), -12.0),
+                    (r(ELBOW), 85.0),
+                    (l(SWING), 62.0),
+                    (l(OUT), -8.0),
+                    (l(ELBOW), 12.0),
+                ],
+            ),
+            (
+                0.5,
+                &[
+                    (TURN, 24.0),
+                    (LEAN, 16.0),
+                    (r(SWING), 112.0),
+                    (r(SIDE), 0.0),
+                    (r(ELBOW), 12.0),
+                    (l(SWING), 12.0),
+                    (l(ELBOW), 45.0),
+                ],
+            ),
+            (
+                0.64,
+                &[
+                    (TURN, 32.0),
+                    (LEAN, 20.0),
+                    (r(SWING), 42.0),
+                    (r(OUT), -28.0),
+                    (r(ELBOW), 14.0),
+                    (l(SWING), -12.0),
+                ],
+            ),
+            (1.0, &[]),
+        ],
+        ..STILL
+    },
+    Action {
+        // Both arms up, twice.
+        names: &["kutla", "cheer"],
+        seconds: 1.8,
+        keys: &[
+            (
+                0.12,
+                &[
+                    (DROP, 0.14),
+                    (LEAN, 8.0),
+                    (r(SWING), 30.0),
+                    (l(SWING), 30.0),
+                    (r(ELBOW), 70.0),
+                    (l(ELBOW), 70.0),
+                ],
+            ),
+            (
+                0.28,
+                &[
+                    (DROP, 0.0),
+                    (LEAN, -6.0),
+                    (NOD, -16.0),
+                    (r(SWING), 168.0),
+                    (l(SWING), 168.0),
+                    (r(SIDE), -16.0),
+                    (l(SIDE), -16.0),
+                    (r(ELBOW), 8.0),
+                    (l(ELBOW), 8.0),
+                ],
+            ),
+            (
+                0.42,
+                &[
+                    (DROP, 0.1),
+                    (LEAN, 0.0),
+                    (r(SWING), 128.0),
+                    (l(SWING), 128.0),
+                    (r(SIDE), -20.0),
+                    (l(SIDE), -20.0),
+                    (r(ELBOW), 62.0),
+                    (l(ELBOW), 62.0),
+                ],
+            ),
+            (
+                0.56,
+                &[
+                    (DROP, 0.0),
+                    (LEAN, -6.0),
+                    (r(SWING), 168.0),
+                    (l(SWING), 168.0),
+                    (r(SIDE), -16.0),
+                    (l(SIDE), -16.0),
+                    (r(ELBOW), 8.0),
+                    (l(ELBOW), 8.0),
+                ],
+            ),
+            (
+                0.7,
+                &[
+                    (r(SWING), 160.0),
+                    (l(SWING), 160.0),
+                    (r(SIDE), -20.0),
+                    (l(SIDE), -20.0),
+                    (r(ELBOW), 18.0),
+                    (l(ELBOW), 18.0),
+                ],
+            ),
+            (1.0, &[]),
+        ],
+        ..STILL
+    },
+    Action {
+        // Reaches out to a door, a switch or a lever.
+        names: &["kullan", "use", "interact"],
+        seconds: 0.9,
+        keys: &[
+            (
+                0.35,
+                &[
+                    (LEAN, 8.0),
+                    (TURN, 10.0),
+                    (NOD, 8.0),
+                    (r(SWING), 84.0),
+                    (r(OUT), -6.0),
+                    (r(ELBOW), 16.0),
+                ],
+            ),
+            (0.55, &[(LEAN, 10.0), (r(SWING), 88.0), (r(ELBOW), 8.0)]),
+            (1.0, &[]),
+        ],
+        ..STILL
+    },
+    Action {
+        // Hand to the mouth, head back.
+        names: &["ic", "drink"],
+        seconds: 1.8,
+        held: Some((0.42, 0.68)),
+        keys: &[
+            (
+                0.25,
+                &[
+                    (NOD, -4.0),
+                    (r(SWING), 48.0),
+                    (r(OUT), -30.0),
+                    (r(ELBOW), 128.0),
+                ],
+            ),
+            (
+                0.4,
+                &[
+                    (NOD, -20.0),
+                    (LEAN, -4.0),
+                    (r(SWING), 66.0),
+                    (r(ELBOW), 126.0),
+                ],
+            ),
+            (0.7, &[]),
+            (1.0, &[]),
+        ],
+        ..STILL
+    },
+    Action {
+        // Something held in front with both arms.
+        names: &["kucakla", "carry"],
+        seconds: 1.5,
+        held: Some((0.2, 0.8)),
+        keys: &[
+            (
+                0.2,
+                &[
+                    (LEAN, -5.0),
+                    (r(SWING), 32.0),
+                    (l(SWING), 32.0),
+                    (r(OUT), -10.0),
+                    (l(OUT), -10.0),
+                    (r(ELBOW), 72.0),
+                    (l(ELBOW), 72.0),
+                ],
+            ),
+            (0.8, &[]),
+            (1.0, &[]),
+        ],
+        ..STILL
+    },
+    Action {
+        // Leans into something heavy and walks it along.
+        names: &["it", "push"],
+        seconds: 1.1,
+        loops: true,
+        steps: Some(Steps {
+            way: Way::Ahead,
+            stride: 0.8,
+        }),
+        keys: &[
+            (
+                0.0,
+                &[
+                    (DROP, 0.1),
+                    (LEAN, 30.0),
+                    (NOD, -22.0),
+                    (r(SWING), 108.0),
+                    (l(SWING), 108.0),
+                    (r(OUT), -4.0),
+                    (l(OUT), -4.0),
+                    (r(ELBOW), 24.0),
+                    (l(ELBOW), 24.0),
+                ],
+            ),
+            (0.5, &[(DROP, 0.13)]),
+            (1.0, &[]),
+        ],
+        ..STILL
+    },
+    Action {
+        // Walks backwards with something heavy in its hands.
+        names: &["cek", "pull"],
+        seconds: 1.2,
+        loops: true,
+        steps: Some(Steps {
+            way: Way::Back,
+            stride: 0.7,
+        }),
+        keys: &[
+            (
+                0.0,
+                &[
+                    (DROP, 0.16),
+                    (LEAN, -14.0),
+                    (NOD, 8.0),
+                    (r(SWING), 66.0),
+                    (l(SWING), 66.0),
+                    (r(OUT), -4.0),
+                    (l(OUT), -4.0),
+                    (r(ELBOW), 12.0),
+                    (l(ELBOW), 12.0),
+                ],
+            ),
+            (
+                0.5,
+                &[
+                    (DROP, 0.2),
+                    (LEAN, -19.0),
+                    (r(ELBOW), 22.0),
+                    (l(ELBOW), 22.0),
+                ],
+            ),
+            (1.0, &[]),
+        ],
+        ..STILL
+    },
+    Action {
+        // Low and quiet, hands ready.
+        names: &["sinsi", "sneak"],
+        seconds: 1.4,
+        loops: true,
+        steps: Some(Steps {
+            way: Way::Ahead,
+            stride: 0.95,
+        }),
+        keys: &[
+            (
+                0.0,
+                &[
+                    (DROP, 0.26),
+                    (LEAN, 34.0),
+                    (NOD, -26.0),
+                    (TURN, 6.0),
+                    (r(SWING), 30.0),
+                    (r(ELBOW), 62.0),
+                    (l(SWING), 48.0),
+                    (l(ELBOW), 50.0),
+                ],
+            ),
+            (
+                0.5,
+                &[
+                    (TURN, -6.0),
+                    (r(SWING), 48.0),
+                    (r(ELBOW), 50.0),
+                    (l(SWING), 30.0),
+                    (l(ELBOW), 62.0),
+                ],
+            ),
+            (1.0, &[]),
+        ],
+        ..STILL
+    },
 ];
 
 /// The action with this (folded) name.
@@ -803,8 +1235,8 @@ impl Action {
         for (t, set) in self.keys {
             let mut p = *poses.last().expect("starts standing");
             if *t >= 1.0 && !self.stays() {
-                // Back to how it began: standing, or the start of the next stride.
-                p = poses[0];
+                // Standing again, or at the start of the next stride.
+                p = if self.loops { poses[0] } else { [0.0; N] };
             }
             for &(c, v) in *set {
                 p[c] = v;
