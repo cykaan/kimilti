@@ -154,7 +154,7 @@ impl Limbs {
 
     /// Fills in what is missing from the figure's own parts. Parts given here keep to
     /// themselves: own legs do not get the figure's knees.
-    fn fill(&mut self, from: &Limbs) {
+    pub fn fill(&mut self, from: &Limbs) {
         for (upper, lower, u, l) in [
             (&mut self.legs, &mut self.knees, &from.legs, &from.knees),
             (&mut self.arms, &mut self.elbows, &from.arms, &from.elbows),
@@ -202,6 +202,9 @@ pub struct Act {
     pub dir: Option<V3>,
     /// Done with the left hand or foot.
     pub left: bool,
+    /// Played by the upper body only, over a walk or another move that is still going on
+    /// (worked out when planning).
+    pub over: bool,
 }
 
 /// A leg part reaching for its footholds on uneven ground.
@@ -658,6 +661,7 @@ fn parse_motion(
                 height: None,
                 dir: None,
                 left: false,
+                over: false,
             }))
         }
         other => {

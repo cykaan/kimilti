@@ -78,7 +78,16 @@ masa: ölçekle 1 1.15, 3..4, sek, menteşe=alt
   | `selamla` | `wave` | el sallar | 1.8 s |
   | `al` | `pickup` | eğilip yerden alır | 1.5 s |
 
-  `sol` öteki eli ya da ayağı kullandırır, `0..0.4` gibi bir aralık hareketi hızlandırır ya da yavaşlatır, `tekrar` yineler, `devam` bir önceki hareketin bıraktığı yerden ve yönden sürdürür. Yere basan ayak kaymaz. `öl` dışındaki hareketler ayakta başlar ve ayakta biter, bu yüzden klipler birbirine eklenir. `figür` satırı `yürü` ve `koş` için de geçerlidir. Çömelme ve atlama için iki parçalı bacak (`dizler=`) gerekir. Örnek: `examples/karakter.kimilti`, `examples/karakter.glb` (14 klip), `examples/karakter.gif`.
+  Üst üste bindirme: `vur`, `savur`, `savun`, `sarsıl` ve `selamla`, aynı figürün `yürü`, `koş`, `atla` ya da `bekle` hareketi sürerken başlarsa onun üstüne oynar. Kollar, kafa ve gövde hareketi yapar, bacaklar kendi işine aynen devam eder:
+
+  ```text
+  govde: koş (6,0,0), 0..2
+  govde: savur, 0.6..1.4
+  ```
+
+  `tekme`, `çömel`, `yuvarlan`, `al` ve `öl` bacakları da kullandığı için bindirilemez; program uyarır ve sonraki hareket öncekinin yerini alır.
+
+  `sol` öteki eli ya da ayağı kullandırır, `0..0.4` gibi bir aralık hareketi hızlandırır ya da yavaşlatır, `tekrar` yineler, `devam` bir önceki hareketin bıraktığı yerden ve yönden sürdürür. Yere basan ayak kaymaz. `öl` dışındaki hareketler ayakta başlar ve ayakta biter, bu yüzden klipler birbirine eklenir. `figür` satırı `yürü` ve `koş` için de geçerlidir. Çömelme ve atlama için iki parçalı bacak (`dizler=`) gerekir. Örnek: `examples/karakter.kimilti`, `examples/karakter.glb` (17 klip), `examples/karakter.gif`.
 - Merdiven ve eğim: yolun yüksekliği zemindir. `govde: yürü yol (0,0,0) (2,0,0) (5,0,1.8) (7,0,1.8), 0..6, basamak=0.18, bacaklar=..., dizler=...` — figür merdiveni basamak basamak çıkar; ayak bastığı yerde kaymadan durur, kalça ve diz ona yetişecek kadar bükülür. Yol basamakların ön kenarlarından geçer: ilk basamağın önünden başlar, en üst basamağın arka ucunda biter; inerken de aynıdır. `basamak=` (ya da `stairs=`) bir basamağın yaklaşık yüksekliğidir; merdivene tam sayıda basamak sığacak şekilde ayarlanır. `basamak=` yazılmazsa tırmanan kısımlar rampa sayılır. Gövde her iki durumda da dik kalır. `adım=` verilmezse her basamağa bir adım düşer, rampada adımlar eğime göre kısalır. Diz (`dizler=`) gerekir: tek parça bacak basamağa düzgün çıkamaz. Örnek: `examples/merdiven.kimilti`, `examples/merdiven.gif`.
   *In English:* heights in a walk's path are the ground. `stairs=0.18` cuts the climbing parts into steps about that high; without it they are ramps. Feet are planted and do not slide, the body stays upright, and the stride fits the steps unless you give `stride=`.
 - Art arda hareket: `devam` (ya da `sonra`) bir hareketi, düğümün bir önceki hareketinin bittiği yerden başlatır. `govde: yürü (2.5,0,0), 0..3, ...` ardından `govde: koş yol (0,0,0) (2,-1.2,0) (4.5,0,0), 3..5, devam, ...` — koşu yürüyüşün bittiği yerden başlar. `git`, `yol`, `yürü`, `koş` ve `zıpla` ile çalışır. Figür bir önceki hareketin bıraktığı yöne bakmaya devam eder; arada boşluk olmadan biri ötekine geçen yürüyüş ve koşu hızlarını birden değil yumuşakça değiştirir (geçiş anında ikisinin ortalama hızında buluşurlar). Örnek: `examples/yuru_kos.gif`.

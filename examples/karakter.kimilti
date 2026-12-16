@@ -61,5 +61,21 @@ govde: selamla, sol
 klip al
 govde: al
 
+# Üst üste: yürüyüş ya da atlayış sürerken başlayan vuruşu kollar ve gövde yapar, bacaklar
+# kendi işine devam eder.
+klip yürü_vur
+süre 2
+govde: yürü
+govde: vur, sol, 0.6..1.2
+
+klip koş_savur
+süre 1.4
+govde: koş
+govde: savur, 0.35..1.1
+
+klip havada_savur
+govde: atla (1.5,0,0), 0..1.1, yükseklik=0.7
+govde: savur, 0.25..0.95
+
 klip öl
 govde: öl

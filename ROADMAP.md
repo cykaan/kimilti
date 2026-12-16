@@ -21,9 +21,9 @@
 - [x] Merdiven ve eğim: yolun yüksekliği zemin olur, `basamak=` ile basamaklar; ayaklar bastığı yerde kaymadan durur, gövde dik kalır
 - [x] Şarkının bölümleri: `coşku` — hareket nakaratta büyür, sakin kısımda küçülür
 - [x] Oyun karakteri: `figür` satırı ve tek kelimelik 12 hareket (`bekle`, `vur`, `savur`, `tekme`, `savun`, `sarsıl`, `öl`, `çömel`, `atla`, `yuvarlan`, `selamla`, `al`)
+- [x] Üst üste bindirme: yürürken vurma, koşarken ya da havada savurma; bacaklar kendi işine devam eder
 
 ## Sırada (fikirler)
-1. **Hareketleri üst üste bindirme** — yürürken vurma, koşarken savurma: kollar bir hareketi, bacaklar ötekini yapar.
-2. **Dört ayaklılar ve yaratıklar** — at, kurt: yürüyüş, koşu, saldırı.
-3. **Daha çok karakter hareketi** — yan yürüme, geri yürüme, nişan alma, tırmanma, yüzme.
-4. **Sesli önizleme** — şarkıyı önizleme videosuna ekleme.
+1. **Dört ayaklılar ve yaratıklar** — at, kurt: yürüyüş, koşu, saldırı.
+2. **Daha çok karakter hareketi** — yan yürüme, geri yürüme, nişan alma, tırmanma, yüzme.
+3. **Sesli önizleme** — şarkıyı önizleme videosuna ekleme.

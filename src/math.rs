@@ -67,6 +67,13 @@ pub fn q_rot(q: Q, v: V3) -> V3 {
     let t = scale(cross(u, v), 2.0);
     add(add(v, scale(t, q[3])), cross(u, t))
 }
+/// From `a` to `b` the short way, `t` (0..1) of the way.
+pub fn q_lerp(a: Q, b: Q, t: f64) -> Q {
+    let near = (0..4).map(|k| a[k] * b[k]).sum::<f64>();
+    let s = if near < 0.0 { -t } else { t };
+    q_norm(std::array::from_fn(|k| a[k] * (1.0 - t) + b[k] * s))
+}
+
 pub fn q_norm(q: Q) -> Q {
     let l = (q[0] * q[0] + q[1] * q[1] + q[2] * q[2] + q[3] * q[3]).sqrt();
     if l > 0.0 {

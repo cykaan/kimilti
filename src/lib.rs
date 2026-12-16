@@ -422,6 +422,8 @@ game character (one word each; each has its own length, a..b or a length changes
        options: sol|left (other hand or foot), yön=x (the figure's front), tekrar, devam, and
        the parts as in yürü. Feet on the ground stay put. All but öl end standing, so the
        clips join up; write each in its own klip for a game engine.
+       vur, savur, savun, sarsıl and selamla started during a yürü, koş, atla or bekle of the
+       same body are played over it: arms, head and body do the move, the legs carry on.
 options after commas:  a..b (seconds; or just b = 0..b; default whole length)
   ease: doğrusal|linear  yumuşak|smooth  hızlan|ease-in  yavaşla|ease-out  sek|bounce  aniden|step
   tekrar|repeat (until the end) or tekrar=N    git-gel|pingpong (there and back)
