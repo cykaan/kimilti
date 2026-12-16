@@ -97,6 +97,111 @@ pub enum Kind {
     Bend(Bend),
     /// Hip or knee of a walk over uneven ground (made by `yürü`, not written directly).
     Step(Step),
+    /// A game character's move: punch, roll, idle...
+    Act(Box<Act>),
+    /// A limb of such a move (made by it, not written directly).
+    Limb(Joint),
+}
+
+/// A part of a figure that turns. 0 is the left one, 1 the right one.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub enum Joint {
+    Head,
+    Arm(usize),
+    Forearm(usize),
+    Thigh(usize),
+    Shin(usize),
+}
+
+/// The parts of a figure, each pair left then right; empty when not given.
+#[derive(Debug, Clone, Default, PartialEq)]
+pub struct Limbs {
+    pub legs: Vec<String>,
+    pub knees: Vec<String>,
+    pub arms: Vec<String>,
+    pub elbows: Vec<String>,
+    pub head: Option<String>,
+}
+
+impl Limbs {
+    /// Every part with the one it hangs from; `body` holds the upper ones.
+    pub fn holders(&self, body: &str) -> Vec<(String, String)> {
+        let mut out = Vec::new();
+        for (upper, lower) in [(&self.legs, &self.knees), (&self.arms, &self.elbows)] {
+            out.extend(upper.iter().map(|p| (p.clone(), body.to_string())));
+            out.extend(lower.iter().cloned().zip(upper.iter().cloned()));
+        }
+        out.extend(self.head.iter().map(|h| (h.clone(), body.to_string())));
+        out
+    }
+
+    /// Takes one `bacaklar=sol sag` style option; false for keys it does not know.
+    fn option(&mut self, key: &str, v: &str) -> Result<bool, String> {
+        match key {
+            "bacaklar" | "bacak" | "legs" => self.legs = pair("bacaklar", v)?,
+            "kollar" | "kol" | "arms" => self.arms = pair("kollar", v)?,
+            "dizler" | "diz" | "alt-bacaklar" | "knees" | "shins" => {
+                self.knees = pair("dizler", v)?
+            }
+            "dirsekler" | "dirsek" | "on-kollar" | "elbows" | "forearms" => {
+                self.elbows = pair("dirsekler", v)?
+            }
+            "kafa" | "bas" | "head" => self.head = Some(v.trim_matches('"').to_string()),
+            _ => return Ok(false),
+        }
+        Ok(true)
+    }
+
+    /// Fills in what is missing from the figure's own parts. Parts given here keep to
+    /// themselves: own legs do not get the figure's knees.
+    fn fill(&mut self, from: &Limbs) {
+        for (upper, lower, u, l) in [
+            (&mut self.legs, &mut self.knees, &from.legs, &from.knees),
+            (&mut self.arms, &mut self.elbows, &from.arms, &from.elbows),
+        ] {
+            if upper.is_empty() {
+                upper.clone_from(u);
+                if lower.is_empty() {
+                    lower.clone_from(l);
+                }
+            }
+        }
+        if self.head.is_none() {
+            self.head.clone_from(&from.head);
+        }
+    }
+}
+
+/// Two part names, left then right.
+fn pair(what: &str, v: &str) -> Result<Vec<String>, String> {
+    let names: Vec<String> = v
+        .trim_start_matches(['(', '['])
+        .trim_end_matches([')', ']'])
+        .split(|c: char| c.is_whitespace() || c == ',')
+        .filter(|w| !w.is_empty())
+        .map(|w| w.trim_matches('"').to_string())
+        .collect();
+    if names.len() != 2 || names[0] == names[1] {
+        return Err(format!(
+            "{what} takes two parts, left then right: {what}=sol sag"
+        ));
+    }
+    Ok(names)
+}
+
+#[derive(Debug, Clone, PartialEq)]
+pub struct Act {
+    /// Which one, in `act::ACTIONS`.
+    pub action: usize,
+    pub limbs: Limbs,
+    /// Where it goes (a leap or a roll).
+    pub to: Option<V3>,
+    /// Height of a leap; `None` = half a leg.
+    pub height: Option<f64>,
+    /// The figure's own front; `None` = +X.
+    pub dir: Option<V3>,
+    /// Done with the left hand or foot.
+    pub left: bool,
 }
 
 /// A leg part reaching for its footholds on uneven ground.
@@ -245,6 +350,8 @@ pub struct Script {
     pub attach: Vec<(usize, String, String)>,
     /// `kemik name (head) (tail) [-> parent]` lines.
     pub bones: Vec<Bone>,
+    /// `figür body: bacaklar=..., kollar=...` lines: (line, body, parts).
+    pub figures: Vec<(usize, String, Limbs)>,
     /// `deri mesh_node bone bone ...` lines: (line, node, bones).
     pub skins: Vec<(usize, String, Vec<String>)>,
     /// The beat that times written in beats (`4v`) count from: a `tempo` line, or the song's.
@@ -530,6 +637,29 @@ fn parse_motion(
         },
         "yuru" | "walk" => Kind::Walk(Box::new(Walk::default_to([0.0; 3]).along(args, "yürü")?)),
         "kos" | "run" => Kind::Walk(Box::new(Walk::run_to([0.0; 3]).along(args, "koş")?)),
+        name if crate::act::find(name).is_some() => {
+            let action = crate::act::find(name).expect("checked");
+            let to = match args {
+                [] => None,
+                [to] if crate::act::ACTIONS[action].travel.is_some() => Some(vec3(to)?),
+                _ if crate::act::ACTIONS[action].travel.is_some() => {
+                    return Err(format!("{verb} takes an optional distance: {verb} (2,0,0)"))
+                }
+                _ => {
+                    return Err(format!(
+                        "{verb} is done on the spot; it takes no distance or angle"
+                    ))
+                }
+            };
+            Kind::Act(Box::new(Act {
+                action,
+                limbs: Limbs::default(),
+                to,
+                height: None,
+                dir: None,
+                left: false,
+            }))
+        }
         other => {
             return Err(format!(
                 "unknown motion '{other}' (use git/move, döndür/rotate, ölçekle/scale, yürü/walk)"
@@ -558,7 +688,8 @@ fn parse_motion(
         _ => {}
     }
     let walk = matches!(m.kind, Kind::Walk(_));
-    let preset = m.ease != Ease::Linear || walk;
+    let act = matches!(m.kind, Kind::Act(_));
+    let preset = m.ease != Ease::Linear || walk || act;
     for opt in &parts[1..] {
         if opt.is_empty() {
             continue;
@@ -603,16 +734,20 @@ fn parse_motion(
             ("git-gel" | "gitgel" | "pingpong" | "yoyo" | "tekrar" | "repeat" | "loop" | "dongu", _) if walk => {
                 return Err(format!("'{opt}' does not apply to yürü/walk; it repeats its steps by itself over its time range"));
             }
+            ("git-gel" | "gitgel" | "pingpong" | "yoyo", _) if act => {
+                return Err(format!("'{opt}' does not apply to {verb}; it comes back by itself"));
+            }
+            (k, v) if act && act_option(&mut m.kind, k, v)? => {}
             (k, v) if walk && walk_option(&mut m.kind, k, v, tempo)? => {}
             ("davula" | "davul" | "drums" | "hits", None) => match m.kind {
-                Kind::Walk(_) | Kind::Path(_) | Kind::Look(_) => {
+                Kind::Walk(_) | Kind::Path(_) | Kind::Look(_) | Kind::Act(_) => {
                     return Err(format!("'{opt}' plays a motion on each drum hit; use it with zıpla, nabız, salla, titre, git, döndür or ölçekle"))
                 }
                 _ => m.on_hits = true,
             },
             ("cosku" | "coskuyla" | "energy", None) => m.energy = true,
             ("devam" | "ardindan" | "sonra" | "then" | "continue", None) => match m.kind {
-                Kind::Move(..) | Kind::Path(_) | Kind::Walk(_) | Kind::Hop(_) => m.chain = true,
+                Kind::Move(..) | Kind::Path(_) | Kind::Walk(_) | Kind::Hop(_) | Kind::Act(_) => m.chain = true,
                 _ => return Err(format!("'{opt}' carries on from where the last movement ended; it applies to git, yol, yürü, koş and zıpla")),
             },
             ("git-gel" | "gitgel" | "pingpong" | "yoyo", None) => m.pingpong = true,
@@ -666,10 +801,27 @@ fn parse_motion(
     if m.energy && (!returns || m.chain) {
         return Err("coşku/energy changes the size of every play, so each must come back to where it began: use it with zıpla, nabız, salla, titre, or with git-gel".into());
     }
+    if let (Kind::Act(a), None) = (&m.kind, m.end) {
+        // A move has its own length; waiting lasts as long as the clip.
+        let action = &crate::act::ACTIONS[a.action];
+        if !action.loops {
+            m.end = Some(m.start + action.seconds);
+        }
+    }
     Ok(m)
 }
 
 impl Walk {
+    pub fn limbs(&self) -> Limbs {
+        Limbs {
+            legs: self.legs.clone(),
+            knees: self.knees.clone(),
+            arms: self.arms.clone(),
+            elbows: self.elbows.clone(),
+            head: None,
+        }
+    }
+
     fn default_to(to: V3) -> Walk {
         Walk {
             legs: Vec::new(),
@@ -725,6 +877,27 @@ impl Walk {
     }
 }
 
+/// Options of a character move; returns false for keys it does not know.
+fn act_option(kind: &mut Kind, key: &str, val: Option<&str>) -> Result<bool, String> {
+    let Kind::Act(a) = kind else {
+        return Ok(false);
+    };
+    match (key, val) {
+        ("sol" | "solak" | "left", None) => a.left = true,
+        ("yon" | "dir" | "direction", Some(v)) => a.dir = Some(axis(v)?),
+        ("yukseklik" | "height", Some(v)) if crate::act::ACTIONS[a.action].names[0] == "atla" => {
+            let h = num(v)?;
+            if h < 0.0 {
+                return Err("yükseklik/height cannot be negative".into());
+            }
+            a.height = Some(h);
+        }
+        (k, Some(v)) => return a.limbs.option(k, v),
+        _ => return Ok(false),
+    }
+    Ok(true)
+}
+
 /// Options of `yürü`; returns false for keys it does not know.
 fn walk_option(
     kind: &mut Kind,
@@ -736,21 +909,6 @@ fn walk_option(
         return Ok(false);
     };
     let Some(v) = val else { return Ok(false) };
-    let pair = |what: &str| -> Result<Vec<String>, String> {
-        let names: Vec<String> = v
-            .trim_start_matches(['(', '['])
-            .trim_end_matches([')', ']'])
-            .split(|c: char| c.is_whitespace() || c == ',')
-            .filter(|w| !w.is_empty())
-            .map(|w| w.trim_matches('"').to_string())
-            .collect();
-        if names.len() != 2 || names[0] == names[1] {
-            return Err(format!(
-                "{what} takes two parts, left then right: {what}=sol sag"
-            ));
-        }
-        Ok(names)
-    };
     let angle = |v: &str| -> Result<f64, String> {
         let a = num(v)?;
         if !(0.0..=80.0).contains(&a.abs()) {
@@ -761,11 +919,11 @@ fn walk_option(
         Ok(a)
     };
     match key {
-        "bacaklar" | "bacak" | "legs" => w.legs = pair("bacaklar")?,
-        "kollar" | "kol" | "arms" => w.arms = pair("kollar")?,
-        "dizler" | "diz" | "alt-bacaklar" | "knees" | "shins" => w.knees = pair("dizler")?,
+        "bacaklar" | "bacak" | "legs" => w.legs = pair("bacaklar", v)?,
+        "kollar" | "kol" | "arms" => w.arms = pair("kollar", v)?,
+        "dizler" | "diz" | "alt-bacaklar" | "knees" | "shins" => w.knees = pair("dizler", v)?,
         "dirsekler" | "dirsek" | "on-kollar" | "elbows" | "forearms" => {
-            w.elbows = pair("dirsekler")?
+            w.elbows = pair("dirsekler", v)?
         }
         "diz-aci" | "knee-angle" | "dirsek-aci" | "elbow-angle" => {
             let a = num(v)?;
@@ -896,6 +1054,37 @@ pub fn parse_with(src: &str, song: Option<Tempo>) -> Result<Script, String> {
             ));
             continue;
         }
+        if matches!(
+            first.as_str(),
+            "figur" | "figure" | "karakter" | "character"
+        ) {
+            let rest = line[line.find(char::is_whitespace).unwrap_or(line.len())..].trim();
+            let usage = "figür/figure takes a body and its parts: figür govde: bacaklar=sol sag, dizler=.. .., kollar=.. .., dirsekler=.. .., kafa=kafa";
+            let (body, parts) = rest.split_once(':').ok_or_else(|| err(usage.into()))?;
+            let body = body.trim().trim_matches('"');
+            let mut limbs = Limbs::default();
+            for part in split_top(parts).into_iter().filter(|p| !p.is_empty()) {
+                let (k, v) = part.split_once('=').ok_or_else(|| err(usage.into()))?;
+                if !limbs.option(&fold(k.trim()), v.trim()).map_err(err)? {
+                    return Err(err(format!("unknown part '{}'; {usage}", k.trim())));
+                }
+            }
+            if body.is_empty() || limbs == Limbs::default() {
+                return Err(err(usage.into()));
+            }
+            if sc.figures.iter().any(|(_, b, _)| b == body) {
+                return Err(err(format!("figure '{body}' is defined twice")));
+            }
+            if limbs.legs.is_empty() && !limbs.knees.is_empty()
+                || limbs.arms.is_empty() && !limbs.elbows.is_empty()
+            {
+                return Err(err(
+                    "dizler/knees need bacaklar=, and dirsekler/elbows need kollar=".into(),
+                ));
+            }
+            sc.figures.push((n, body.to_string(), limbs));
+            continue;
+        }
         if matches!(first.as_str(), "bagla" | "attach" | "parent") {
             let rest = line[line.find(char::is_whitespace).unwrap_or(line.len())..].trim();
             let parts: Vec<&str> = rest
@@ -985,6 +1174,24 @@ pub fn parse_with(src: &str, song: Option<Tempo>) -> Result<Script, String> {
             .push(parse_motion(n, node, body, tempo).map_err(err)?);
     }
     sc.tempo = tempo;
+    // Walks and moves of a figure know its parts.
+    let figures = std::mem::take(&mut sc.figures);
+    let clips = sc.clips.iter_mut().flat_map(|(_, c)| &mut c.motions);
+    for m in sc.motions.iter_mut().chain(clips) {
+        let Some((_, _, parts)) = figures.iter().find(|(_, b, _)| *b == m.node) else {
+            continue;
+        };
+        match &mut m.kind {
+            Kind::Act(a) => a.limbs.fill(parts),
+            Kind::Walk(w) => {
+                let mut l = w.limbs();
+                l.fill(parts);
+                (w.legs, w.knees, w.arms, w.elbows) = (l.legs, l.knees, l.arms, l.elbows);
+            }
+            _ => {}
+        }
+    }
+    sc.figures = figures;
     if let Some((name, _)) = sc.clips.iter().find(|(_, c)| c.motions.is_empty()) {
         return Err(format!("clip '{name}' has no motions"));
     }

@@ -1,0 +1,65 @@
+zemin = box(6, 4, 0.1) | mat("zemin", color=(0.78, 0.78, 0.74)) | move(0.5, 0, -0.05)
+govde = box(0.32, 0.5, 0.7) | mat("turuncu", color=(0.95, 0.5, 0.1)) | move(0, 0, 1.2)
+kafa = sphere(0.2) | mat("gri", color=(0.6, 0.62, 0.66)) | move(0, 0, 1.78)
+sol_uyluk = box(0.18, 0.18, 0.45) | mat("koyu", color=(0.2, 0.22, 0.26)) | move(0, 0.14, 0.625)
+sag_uyluk = box(0.18, 0.18, 0.45) | mat("koyu", color=(0.2, 0.22, 0.26)) | move(0, -0.14, 0.625)
+sol_baldir = box(0.16, 0.16, 0.4) | mat("gri", color=(0.6, 0.62, 0.66)) | move(0, 0.14, 0.2)
+sag_baldir = box(0.16, 0.16, 0.4) | mat("gri", color=(0.6, 0.62, 0.66)) | move(0, -0.14, 0.2)
+sol_kol = box(0.13, 0.13, 0.35) | mat("turuncu", color=(0.95, 0.5, 0.1)) | move(0, 0.33, 1.375)
+sag_kol = box(0.13, 0.13, 0.35) | mat("turuncu", color=(0.95, 0.5, 0.1)) | move(0, -0.33, 1.375)
+sol_on_kol = box(0.11, 0.11, 0.32) | mat("gri", color=(0.6, 0.62, 0.66)) | move(0, 0.33, 1.04)
+sag_on_kol = box(0.11, 0.11, 0.32) | mat("gri", color=(0.6, 0.62, 0.66)) | move(0, -0.33, 1.04)
+kilic = box(0.8, 0.03, 0.07) | mat("celik", color=(0.8, 0.84, 0.9)) | move(0.45, -0.33, 0.92)
+camera("yan", at=(3.2, -6.5, 2.2), target=(0.5, 0, 0.9), fov=38)
+camera("capraz", at=(5, -3.2, 1.9), target=(0.3, 0, 0.95), fov=30)
+
+--- hareket ---
+# Bir oyun karakterinin hareketleri: her klip ayrı bir animasyon, oyun motoru istediğini oynatır.
+# Parçalar bir kez figür satırında yazılır; bütün hareketler onları bilir.
+figür govde: bacaklar=sol_uyluk sag_uyluk, dizler=sol_baldir sag_baldir, kollar=sol_kol sag_kol, dirsekler=sol_on_kol sag_on_kol, kafa=kafa
+bağla kilic -> sag_on_kol
+
+klip bekle
+süre 3
+govde: bekle
+
+klip yürü
+süre 2
+govde: yürü
+
+klip koş
+süre 1.4
+govde: koş
+
+klip vur
+govde: vur, sol
+
+klip savur
+govde: savur
+
+klip tekme
+govde: tekme
+
+klip savun
+govde: savun
+
+klip sarsıl
+govde: sarsıl
+
+klip çömel
+govde: çömel
+
+klip atla
+govde: atla (1.5,0,0)
+
+klip yuvarlan
+govde: yuvarlan
+
+klip selamla
+govde: selamla, sol
+
+klip al
+govde: al
+
+klip öl
+govde: öl
