@@ -115,11 +115,19 @@ fn run(args: &[String]) -> Result<(), Fail> {
                 .skip(1)
                 .find(|a| !a.starts_with("--"))
                 .ok_or_else(|| usage("nodes needs a .glb file".into()))?;
-            let names = kimilti::node_names(&read_input(path).map_err(fail)?).map_err(fail)?;
+            let bytes = read_input(path).map_err(fail)?;
+            let names = kimilti::node_names(&bytes).map_err(fail)?;
+            let skeleton = kimilti::skeleton(&bytes);
             if json {
-                println!("{}", serde_json::json!({"ok": true, "nodes": names}));
+                println!(
+                    "{}",
+                    serde_json::json!({"ok": true, "nodes": names, "skeleton": skeleton})
+                );
             } else {
                 println!("{}", names.join("\n"));
+                if let Some(s) = skeleton {
+                    eprintln!("# {s}");
+                }
             }
             Ok(())
         }

@@ -1984,3 +1984,378 @@ fn beast_words_and_errors() {
         .join(" ")
         .contains("too long for the legs"));
 }
+
+/// A one-piece figure with a skeleton, made as most are: arms straight out to the sides, facing
+/// +Z, bones named as Mixamo does, under an armature lying on its back at a hundredth of the size.
+/// Its left is +X. Boxes of flesh hang on the bones.
+fn skeleton(prefix: &str) -> Vec<u8> {
+    // Name, parent, joint (metres), and the middle and size of its flesh.
+    type Bone = (&'static str, Option<usize>, V3, V3, V3);
+    let bones: [Bone; 17] = [
+        (
+            "Hips",
+            None,
+            [0.0, 1.0, 0.0],
+            [0.0, 1.0, 0.0],
+            [0.3, 0.2, 0.2],
+        ),
+        (
+            "Spine",
+            Some(0),
+            [0.0, 1.1, 0.0],
+            [0.0, 1.3, 0.0],
+            [0.35, 0.4, 0.2],
+        ),
+        (
+            "Neck",
+            Some(1),
+            [0.0, 1.5, 0.0],
+            [0.0, 1.52, 0.0],
+            [0.1, 0.06, 0.1],
+        ),
+        (
+            "Head",
+            Some(2),
+            [0.0, 1.55, 0.0],
+            [0.0, 1.68, 0.0],
+            [0.2, 0.25, 0.2],
+        ),
+        (
+            "LeftShoulder",
+            Some(1),
+            [0.05, 1.45, 0.0],
+            [0.1, 1.45, 0.0],
+            [0.1, 0.1, 0.1],
+        ),
+        (
+            "LeftArm",
+            Some(4),
+            [0.2, 1.45, 0.0],
+            [0.33, 1.45, 0.0],
+            [0.26, 0.1, 0.1],
+        ),
+        (
+            "LeftForeArm",
+            Some(5),
+            [0.46, 1.45, 0.0],
+            [0.58, 1.45, 0.0],
+            [0.24, 0.08, 0.08],
+        ),
+        (
+            "LeftHand",
+            Some(6),
+            [0.7, 1.45, 0.0],
+            [0.77, 1.45, 0.0],
+            [0.14, 0.04, 0.08],
+        ),
+        (
+            "RightShoulder",
+            Some(1),
+            [-0.05, 1.45, 0.0],
+            [-0.1, 1.45, 0.0],
+            [0.1, 0.1, 0.1],
+        ),
+        (
+            "RightArm",
+            Some(8),
+            [-0.2, 1.45, 0.0],
+            [-0.33, 1.45, 0.0],
+            [0.26, 0.1, 0.1],
+        ),
+        (
+            "RightForeArm",
+            Some(9),
+            [-0.46, 1.45, 0.0],
+            [-0.58, 1.45, 0.0],
+            [0.24, 0.08, 0.08],
+        ),
+        (
+            "LeftUpLeg",
+            Some(0),
+            [0.1, 0.92, 0.0],
+            [0.1, 0.7, 0.0],
+            [0.14, 0.44, 0.14],
+        ),
+        (
+            "LeftLeg",
+            Some(11),
+            [0.1, 0.5, 0.01],
+            [0.1, 0.3, 0.0],
+            [0.12, 0.4, 0.12],
+        ),
+        (
+            "LeftFoot",
+            Some(12),
+            [0.1, 0.08, 0.0],
+            [0.1, 0.04, 0.06],
+            [0.1, 0.08, 0.24],
+        ),
+        (
+            "RightUpLeg",
+            Some(0),
+            [-0.1, 0.92, 0.0],
+            [-0.1, 0.7, 0.0],
+            [0.14, 0.44, 0.14],
+        ),
+        (
+            "RightLeg",
+            Some(14),
+            [-0.1, 0.5, 0.01],
+            [-0.1, 0.3, 0.0],
+            [0.12, 0.4, 0.12],
+        ),
+        (
+            "RightFoot",
+            Some(15),
+            [-0.1, 0.08, 0.0],
+            [-0.1, 0.04, 0.06],
+            [0.1, 0.08, 0.24],
+        ),
+    ];
+    let mut g = Glb {
+        json: json!({"asset": {"version": "2.0", "generator": "test"}}),
+        bin: Vec::new(),
+    };
+    let lying = q_axis_angle([1.0, 0.0, 0.0], -90.0);
+    let armature = m_trs([0.0; 3], lying, [0.01; 3]);
+    let place = |p: V3| m_trs(p, lying, [0.01; 3]);
+    let (mut pos, mut joint, mut weight, mut ibm) = (vec![], vec![], vec![], vec![]);
+    let mut nodes = vec![
+        json!({"name": "Armature", "rotation": lying, "scale": [0.01, 0.01, 0.01], "children": [2]}),
+        json!({"name": "Body", "mesh": 0, "skin": 0}),
+    ];
+    for (i, (name, parent, at, middle, size)) in bones.iter().enumerate() {
+        let up = parent.map_or(armature, |p| place(bones[p].2));
+        let (t, r, s) = m_decompose(&m_mul(&m_inverse(&up).unwrap(), &place(*at)));
+        let kids: Vec<usize> = (0..bones.len())
+            .filter(|&k| bones[k].1 == Some(i))
+            .map(|k| k + 2)
+            .collect();
+        let mut n =
+            json!({"name": format!("{prefix}{name}"), "translation": t, "rotation": r, "scale": s});
+        if !kids.is_empty() {
+            n["children"] = json!(kids);
+        }
+        nodes.push(n);
+        ibm.extend(m_inverse(&place(*at)).unwrap().map(|v| v as f32));
+        for c in [0, 1, 3, 0, 3, 2, 4, 6, 7, 4, 7, 5, 0, 4, 5, 0, 5, 1] {
+            for k in 0..3 {
+                pos.push((middle[k] + ((c >> k & 1) as f64 - 0.5) * size[k]) as f32);
+            }
+            joint.extend([i as f32, 0.0, 0.0, 0.0]);
+            weight.extend([1.0f32, 0.0, 0.0, 0.0]);
+        }
+    }
+    let p = g.push_floats(&pos, "VEC3", true);
+    let j = g.push_floats(&joint, "VEC4", false);
+    let w = g.push_floats(&weight, "VEC4", false);
+    let b = g.push_floats(&ibm, "MAT4", false);
+    g.json["meshes"] =
+        json!([{"primitives": [{"attributes": {"POSITION": p, "JOINTS_0": j, "WEIGHTS_0": w}}]}]);
+    g.json["skins"] =
+        json!([{"joints": (2..bones.len() + 2).collect::<Vec<_>>(), "inverseBindMatrices": b}]);
+    g.json["nodes"] = json!(nodes);
+    g.json["scenes"] = json!([{"nodes": [0, 1]}]);
+    g.to_bytes()
+}
+
+/// Plays the last animation of a written file: every node's place, `n + 1` times.
+fn replay(bytes: &[u8], n: usize) -> (Vec<String>, Vec<Vec<M4>>) {
+    let g = Glb::parse(bytes).unwrap();
+    let nodes = g.nodes().unwrap();
+    let anims = g.json["animations"].as_array().unwrap();
+    let a = anims.last().unwrap();
+    type Track = (usize, String, Vec<f64>, Vec<f64>);
+    let tracks: Vec<Track> = a["channels"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|c| {
+            let s = &a["samplers"][c["sampler"].as_u64().unwrap() as usize];
+            let path = c["target"]["path"].as_str().unwrap().to_string();
+            let wide = if path == "rotation" { 4 } else { 3 };
+            let read = |v: &Value, k| g.accessor_f32(v.as_u64().unwrap() as usize, k).unwrap();
+            let node = c["target"]["node"].as_u64().unwrap() as usize;
+            (node, path, read(&s["input"], 1), read(&s["output"], wide))
+        })
+        .collect();
+    let end = tracks
+        .iter()
+        .map(|t| *t.2.last().unwrap())
+        .fold(0.0, f64::max);
+    let frames = (0..=n)
+        .map(|i| {
+            let t = end * i as f64 / n as f64;
+            let mut local: Vec<(V3, Q, V3)> = nodes.iter().map(|n| (n.t, n.r, n.s)).collect();
+            for (node, path, times, v) in &tracks {
+                let k = times.partition_point(|&x| x <= t).clamp(1, times.len() - 1) - 1;
+                let u = ((t - times[k]) / (times[k + 1] - times[k])).clamp(0.0, 1.0);
+                let v3 = |k: usize| [v[3 * k], v[3 * k + 1], v[3 * k + 2]];
+                let v4 = |k: usize| [v[4 * k], v[4 * k + 1], v[4 * k + 2], v[4 * k + 3]];
+                match path.as_str() {
+                    "translation" => local[*node].0 = lerp(v3(k), v3(k + 1), u),
+                    "rotation" => local[*node].1 = q_lerp(v4(k), v4(k + 1), u),
+                    _ => local[*node].2 = lerp(v3(k), v3(k + 1), u),
+                }
+            }
+            (0..nodes.len())
+                .map(|i| {
+                    let m = |i: usize| m_trs(local[i].0, local[i].1, local[i].2);
+                    let mut w = m(i);
+                    let mut p = nodes[i].parent;
+                    while let Some(j) = p {
+                        w = m_mul(&m(j), &w);
+                        p = nodes[j].parent;
+                    }
+                    w
+                })
+                .collect()
+        })
+        .collect();
+    (nodes.into_iter().map(|n| n.name).collect(), frames)
+}
+
+#[test]
+fn skeletons_play_the_moves() {
+    let glb = skeleton("mixamorig:");
+    let opts = Options {
+        frames: 0,
+        ..Options::default()
+    };
+    let play = |line: &str, n: usize| {
+        let out = animate(&glb, &format!("figür adam: otomatik\nadam: {line}"), &opts).unwrap();
+        assert!(
+            out.report.warnings.is_empty(),
+            "{line}: {:?}",
+            out.report.warnings
+        );
+        let (names, frames) = replay(&out.glb, n);
+        move |i: usize, bone: &str, p: V3| {
+            let k = names
+                .iter()
+                .position(|n| n.ends_with(&format!(":{bone}")))
+                .unwrap();
+            m_point(&frames[i][k], p)
+        }
+    };
+    let o = [0.0; 3];
+    let length = |a: V3, b: V3| len(sub(a, b));
+    for a in kimilti::act::ACTIONS {
+        let at = play(a.names[0], 120);
+        for i in 0..=120 {
+            // Bones keep their lengths.
+            for (a, b, l) in [
+                ("LeftUpLeg", "LeftLeg", 0.4201),
+                ("LeftLeg", "LeftFoot", 0.4201),
+                ("RightArm", "RightForeArm", 0.26),
+                ("Hips", "Spine", 0.1),
+            ] {
+                assert!(
+                    (length(at(i, a, o), at(i, b, o)) - l).abs() < 1e-3,
+                    "{a} {b}"
+                );
+            }
+        }
+        // It starts with its arms down at its sides, whatever pose it was made in.
+        let (shoulder, hand) = (at(0, "LeftArm", o), at(0, "LeftHand", o));
+        assert!(
+            shoulder[1] - hand[1] > 0.48 && hand[0] - shoulder[0] < 0.08,
+            "{hand:?}"
+        );
+        let standing = at(120, "Head", o)[1];
+        assert!(
+            if a.stays() {
+                standing < 0.5
+            } else {
+                (standing - 1.55).abs() < 1e-3
+            },
+            "{standing}"
+        );
+    }
+    // Goes the way it faces (+Z): the fist out in front, the fall backwards.
+    let at = play("vur", 100);
+    let reach = (0..=100)
+        .map(|i| at(i, "RightForeArm", o)[2])
+        .fold(0.0, f64::max);
+    assert!(reach > 0.2, "{reach}");
+    assert!(play("öl", 100)(100, "Head", o)[2] < -0.5);
+    // Walks with each foot still and level while it stands, on the flat and up stairs.
+    for (line, top) in [
+        ("yürü (0,0,4), 0..5", 0.0),
+        (
+            "yürü yol (0,0,0) (0,0,1) (0,0.9,2.5) (0,0.9,4), 0..6, basamak=0.18",
+            0.9,
+        ),
+    ] {
+        let n = 2400;
+        let at = play(line, n);
+        let mut still = 0;
+        for i in 1..=n {
+            for foot in ["LeftFoot", "RightFoot"] {
+                let (a, b) = (at(i - 1, foot, o), at(i, foot, o));
+                // Slower than 6 cm/s (between the file's 30 poses a second a foot drifts a hair).
+                if length(a, b) < 1.2e-4 {
+                    still += 1;
+                    let toe = sub(at(i, foot, [0.0, -20.0, 0.0]), b);
+                    assert!(toe[1].abs() < 0.015, "{line} #{i}: {foot} tips {toe:?}");
+                }
+                assert!(b[1] > 0.07, "{line} #{i}: {foot} sinks to {b:?}");
+            }
+        }
+        assert!(still > n, "{line}: stood still {still} of {}", 2 * n);
+        let end = at(n, "Hips", o);
+        assert!(length(end, [0.0, 1.0 + top, 4.0]) < 1e-3, "{end:?}");
+    }
+}
+
+#[test]
+fn skeleton_bones_are_found_or_named() {
+    let opts = Options {
+        frames: 0,
+        ..Options::default()
+    };
+    let glb = skeleton("mixamorig:");
+    let hint = kimilti::skeleton(&glb).unwrap();
+    assert!(
+        hint.contains("two-legged") && hint.contains("mixamorig:LeftForeArm"),
+        "{hint}"
+    );
+    assert!(kimilti::skeleton(&figure()).is_none());
+    // Named by hand it is the same; names with colons go in quotes.
+    let m = |s: &str| format!("mixamorig:Left{s} mixamorig:Right{s}");
+    let by_hand = format!(
+        "figür \"mixamorig:Hips\": bacaklar={}, dizler={}, kollar={}, dirsekler={}, kafa=mixamorig:Head\n\"mixamorig:Hips\": savur",
+        m("UpLeg"), m("Leg"), m("Arm"), m("ForeArm")
+    );
+    let a = animate(&glb, &by_hand, &opts).unwrap();
+    let b = animate(&glb, "adam: savur\nfigür adam: otomatik", &opts).unwrap();
+    assert_eq!(a.glb, b.glb);
+    // The stand-in stays out of the file: the same nodes, and only turns but for the hips.
+    let (was, is) = (Glb::parse(&glb).unwrap(), Glb::parse(&a.glb).unwrap());
+    assert_eq!(was.nodes().unwrap().len(), is.nodes().unwrap().len());
+    let moved = is.json["animations"][0]["channels"]
+        .as_array()
+        .unwrap()
+        .iter();
+    let moved: Vec<u64> = moved
+        .filter(|c| c["target"]["path"] == "translation")
+        .map(|c| c["target"]["node"].as_u64().unwrap())
+        .collect();
+    assert_eq!(moved, [2]);
+    for (glb, src, want) in [
+        (&figure(), "figür a: otomatik\na: vur", "has none"),
+        (
+            &skeleton("mixamorig:"),
+            "figür Body: otomatik\nBody: vur",
+            "another name",
+        ),
+        (
+            &skeleton("b_"),
+            "figür a: otomatik\na: şahlan",
+            "four-legged",
+        ),
+    ] {
+        let e = animate(glb, src, &opts).err().unwrap();
+        assert!(e.contains(want) && e.starts_with("line "), "{src}: {e}");
+    }
+}

@@ -88,6 +88,19 @@ masa: ölçekle 1 1.15, 3..4, sek, menteşe=alt
   `tekme`, `çömel`, `yuvarlan`, `al` ve `öl` bacakları da kullandığı için bindirilemez; program uyarır ve sonraki hareket öncekinin yerini alır.
 
   `sol` öteki eli ya da ayağı kullandırır, `0..0.4` gibi bir aralık hareketi hızlandırır ya da yavaşlatır, `tekrar` yineler, `devam` bir önceki hareketin bıraktığı yerden ve yönden sürdürür. Yere basan ayak kaymaz. `öl` dışındaki hareketler ayakta başlar ve ayakta biter, bu yüzden klipler birbirine eklenir. `figür` satırı `yürü` ve `koş` için de geçerlidir. Çömelme ve atlama için iki parçalı bacak (`dizler=`) gerekir. Örnek: `examples/karakter.kimilti`, `examples/karakter.glb` (17 klip), `examples/karakter.gif`.
+- Hazır karakterler (tek parça, içi iskeletli; Mixamo ve benzerleri): tek satır yeter.
+
+  ```text
+  figür adam: otomatik
+  klip yürü
+  adam: yürü
+  klip vur
+  adam: vur
+  ```
+
+  kımıltı kemikleri adlarından bulur (`LeftUpLeg`, `thigh.L`, `calf_l`, `sol_ust_bacak` gibi) ve bütün karakter hareketleri çalışır; dört ayak üstünde duran iskeletlerde dört ayaklı hareketler. Model hangi duruşta yapılmış olursa olsun (kollar iki yana açık da olsa) kollar yana iner, yüzü baktığı yöne gider, basan ayak düz durur ve kaymaz. Dosyaya yalnızca kemiklerin dönüşü yazılır, modelin kendisi ve varsa eski animasyonları değişmez.
+
+  `kimilti nodes model.glb` iskeletin tanınıp tanınmadığını söyler. Adlardan anlaşılmıyorsa parçalı figürdeki gibi kendin yazarsın: `figür kalca: bacaklar=.. .., dizler=.. .., kollar=.. .., dirsekler=.. .., kafa=..`. İçinde iki nokta olan adlar tırnağa alınır: `"mixamorig:Head": döndür y 20`. Elle `kemik` ve `deri` ile kurulan iskeletlerde de çalışır. Örnek: `examples/iskelet.kimilti`, `examples/iskelet.gif`.
 - Dört ayaklılar (at, kurt ve başkaları): `figür` satırında ön ve arka bacaklar varsa aynı sözcükler hayvan gibi oynar.
 
   ```text
@@ -101,7 +114,7 @@ masa: ölçekle 1 1.15, 3..4, sek, menteşe=alt
 
   Yürüyüşler: `yürü` (ayaklar sırayla), `tırıs`/`trot` (çapraz bacaklar birlikte), `koş` (dörtnal; bir an dört ayak da havada). Mesafe ya da `yol` yazılırsa hayvan oraya gider; durarak başlar, durarak biter. Yazılmazsa yerinde bir adım döngüsü olur, oyun motoru için kusursuz döner. Her ayak bastığı yerde kaymadan durur; sırt rampaya ve merdivene göre eğilir (`basamak=` burada da geçerli).
 
-  Hareketler: `bekle`, `saldır`/`bite` (atılıp ısırır), `şahlan`/`rear`, `ye`/`eat`, `ulu`/`howl`, `sarsıl`, `öl` (yana devrilir), `atla (2,0,0)`. `boyun`, `kafa`, `kuyruk` isteğe bağlıdır. Arka dizler geriye, ön dizler öne bükülür; model bükük bacakla yapılmışsa modeldeki yön kullanılır. Bacakların kendi şekli olmalıdır (kemikten bacak henüz desteklenmez). `saldır` iki ayaklı figürde yumruktur. Örnekler: `examples/kurt.kimilti` (11 klip), `examples/kurt.gif`, `examples/at.kimilti`, `examples/at.gif`.
+  Hareketler: `bekle`, `saldır`/`bite` (atılıp ısırır), `şahlan`/`rear`, `ye`/`eat`, `ulu`/`howl`, `sarsıl`, `öl` (yana devrilir), `atla (2,0,0)`. `boyun`, `kafa`, `kuyruk` isteğe bağlıdır. Arka dizler geriye, ön dizler öne bükülür; model bükük bacakla yapılmışsa modeldeki yön kullanılır. Tek parça, iskeletli hayvanlar için yukarıdaki `otomatik` satırına bak. `saldır` iki ayaklı figürde yumruktur. Örnekler: `examples/kurt.kimilti` (11 klip), `examples/kurt.gif`, `examples/at.kimilti`, `examples/at.gif`.
 - Merdiven ve eğim: yolun yüksekliği zemindir. `govde: yürü yol (0,0,0) (2,0,0) (5,0,1.8) (7,0,1.8), 0..6, basamak=0.18, bacaklar=..., dizler=...` — figür merdiveni basamak basamak çıkar; ayak bastığı yerde kaymadan durur, kalça ve diz ona yetişecek kadar bükülür. Yol basamakların ön kenarlarından geçer: ilk basamağın önünden başlar, en üst basamağın arka ucunda biter; inerken de aynıdır. `basamak=` (ya da `stairs=`) bir basamağın yaklaşık yüksekliğidir; merdivene tam sayıda basamak sığacak şekilde ayarlanır. `basamak=` yazılmazsa tırmanan kısımlar rampa sayılır. Gövde her iki durumda da dik kalır. `adım=` verilmezse her basamağa bir adım düşer, rampada adımlar eğime göre kısalır. Diz (`dizler=`) gerekir: tek parça bacak basamağa düzgün çıkamaz. Örnek: `examples/merdiven.kimilti`, `examples/merdiven.gif`.
   *In English:* heights in a walk's path are the ground. `stairs=0.18` cuts the climbing parts into steps about that high; without it they are ramps. Feet are planted and do not slide, the body stays upright, and the stride fits the steps unless you give `stride=`.
 - Art arda hareket: `devam` (ya da `sonra`) bir hareketi, düğümün bir önceki hareketinin bittiği yerden başlatır. `govde: yürü (2.5,0,0), 0..3, ...` ardından `govde: koş yol (0,0,0) (2,-1.2,0) (4.5,0,0), 3..5, devam, ...` — koşu yürüyüşün bittiği yerden başlar. `git`, `yol`, `yürü`, `koş` ve `zıpla` ile çalışır. Figür bir önceki hareketin bıraktığı yöne bakmaya devam eder; arada boşluk olmadan biri ötekine geçen yürüyüş ve koşu hızlarını birden değil yumuşakça değiştirir (geçiş anında ikisinin ortalama hızında buluşurlar). Örnek: `examples/yuru_kos.gif`.

@@ -16,6 +16,7 @@ pub mod glb;
 pub mod lang;
 pub mod math;
 pub mod render;
+mod rig;
 
 pub use anim::Report;
 
@@ -65,7 +66,7 @@ impl Default for Options {
 }
 
 pub fn animate(glb_bytes: &[u8], script_src: &str, opts: &Options) -> Result<Output, String> {
-    let script = lang::parse_with(script_src, opts.song.as_ref().map(|s| s.tempo))?;
+    let mut script = lang::parse_with(script_src, opts.song.as_ref().map(|s| s.tempo))?;
     let mut glb = glb::Glb::parse(glb_bytes)?;
     let zup = opts.zup.unwrap_or_else(|| glb.from_forma());
     // Bones first (so bağla and motions can name them), then attachments, then skins.
@@ -101,6 +102,7 @@ pub fn animate(glb_bytes: &[u8], script_src: &str, opts: &Options) -> Result<Out
         let pi = anim::find_node(&nodes, parent).map_err(at)?;
         glb.reparent(ci, pi).map_err(at)?;
     }
+    rig::resolve(&glb, &mut script)?;
     // A figure's body carries its legs, arms and head: loose parts are attached (as with bağla),
     // lower legs and forearms to the upper ones.
     let motions = script
@@ -145,6 +147,10 @@ pub fn animate(glb_bytes: &[u8], script_src: &str, opts: &Options) -> Result<Out
             .collect::<Result<Vec<_>, _>>()?;
         glb.skin_node(ni, &list).map_err(at)?;
     }
+    // Figures that are skeletons play their moves through a stand-in (in a copy to plan with).
+    let mut stage = glb.clone();
+    let links = rig::stand_in(&mut stage, &mut script, zup)?;
+    let script = script;
     // Clips: the default one (lines before any `klip`) unless it is empty and named clips exist.
     let mut clips: Vec<(String, &lang::Script)> = Vec::new();
     if !script.motions.is_empty() || script.clips.is_empty() {
@@ -183,13 +189,14 @@ pub fn animate(glb_bytes: &[u8], script_src: &str, opts: &Options) -> Result<Out
         } else {
             clip
         };
-        let (plan, warnings) = anim::plan(&glb, clip, zup).map_err(|e| {
+        let (mut plan, warnings) = anim::plan(&stage, clip, zup).map_err(|e| {
             if clips.len() > 1 {
                 format!("clip '{name}': {e}")
             } else {
                 e
             }
         })?;
+        plan.follow(links.clone());
         plans.push((plan, warnings));
     }
     let mut written = Vec::new();
@@ -374,6 +381,19 @@ pub fn node_names(glb_bytes: &[u8]) -> Result<Vec<String>, String> {
         .collect())
 }
 
+/// For a file with a skeleton whose bones can be told by their names: the line that makes it a
+/// figure, and the parts it finds.
+pub fn skeleton(glb_bytes: &[u8]) -> Option<String> {
+    let glb = glb::Glb::parse(glb_bytes).ok()?;
+    let (body, l) = rig::find(&glb, &glb.nodes().ok()?).ok()?;
+    let kind = if l.four { "four-legged" } else { "two-legged" };
+    let parts: Vec<String> = l.holders(&body).into_iter().map(|(p, _)| p).collect();
+    Some(format!(
+        "a {kind} skeleton; to use it:  figür adam: otomatik   (body {body}; {})",
+        parts.join(", ")
+    ))
+}
+
 /// The script language, short enough for an agent's context.
 pub const SPEC: &str = "\
 kımıltı (kimilti) script: one motion per line, Turkish or English keywords. Coordinates are Sculta's (Z-up, metres)
@@ -425,6 +445,13 @@ game character (one word each; each has its own length, a..b or a length changes
        clips join up; write each in its own klip for a game engine.
        vur, savur, savun, sarsıl and selamla started during a yürü, koş, atla or bekle of the
        same body are played over it: arms, head and body do the move, the legs carry on.
+ready-made characters (one piece with a skeleton, Mixamo and the like):
+  figür|figure adam: otomatik|auto     finds the bones by their names; then  adam: yürü  and all
+       moves above work (and those below, if it stands on four legs). It faces the way it is
+       modelled, its arms come down from any pose, its feet stay level and still.
+       If the names do not tell: figür <body bone>: bacaklar=.. .., dizler=.. .. as for parts.
+       `kimilti nodes x.glb` says whether a skeleton is recognised. Names with a colon go in
+       quotes: \"mixamorig:Head\": döndür y 20
 four-legged figures (horses, wolves...): fore and hind legs in the figür line make one
   figür|figure <body>: ön-bacaklar|front-legs=sol sag, ön-dizler|front-knees=.. ..,
        arka-bacaklar|hind-legs=.. .., arka-dizler|hind-knees=.. .., boyun|neck=.., kafa|head=..,

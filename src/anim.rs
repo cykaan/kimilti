@@ -11,6 +11,7 @@ use crate::lang::{
     Step, Walk,
 };
 use crate::math::*;
+use crate::rig::{Follow, Link};
 use serde_json::json;
 use std::sync::Arc;
 
@@ -415,6 +416,8 @@ pub struct Plan {
     pub duration: f64,
     pub fps: f64,
     tracks: Vec<(usize, Track)>,
+    /// Bones that follow a stand-in figure's parts (see `rig`).
+    links: Vec<Link>,
 }
 
 /// What the run did, for people and agents.
@@ -467,7 +470,20 @@ fn local_matrix(n: &Node) -> M4 {
 /// (see `Glb::reparent`) the mesh on its shape child. Attached parts below it do not count, so
 /// a joint still turns about its own shape.
 fn node_bounds(glb: &Glb, nodes: &[Node], i: usize) -> Option<(V3, V3)> {
+    if let Some(b) = given(glb, i, "kimilti_box") {
+        return Some(b);
+    }
     own_bounds(glb, nodes, i, &M_ID)
+}
+
+/// Two points written on a part of a skeleton's stand-in: its joints (`kimilti_ends`) or its box.
+fn given(glb: &Glb, i: usize, what: &str) -> Option<(V3, V3)> {
+    let v = glb.json["nodes"][i]["extras"].get(what)?;
+    let p = |k: usize| -> Option<V3> {
+        let a: Vec<f64> = v[k].as_array()?.iter().filter_map(|x| x.as_f64()).collect();
+        (a.len() == 3).then(|| [a[0], a[1], a[2]])
+    };
+    Some((p(0)?, p(1)?))
 }
 
 fn own_bounds(glb: &Glb, nodes: &[Node], i: usize, parent: &M4) -> Option<(V3, V3)> {
@@ -671,7 +687,10 @@ pub fn plan(glb: &Glb, script: &Script, zup: bool) -> Result<(Plan, Vec<String>)
                 0.5 * (lo + hi)
             }))
         };
+        let ends = given(glb, ni, "kimilti_ends");
         let pivot = match &m.pivot {
+            Pivot::Auto | Pivot::Top if ends.is_some() => ends.expect("checked").0,
+            Pivot::Bottom if ends.is_some() => ends.expect("checked").1,
             Pivot::Auto if joint().is_some() => joint().expect("checked"),
             Pivot::Point(p) => pt(*p),
             Pivot::Origin => nodes[ni].t,
@@ -938,6 +957,7 @@ pub fn plan(glb: &Glb, script: &Script, zup: bool) -> Result<(Plan, Vec<String>)
             duration,
             fps,
             tracks,
+            links: Vec::new(),
         },
         warnings,
     ))
@@ -953,11 +973,13 @@ fn walk_offset(w: &Walk, u: f64) -> V3 {
 /// Longest leg of a walk: upper plus lower part, in its parent's units.
 fn leg_length(glb: &Glb, nodes: &[Node], w: &Walk) -> f64 {
     let height = |name: &str| {
-        find_node(nodes, name)
-            .ok()
-            .and_then(|i| node_bounds(glb, nodes, i))
-            .map(|(lo, hi)| hi[1] - lo[1])
-            .unwrap_or(0.0)
+        let Ok(i) = find_node(nodes, name) else {
+            return 0.0;
+        };
+        match given(glb, i, "kimilti_ends") {
+            Some((a, b)) => len(sub(a, b)),
+            None => node_bounds(glb, nodes, i).map_or(0.0, |(lo, hi)| hi[1] - lo[1]),
+        }
     };
     w.legs
         .iter()
@@ -968,6 +990,9 @@ fn leg_length(glb: &Glb, nodes: &[Node], w: &Walk) -> f64 {
 
 /// Whether a walk goes up or down anywhere (script coordinates).
 fn is_climb(w: &Walk, zup: bool) -> bool {
+    if w.planted {
+        return true;
+    }
     let h = |p: &V3| if zup { p[2] } else { p[1] };
     match &w.path {
         Some(p) => p
@@ -1017,6 +1042,10 @@ fn rest_legs(
         let lower = knees.get(k).map(|n| find_node(nodes, n)).transpose()?;
         // Middle of a part's top (its joint) and bottom, and half its length along the front.
         let ends = |i: usize| {
+            if let Some((a, b)) = given(glb, i, "kimilti_ends") {
+                let half = &glb.json["nodes"][i]["extras"]["kimilti_half"];
+                return Some((a, b, half.as_f64().unwrap_or(0.0)));
+            }
             let (lo, hi) = node_bounds(glb, nodes, i)?;
             let m = m_mul(&inv, &frame(i));
             let mid = scale(add(lo, hi), 0.5);
@@ -1562,7 +1591,8 @@ fn beast_show(
         fore: middle(0),
         hind: middle(2),
         leg,
-        floor: legs.iter().map(|l| l.foot[1]).fold(f64::INFINITY, f64::min),
+        floor: floor_of(glb, body)
+            .unwrap_or(legs.iter().map(|l| l.foot[1]).fold(f64::INFINITY, f64::min)),
         has_neck: l.neck.is_some(),
         legs,
         shape,
@@ -1662,6 +1692,11 @@ fn add_performers(
     Ok(())
 }
 
+/// The floor a skeleton stands on (its joints end at the ankles, above it).
+fn floor_of(glb: &Glb, body: usize) -> Option<f64> {
+    glb.json["nodes"][body]["extras"]["kimilti_floor"].as_f64()
+}
+
 /// A figure measured at rest, in the frame of its body's parent.
 fn performer(
     glb: &Glb,
@@ -1676,9 +1711,12 @@ fn performer(
     let inv = m_inverse(&frame(body)).unwrap_or(M_ID);
     // A part's box in this frame (its parents at rest), and the middle of its top.
     let part = |i: usize| node_bounds(glb, nodes, i).map(|b| (m_mul(&inv, &frame(i)), b));
-    let top = |i: usize| match part(i) {
-        Some((m, (lo, hi))) => m_point(&m, [0.5 * (lo[0] + hi[0]), hi[1], 0.5 * (lo[2] + hi[2])]),
-        None => m_point(&m_mul(&inv, &frame(i)), nodes[i].t),
+    let top = |i: usize| match (given(glb, i, "kimilti_ends"), part(i)) {
+        (Some((joint, _)), _) => joint,
+        (_, Some((m, (lo, hi)))) => {
+            m_point(&m, [0.5 * (lo[0] + hi[0]), hi[1], 0.5 * (lo[2] + hi[2])])
+        }
+        _ => m_point(&m_mul(&inv, &frame(i)), nodes[i].t),
     };
     let Limbs {
         legs,
@@ -1752,7 +1790,7 @@ fn performer(
         action: a.action,
         left: a.left,
         front,
-        floor: rest.iter().map(|l| l.foot[1]).fold(lo[1], f64::min),
+        floor: floor_of(glb, body).unwrap_or(rest.iter().map(|l| l.foot[1]).fold(lo[1], f64::min)),
         legs: rest,
         arms: measured,
         hips,
@@ -1927,6 +1965,9 @@ impl Plan {
     /// Local transform of node `ni` at time `t` (rest transform for unanimated nodes).
     pub fn local_at(&self, ni: usize, t: f64) -> (V3, Q, V3) {
         let n = &self.nodes[ni];
+        if let Some(l) = self.links.iter().find(|l| l.bone == ni) {
+            return self.linked(l, t);
+        }
         let Some((_, tr)) = self.tracks.iter().find(|(i, _)| *i == ni) else {
             return (n.t, n.r, n.s);
         };
@@ -2021,6 +2062,61 @@ impl Plan {
         }
     }
 
+    /// Lets bones follow the stand-in they belong to.
+    pub(crate) fn follow(&mut self, links: Vec<Link>) {
+        // Only where the stand-in does something in this clip.
+        let moves = |body: usize| {
+            self.tracks
+                .iter()
+                .any(|(i, _)| *i == body || self.nodes[*i].parent == Some(body))
+        };
+        self.links = links.into_iter().filter(|l| moves(l.body)).collect();
+    }
+
+    /// Where node `i` is in the scene at time `t`.
+    fn world_of(&self, i: usize, t: f64) -> M4 {
+        let (p, r, s) = self.local_at(i, t);
+        let m = m_trs(p, r, s);
+        match self.nodes[i].parent {
+            Some(up) => m_mul(&self.world_of(up, t), &m),
+            None => m,
+        }
+    }
+
+    /// A bone following its stand-in part.
+    fn linked(&self, l: &Link, t: f64) -> (V3, Q, V3) {
+        let n = &self.nodes[l.bone];
+        let walking = self.tracks.iter().find(|(i, _)| *i == l.body);
+        let facing = walking
+            .and_then(|(_, tr)| active(&tr.moves, t))
+            .and_then(|(s, u)| s.own_facing(u).or(s.turn.map(|f| f.0)))
+            .unwrap_or(QI);
+        let raised = walking
+            .and_then(|(_, tr)| active(&tr.moves, t))
+            .and_then(|(s, u)| {
+                let Follow::Foot { leg, .. } = l.follow else {
+                    return None;
+                };
+                match (&s.gait, s.performer.as_deref()) {
+                    (Some(g), _) => Some(g.raised(leg, u)),
+                    (_, Some(Show::Beast(b))) => match &b.doing {
+                        Doing::Going(g) => Some(g.raised(leg, u)),
+                        _ => None,
+                    },
+                    _ => None,
+                }
+            });
+        let target = l.target(&|i| self.world_of(i, t), facing, raised);
+        let up = n.parent.map_or(M_ID, |p| self.world_of(p, t));
+        let local = m_mul(&m_inverse(&up).unwrap_or(M_ID), &target);
+        let (p, _, _) = m_decompose(&local);
+        // Turned without stretching, whatever the skeleton's scale.
+        let (_, a, _) = m_decompose(&up);
+        let (_, b, _) = m_decompose(&target);
+        let r = q_norm(q_mul([-a[0], -a[1], -a[2], a[3]], b));
+        (if l.carried() { p } else { n.t }, r, n.s)
+    }
+
     /// World matrices of every node at time `t`.
     pub fn world_at(&self, t: f64) -> Vec<M4> {
         let n = self.nodes.len();
@@ -2068,14 +2164,33 @@ impl Plan {
         let mut channels = Vec::new();
         let mut samplers = Vec::new();
         let mut keys = 0;
-        for (ni, tr) in &self.tracks {
-            let ts = self.sample_times(tr);
+        // A skeleton's stand-in is not in the file; its bones are, moving when its body does.
+        let real = glb.json["nodes"].as_array().map_or(0, Vec::len);
+        let own = self.tracks.iter().filter(|(i, _)| *i < real);
+        let own = own.map(|(i, tr)| (*i, self.sample_times(tr), true));
+        let bones = self.links.iter().map(|l| {
+            let all = self.tracks.iter();
+            let body = all.clone().find(|(i, _)| *i == l.body);
+            let any = body.or_else(|| all.clone().find(|(i, _)| *i == l.part));
+            let ts = any.map_or_else(|| vec![0.0, self.duration], |(_, tr)| self.sample_times(tr));
+            (l.bone, ts, l.carried())
+        });
+        for (ni, ts, whole) in own.chain(bones) {
+            // glTF lets only plain places and turns be animated, not a matrix.
+            let node = &mut glb.json["nodes"][ni];
+            if node.get("matrix").is_some() {
+                let n = &self.nodes[ni];
+                node.as_object_mut().expect("object").remove("matrix");
+                node["translation"] = json!(n.t);
+                node["rotation"] = json!(n.r);
+                node["scale"] = json!(n.s);
+            }
             let input: Vec<f32> = ts.iter().map(|&t| t as f32).collect();
             let in_acc = glb.push_floats(&input, "SCALAR", true);
             let (mut tv, mut rv, mut sv) = (Vec::new(), Vec::new(), Vec::new());
             let mut prev: Q = QI;
             for (k, &t) in ts.iter().enumerate() {
-                let (tt, mut r, s) = self.local_at(*ni, t);
+                let (tt, mut r, s) = self.local_at(ni, t);
                 // Keep quaternions on one hemisphere so interpolation takes the short way.
                 if k > 0 && r[0] * prev[0] + r[1] * prev[1] + r[2] * prev[2] + r[3] * prev[3] < 0.0
                 {
@@ -2092,6 +2207,10 @@ impl Plan {
                 ("rotation", &rv, "VEC4"),
                 ("scale", &sv, "VEC3"),
             ] {
+                // A bone only turns: its length is the model's.
+                if !whole && path != "rotation" {
+                    continue;
+                }
                 let out_acc = glb.push_floats(data, kind, false);
                 samplers
                     .push(json!({"input": in_acc, "output": out_acc, "interpolation": "LINEAR"}));
@@ -2118,7 +2237,7 @@ impl Plan {
             .tracks
             .iter()
             .map(|(ni, tr)| {
-                let name = &self.nodes[*ni].name;
+                let name = self.nodes[*ni].name.trim_end_matches(" (figür)").to_string();
                 let moves = |m: &&crate::lang::Motion| {
                     find_node(&self.nodes, &m.node).ok() == Some(*ni)
                         || matches!(&m.kind, Kind::Beast(b) if b.limbs.holders("").iter().any(|(p, _)| find_node(&self.nodes, p).ok() == Some(*ni)))
@@ -2126,7 +2245,7 @@ impl Plan {
                         || matches!(&m.kind, Kind::Walk(w) if w.legs.iter().chain(&w.arms).chain(&w.knees).chain(&w.elbows).any(|p| find_node(&self.nodes, p).ok() == Some(*ni)))
                 };
                 let motions = script.motions.iter().filter(moves).count();
-                (name.clone(), motions, tr.moves.len() + tr.rots.len() + tr.scales.len() + tr.over.len())
+                (name, motions, tr.moves.len() + tr.rots.len() + tr.scales.len() + tr.over.len())
             })
             .collect();
         Report {
