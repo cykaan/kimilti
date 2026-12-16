@@ -403,6 +403,25 @@ fn energy_makes_motions_bigger_in_loud_parts() {
             "{script}: {quiet} {loud}"
         );
     }
+    // A motion that starts away from the rest place keeps its start; only its way gets shorter.
+    for (script, quiet, loud) in [
+        (
+            "top: git (0,1,0) (0,3,0), 0v..1v, git-gel, tekrar, coşku",
+            1.7,
+            3.0,
+        ),
+        (
+            "top: git (0,1,0) (0,3,0), 0v..1v, git-gel, davula, coşku",
+            1.7,
+            3.0,
+        ),
+    ] {
+        let (q, l) = peaks(script, Some(song.clone())).unwrap();
+        assert!(
+            (q - quiet).abs() < 0.05 && (l - loud).abs() < 0.05,
+            "{script}: {q} {l}"
+        );
+    }
     let (quiet, loud) = peaks("top: titre 1, coşku", Some(song.clone())).unwrap();
     assert!(quiet < 0.5 * loud, "{quiet} {loud}");
     let e = peaks("top: zıpla 1, coşku", None).unwrap_err();

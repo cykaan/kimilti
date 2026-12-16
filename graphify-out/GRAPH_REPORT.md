@@ -1,18 +1,18 @@
 # Graph Report - kimilti  (2026-12-16)
 
 ## Corpus Check
-- 34 files · ~44,992 words
+- 34 files · ~45,073 words
 - Verdict: corpus is large enough that graph structure adds value.
 - Unclassified: 34 file(s) not represented in the graph (top: .glb 11, .kimilti 7, .kpr 7)
 - WARNING: 34 of 110 files seen (31%) have no supported extractor and are missing from this graph entirely. It may look complete while representing only part of the codebase.
 
 ## Summary
-- 472 nodes · 1273 edges · 22 communities (16 shown, 6 thin omitted)
+- 472 nodes · 1275 edges · 22 communities (16 shown, 6 thin omitted)
 - Extraction: 89% EXTRACTED · 11% INFERRED · 0% AMBIGUOUS · INFERRED: 144 edges (avg confidence: 0.68)
 - Token cost: 0 input · 0 output
 
 ## Graph Freshness
-- Built from commit: `7014d2a2`
+- Built from commit: `2cd161b5`
 - Run `git rev-parse HEAD` and compare to check if the graph is stale.
 - Run `graphify update .` after code changes (no API cost).
 
@@ -28,8 +28,8 @@
 - with
 - credit.rs
 - bug.yml
-- Ease
-- lib.rs
+- act.rs
+- Curve
 - build.rs
 - main.rs
 - main
@@ -69,8 +69,8 @@
 ## Communities (22 total, 6 thin omitted)
 
 ### Community 0 - "V3"
-Cohesion: 0.11
-Nodes (40): about(), active(), Aim, Curve, face_rotation(), Seg, shake(), walk_offset() (+32 more)
+Cohesion: 0.10
+Nodes (41): about(), active(), Aim, catmull_rom(), Curve, face_rotation(), Seg, shake() (+33 more)
 
 ### Community 1 - "tests/anim.rs"
 Cohesion: 0.11
@@ -112,11 +112,11 @@ Nodes (6): generator(), made_with(), Gif, index(), lzw(), palette()
 Cohesion: 0.18
 Nodes (10): description, label, body, attributes, type, validations, description, labels (+2 more)
 
-### Community 11 - "Ease"
+### Community 11 - "act.rs"
 Cohesion: 0.18
 Nodes (10): Ease, Bounce, Hop, In, Linear, Out, Pulse, Smooth (+2 more)
 
-### Community 12 - "lib.rs"
+### Community 12 - "Curve"
 Cohesion: 0.21
 Nodes (10): Report, Song, follow_energy(), follow_hits(), grown(), ISO_VIEW, liveliness(), Options (+2 more)
 
@@ -129,27 +129,27 @@ Cohesion: 0.39
 Nodes (5): Fail, HELP, main(), read_input(), run()
 
 ### Community 21 - "src/anim.rs"
-Cohesion: 0.11
-Nodes (32): add_gaits(), AimTarget, Node, Point, box_through(), catmull_rom(), climb_curve(), expand_walk() (+24 more)
+Cohesion: 0.12
+Nodes (31): add_gaits(), AimTarget, Node, Point, box_through(), climb_curve(), expand_walk(), find_node() (+23 more)
 
 ## Knowledge Gaps
-- **25 isolated node(s):** `Node`, `Linear`, `Smooth`, `In`, `Out` (+20 more)
+- **25 isolated node(s):** `Node`, `Curve`, `Linear`, `Smooth`, `In` (+20 more)
   These have ≤1 connection - possible missing edges or undocumented components. (Counts symbols only; 131 node(s) total have ≤1 connection when file, concept and rationale nodes are included.)
 - **6 thin communities (<3 nodes) omitted from report** — run `graphify query` to explore isolated nodes.
 
 ## Suggested Questions
 _Questions this graph is uniquely positioned to answer:_
 
-- **Why does `V3` connect `V3` to `tests/anim.rs`, `Glb`, `lang.rs`, `lib.rs`, `src/anim.rs`?**
+- **Why does `V3` connect `V3` to `tests/anim.rs`, `Glb`, `lang.rs`, `Curve`, `src/anim.rs`?**
   _High betweenness centrality (0.130) - this node is a cross-community bridge._
 - **Are the 41 inferred relationships involving `V3` (e.g. with `about()` and `Aim`) actually correct?**
   _`V3` has 41 INFERRED edges - model-reasoned connections that need verification._
-- **What connects `Node`, `Linear`, `Smooth` to the rest of the system?**
+- **What connects `Node`, `Curve`, `Linear` to the rest of the system?**
   _25 weakly-connected nodes found - possible documentation gaps or missing edges._
 - **Should `V3` be split into smaller, more focused modules?**
-  _Cohesion score 0.11002331002331002 - nodes in this community are weakly interconnected._
+  _Cohesion score 0.10443307757885763 - nodes in this community are weakly interconnected._
 - **Why does `Glb` connect `src/anim.rs` to `V3`, `credit.rs`, `Glb`, `tests/anim.rs`?**
-  _High betweenness centrality (0.075) - this node is a cross-community bridge._
+  _High betweenness centrality (0.076) - this node is a cross-community bridge._
 - **Are the 7 inferred relationships involving `plan()` (e.g. with `.at()` and `climb_errors_and_warnings()`) actually correct?**
   _`plan()` has 7 INFERRED edges - model-reasoned connections that need verification._
 - **Should `tests/anim.rs` be split into smaller, more focused modules?**

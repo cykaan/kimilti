@@ -294,15 +294,13 @@ fn follow_hits(
     Ok(out)
 }
 
-/// A motion made `g` times as big.
+/// A motion made `g` times as big: it starts where it did and goes `g` times as far.
 fn grown(kind: &lang::Kind, g: f64) -> lang::Kind {
+    let far = |a: math::V3, b: math::V3| math::add(a, math::scale(math::sub(b, a), g));
     match kind {
-        lang::Kind::Move(a, b) => lang::Kind::Move(math::scale(*a, g), math::scale(*b, g)),
-        lang::Kind::Rotate(ax, a, b) => lang::Kind::Rotate(*ax, a * g, b * g),
-        lang::Kind::Scale(a, b) => lang::Kind::Scale(
-            a.map(|v| 1.0 + (v - 1.0) * g),
-            b.map(|v| 1.0 + (v - 1.0) * g),
-        ),
+        lang::Kind::Move(a, b) => lang::Kind::Move(*a, far(*a, *b)),
+        lang::Kind::Rotate(ax, a, b) => lang::Kind::Rotate(*ax, *a, a + (b - a) * g),
+        lang::Kind::Scale(a, b) => lang::Kind::Scale(*a, far(*a, *b)),
         lang::Kind::Hop(h) => lang::Kind::Hop(h * g),
         lang::Kind::Shake(a) => lang::Kind::Shake(a * g),
         other => other.clone(),
