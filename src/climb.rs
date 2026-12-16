@@ -163,6 +163,38 @@ impl Leg {
     pub fn length(&self) -> f64 {
         len(sub(self.foot, self.hip))
     }
+
+    /// Hip and knee angles in degrees (positive swings forward) that put the sole at `target`,
+    /// seen from the side.
+    pub fn angles(&self, front: V3, target: V3) -> (f64, f64) {
+        // Side view: forward, up.
+        let side = |a: V3, b: V3| {
+            let d = sub(b, a);
+            (dot(d, front), d[1])
+        };
+        let angle = |(x, y): (f64, f64)| y.atan2(x);
+        let size = |(x, y): (f64, f64)| x.hypot(y);
+        let wrap = |a: f64| {
+            let d = a.to_degrees();
+            d - 360.0 * (d / 360.0).round()
+        };
+        let want = side(self.hip, target);
+        let Some(knee) = self.knee else {
+            return (wrap(angle(want) - angle(side(self.hip, self.foot))), 0.0);
+        };
+        let (upper, lower) = (side(self.hip, knee), side(knee, self.foot));
+        let (a, b) = (size(upper), size(lower));
+        if a < 1e-9 || b < 1e-9 {
+            return (0.0, 0.0);
+        }
+        let d = size(want).clamp((a - b).abs() + 1e-6 * a, a + b);
+        let open = ((a * a + d * d - b * b) / (2.0 * a * d)).clamp(-1.0, 1.0);
+        let thigh = angle(want) + open.acos();
+        let (wx, wy) = (d * angle(want).cos(), d * angle(want).sin());
+        let shin = (wy - a * thigh.sin()).atan2(wx - a * thigh.cos());
+        let hip = wrap(thigh - angle(upper));
+        (hip, wrap(shin - angle(lower) - hip.to_radians()))
+    }
 }
 
 /// A planted foot: on the ground at `at` from cycle `land` to cycle `lift`.
@@ -394,33 +426,7 @@ impl Gait {
             Some(inv) => m_point(&inv, self.foot(k, u.clamp(0.0, 1.0) * self.cycles)),
             None => leg.foot,
         };
-        // Side view: forward, up.
-        let side = |a: V3, b: V3| {
-            let d = sub(b, a);
-            (dot(d, self.front), d[1])
-        };
-        let angle = |(x, y): (f64, f64)| y.atan2(x);
-        let size = |(x, y): (f64, f64)| x.hypot(y);
-        let wrap = |a: f64| {
-            let d = a.to_degrees();
-            d - 360.0 * (d / 360.0).round()
-        };
-        let want = side(leg.hip, target);
-        let Some(knee) = leg.knee else {
-            return (wrap(angle(want) - angle(side(leg.hip, leg.foot))), 0.0);
-        };
-        let (upper, lower) = (side(leg.hip, knee), side(knee, leg.foot));
-        let (a, b) = (size(upper), size(lower));
-        if a < 1e-9 || b < 1e-9 {
-            return (0.0, 0.0);
-        }
-        let d = size(want).clamp((a - b).abs() + 1e-6 * a, a + b);
-        let open = ((a * a + d * d - b * b) / (2.0 * a * d)).clamp(-1.0, 1.0);
-        let thigh = angle(want) + open.acos();
-        let (wx, wy) = (d * angle(want).cos(), d * angle(want).sin());
-        let shin = (wy - a * thigh.sin()).atan2(wx - a * thigh.cos());
-        let hip = wrap(thigh - angle(upper));
-        (hip, wrap(shin - angle(lower) - hip.to_radians()))
+        leg.angles(self.front, target)
     }
 }
 

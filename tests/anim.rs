@@ -1389,3 +1389,259 @@ fn climb_errors_and_warnings() {
         )
     );
 }
+
+/// A game figure: body on two-part legs, two-part arms and a head, every part a unit cube.
+/// Y-up file, front +X, so its right is +Z.
+const FIGURE: &str =
+    "figür govde: bacaklar=su ru, dizler=sb rb, kollar=sk rk, dirsekler=so ro, kafa=kafa\n";
+
+fn figure() -> Vec<u8> {
+    cubes(
+        &[
+            ("govde", [0.0, 2.0, 0.0]),
+            ("su", [0.0, 1.0, -0.5]),
+            ("ru", [0.0, 1.0, 0.5]),
+            ("sb", [0.0, 0.0, -0.5]),
+            ("rb", [0.0, 0.0, 0.5]),
+            ("sk", [0.0, 2.0, -1.0]),
+            ("rk", [0.0, 2.0, 1.0]),
+            ("so", [0.0, 1.0, -1.0]),
+            ("ro", [0.0, 1.0, 1.0]),
+            ("kafa", [0.0, 3.0, 0.0]),
+        ],
+        false,
+    )
+}
+
+/// World matrices of the figure's parts by name, `n + 1` times over the whole script, as baked.
+struct Played {
+    names: Vec<String>,
+    frames: Vec<Vec<M4>>,
+    seconds: f64,
+}
+
+impl Played {
+    fn new(script: &str, n: usize) -> Played {
+        let src = format!("{FIGURE}{script}");
+        let opts = Options {
+            frames: 0,
+            ..Options::default()
+        };
+        // Attached as `animate` does it, then planned again to look at any moment.
+        let out = animate(&figure(), &src, &opts).unwrap();
+        assert!(
+            out.report.warnings.is_empty(),
+            "{script}: {:?}",
+            out.report.warnings
+        );
+        let mut g = Glb::parse(&out.glb).unwrap();
+        g.json.as_object_mut().unwrap().remove("animations");
+        let (p, _) = plan(&g, &parse(&src).unwrap(), false).unwrap();
+        Played {
+            names: p.nodes.iter().map(|n| n.name.clone()).collect(),
+            frames: (0..=n)
+                .map(|i| p.world_at(p.duration * i as f64 / n as f64))
+                .collect(),
+            seconds: p.duration,
+        }
+    }
+
+    fn at(&self, frame: usize, part: &str, p: V3) -> V3 {
+        let i = self.names.iter().position(|n| n == part).unwrap();
+        m_point(&self.frames[frame][i], p)
+    }
+}
+
+const SOLE: V3 = [0.5, 0.0, 0.5];
+const PARTS: [&str; 10] = [
+    "govde", "su", "ru", "sb", "rb", "sk", "rk", "so", "ro", "kafa",
+];
+
+#[test]
+fn every_move_is_smooth_stays_above_the_floor_and_comes_back() {
+    for a in kimilti::act::ACTIONS {
+        let verb = a.names[0];
+        let n = 400;
+        let p = Played::new(&format!("govde: {verb}"), n);
+        assert!(
+            (p.seconds - a.seconds).abs() < 1e-9,
+            "{verb}: {}",
+            p.seconds
+        );
+        let rest = |part: &str| p.at(0, part, SOLE);
+        let mut moved = 0.0f64;
+        for i in 0..=n {
+            for part in PARTS {
+                for c in 0..8 {
+                    let q = [c & 1, c >> 1 & 1, c >> 2 & 1].map(|b| b as f64);
+                    let w = p.at(i, part, q);
+                    // Shins this fat tip over their edges; their soles are checked below.
+                    if !part.ends_with('b') {
+                        assert!(w[1] > -0.06, "{verb} #{i}: {part} in the floor {w:?}");
+                    }
+                    if i > 0 {
+                        let d = len(sub(w, p.at(i - 1, part, q)));
+                        let speed = d * n as f64 / p.seconds;
+                        // A sword arm is the fastest, at about 60 (25 m/s for a figure of human size).
+                        assert!(speed < 80.0, "{verb} #{i}: {part} jumps, {speed}/s");
+                        moved = moved.max(len(sub(w, p.at(0, part, q))));
+                    }
+                }
+            }
+            for shin in ["sb", "rb"] {
+                let s = p.at(i, shin, SOLE);
+                assert!(s[1] > -0.06, "{verb} #{i}: {shin} {s:?}");
+            }
+        }
+        assert!(moved > 0.1, "{verb} moves");
+        // Ends standing as it began, at most further along; only dying stays down.
+        for part in PARTS {
+            let d = sub(p.at(n, part, SOLE), rest(part));
+            if a.stays() {
+                assert!(p.at(n, "kafa", [0.5, 0.5, 0.5])[1] < 0.8, "lies down");
+            } else {
+                let far = a.travel.unwrap_or(0.0) * 2.0;
+                assert!(close(d, [far, 0.0, 0.0]), "{verb}: {part} off by {d:?}");
+            }
+        }
+    }
+}
+
+#[test]
+fn standing_feet_do_not_slide_in_a_move() {
+    // Feet that stay on the ground all through, for each move done on the spot.
+    for (verb, feet) in [
+        ("bekle", &["sb", "rb"][..]),
+        ("vur", &["sb", "rb"]),
+        ("savur", &["sb", "rb"]),
+        ("tekme", &["sb"]),
+        ("tekme, sol", &["rb"]),
+        ("savun", &["sb", "rb"]),
+        ("sarsıl", &["sb", "rb"]),
+        ("çömel", &["sb", "rb"]),
+        ("selamla", &["sb", "rb"]),
+        ("al", &["sb", "rb"]),
+    ] {
+        let p = Played::new(&format!("govde: {verb}"), 200);
+        for foot in feet {
+            for i in 0..=200 {
+                let d = len(sub(p.at(i, foot, SOLE), p.at(0, foot, SOLE)));
+                assert!(d < 0.03, "{verb} #{i}: {foot} slides {d}");
+            }
+        }
+    }
+}
+
+#[test]
+fn leaps_and_rolls_go_where_they_are_sent() {
+    // Onto a ledge 1 high and to the side: turns to face it, flies over, lands on both feet.
+    let p = Played::new("govde: atla (0,1,4), yükseklik=1.5", 300);
+    let air = (0..=300)
+        .filter(|&i| ["sb", "rb"].iter().all(|f| p.at(i, f, SOLE)[1] > 0.05))
+        .filter(|&i| p.at(i, "govde", SOLE)[2] < 4.4)
+        .count();
+    assert!(air > 60, "in the air: {air}");
+    let end = p.at(300, "govde", [0.5, 0.0, 0.5]);
+    assert!(close(end, [0.5, 3.0, 4.5]), "{end:?}");
+    let front = sub(
+        p.at(300, "govde", [1.0, 0.5, 0.5]),
+        p.at(300, "govde", [0.0, 0.5, 0.5]),
+    );
+    assert!(close(front, [0.0, 0.0, 1.0]), "{front:?}");
+    // A roll goes head over heels.
+    let p = Played::new("govde: yuvarlan (3,0,0)", 200);
+    let upside = (0..=200)
+        .any(|i| p.at(i, "govde", [0.5, 1.0, 0.5])[1] < p.at(i, "govde", [0.5, 0.0, 0.5])[1] - 0.5);
+    assert!(upside);
+    assert!(close(p.at(200, "govde", [0.0; 3]), [3.0, 2.0, 0.0]));
+}
+
+#[test]
+fn moves_mirror_follow_on_and_loop() {
+    // The left-handed punch is the mirror image of the right-handed one.
+    let (r, l) = (
+        Played::new("govde: vur", 60),
+        Played::new("govde: vur, sol", 60),
+    );
+    for i in 0..=60 {
+        let (a, b) = (
+            r.at(i, "ro", [1.0, 0.0, 1.0]),
+            l.at(i, "so", [1.0, 0.0, 0.0]),
+        );
+        assert!(close(a, [b[0], b[1], 1.0 - b[2]]), "#{i}: {a:?} {b:?}");
+    }
+    let reach = (0..=60).map(|i| r.at(i, "ro", SOLE)[0]).fold(0.0, f64::max);
+    assert!(reach > 2.0, "the fist goes out: {reach}");
+    // After walking round to +Z, a punch goes that way from where the walk ended.
+    let p = Played::new(
+        "govde: yürü yol (0,0,0) (3,0,0) (3,0,3), 0..3\ngovde: vur, 3..3.6, devam",
+        360,
+    );
+    let fist = p.at(327, "ro", SOLE);
+    assert!(fist[2] > 4.5 && (fist[0] - 3.5).abs() < 1.2, "{fist:?}");
+    // Idle breathes a whole number of times, so the clip loops; and it is slow.
+    let p = Played::new("süre 7\ngovde: bekle", 700);
+    let low = (1..700)
+        .filter(|&i| {
+            let y = |i: usize| p.at(i, "govde", [0.5, 0.0, 0.5])[1];
+            y(i) < y(i - 1) && y(i) <= y(i + 1)
+        })
+        .count();
+    assert_eq!(low, 2);
+    // Repeating plays it again and again.
+    let p = Played::new("süre 1.2\ngovde: vur, tekrar", 120);
+    for part in PARTS {
+        assert!(close(p.at(30, part, SOLE), p.at(90, part, SOLE)));
+    }
+}
+
+#[test]
+fn figure_line_names_the_parts_once() {
+    let long = parse("govde: vur, bacaklar=su ru, dizler=sb rb, kollar=sk rk, dirsekler=so ro, kafa=kafa\ngovde: yürü, 1..2, bacaklar=su ru, dizler=sb rb, kollar=sk rk, dirsekler=so ro").unwrap();
+    for src in [
+        format!("\n{FIGURE}govde: vur\ngovde: yürü, 1..2"),
+        "govde: punch\ngovde: walk, 1..2\nfigure govde: legs=su ru, knees=sb rb, arms=sk rk, elbows=so ro, head=kafa".into(),
+    ] {
+        let s = parse(&src).unwrap();
+        for (a, b) in s.motions.iter().zip(&long.motions) {
+            assert_eq!(a.kind, b.kind);
+            assert_eq!((a.start, a.end), (b.start, b.end));
+        }
+    }
+    // In clips too; parts given on the line itself win.
+    let s = parse(&format!("{FIGURE}klip a\ngovde: yürü, bacaklar=x y")).unwrap();
+    let Kind::Walk(w) = &s.clips[0].1.motions[0].kind else {
+        panic!()
+    };
+    assert_eq!(
+        (w.legs.join(" "), w.knees.len(), w.arms.len()),
+        ("x y".into(), 0, 2)
+    );
+    for (src, want) in [
+        ("figür govde", "takes a body"),
+        ("figür govde: kuyruk=k", "unknown part"),
+        ("figür govde: dizler=a b", "need bacaklar"),
+        ("figür a: kafa=b\nfigür a: kafa=c\na: vur", "twice"),
+        ("govde: vur 3", "on the spot"),
+        ("govde: atla 3 4", "optional distance"),
+        ("govde: vur, yumuşak", "has its own"),
+        ("govde: vur, git-gel", "comes back by itself"),
+        ("govde: vur, yükseklik=2", "unknown option"),
+    ] {
+        let e = parse(src).unwrap_err();
+        assert!(e.contains(want), "{src}: {e}");
+    }
+    // Going down takes knees: say so instead of just leaning.
+    let g = Glb::parse(&figure()).unwrap();
+    let warns = |s: &str| plan(&g, &parse(s).unwrap(), false).unwrap().1.join(" ");
+    for verb in ["çömel", "atla", "al"] {
+        let w = warns(&format!("govde: {verb}, bacaklar=su ru"));
+        assert!(w.contains("dizler="), "{verb}: {w}");
+    }
+    assert_eq!(warns("govde: vur, bacaklar=su ru"), "");
+    assert_eq!(warns("govde: çömel, bacaklar=su ru, dizler=sb rb"), "");
+    // A figure with no limbs named still plays its body's part.
+    let g = Glb::parse(&figure()).unwrap();
+    let (p, _) = plan(&g, &parse("govde: sarsıl").unwrap(), false).unwrap();
+    assert!(len(sub(p.local_at(0, 0.1).0, [0.0, 2.0, 0.0])) > 0.05);
+}

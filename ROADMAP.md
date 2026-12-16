@@ -19,6 +19,10 @@
 - [x] Davula uyma: `davula` — hareket şarkının her bas davul vuruşunda, vuruşun gücüyle
 - [x] İskelet zinciri: `bağla çocuk -> ebeveyn`; ölçekli parçalarda bükülme (shear) olmadan, menteşeler parçanın kendi şekline göre
 - [x] Merdiven ve eğim: yolun yüksekliği zemin olur, `basamak=` ile basamaklar; ayaklar bastığı yerde kaymadan durur, gövde dik kalır
+- [x] Oyun karakteri: `figür` satırı ve tek kelimelik 12 hareket (`bekle`, `vur`, `savur`, `tekme`, `savun`, `sarsıl`, `öl`, `çömel`, `atla`, `yuvarlan`, `selamla`, `al`)
 
 ## Sırada (fikirler)
-1. **Şarkının bölümleri** — nakarat ve sakin kısımları bulup hareketi ona göre büyütüp küçültme; ses dosyasını önizleme videosuna ekleme.
+1. **Hareketleri üst üste bindirme** — yürürken vurma, koşarken savurma: kollar bir hareketi, bacaklar ötekini yapar.
+2. **Dört ayaklılar ve yaratıklar** — at, kurt: yürüyüş, koşu, saldırı.
+3. **Daha çok karakter hareketi** — yan yürüme, geri yürüme, nişan alma, tırmanma, yüzme.
+4. **Şarkının bölümleri** — nakarat ve sakin kısımları bulup hareketi ona göre büyütüp küçültme; ses dosyasını önizleme videosuna ekleme.
