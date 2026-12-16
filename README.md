@@ -48,7 +48,7 @@ Measured on 14 December 2026, release build, one 2.3 GHz cloud CPU core:
 | --- | --- |
 | The room above: door, fan, ball, table ([`oda.kpr`](examples/oda.kpr)) | animated in **4 ms**, a 51 KB `.glb` |
 | Same, with the looping GIF preview | **215 ms**, a 159 KB GIF that opens on any phone |
-| The whole program | **0.95 MB**, one file, nothing else to install |
+| The whole program | **1.0 MB**, one file, nothing else to install |
 | Same input twice | the same bytes, every time |
 
 ## What it moves
@@ -61,12 +61,16 @@ Measured on 14 December 2026, release build, one 2.3 GHz cloud CPU core:
   weights are worked out for you.
 - **Walking and running.** `yürü` and `koş` on a straight line or a curved path: legs step,
   knees bend, arms swing against the legs, and a walk eases into a run without a jolt.
+- **Up stairs and down ramps.** The path's heights are the ground: `basamak=0.18` makes it a
+  staircase, and each foot lands on its step and stays there.
 - **To the music.** Write times in beats (`0v..1v`), or give it a song: `--muzik song.mp3` and
   kımıltı finds the tempo and the first beat itself. `davula` follows the kick drum, hit by hit.
 - **Ready-made moves.** `zıpla`, `salla`, `titre`, `nabız`: one word each.
 - **Cameras.** Move a camera, make it look at a car (`bak araba`), preview through its eyes.
 - **Several clips in one file.** `klip bekle`, `klip selamla`: the game engine plays the one it
   wants.
+
+![A figure climbs a staircase step by step, crosses the landing and walks down a ramp](examples/merdiven.gif)
 
 | Walk to run | To the beat | Ready-made moves |
 | --- | --- | --- |

@@ -95,6 +95,18 @@ pub enum Kind {
     Walk(Box<Walk>),
     /// Knee or elbow bend of a walk (made by `yürü`, not written directly).
     Bend(Bend),
+    /// Hip or knee of a walk over uneven ground (made by `yürü`, not written directly).
+    Step(Step),
+}
+
+/// A leg part reaching for its footholds on uneven ground.
+#[derive(Debug, Clone, PartialEq)]
+pub struct Step {
+    pub axis: V3,
+    /// Which leg: 0 or 1.
+    pub leg: usize,
+    /// The lower leg (turning at the knee) rather than the upper one.
+    pub lower: bool,
 }
 
 /// How a knee or elbow bends over a walk: `u` runs 0..1 over the whole walk.
@@ -147,6 +159,10 @@ pub struct Walk {
     pub to: V3,
     /// Seconds per full stride (one step with each leg).
     pub stride: f64,
+    /// The script gave the stride; otherwise uneven ground picks its own.
+    pub stride_set: bool,
+    /// `basamak`: the climbing parts of the path are stairs with steps about this high.
+    pub rise: Option<f64>,
     /// Leg swing each way, in degrees.
     pub angle: f64,
     /// Arm swing each way; `None` = same as the legs.
@@ -653,6 +669,8 @@ impl Walk {
             elbow_angle: 25.0,
             to,
             stride: 1.0,
+            stride_set: false,
+            rise: None,
             angle: 25.0,
             arm_angle: None,
             bob: None,
@@ -759,6 +777,7 @@ fn walk_option(
                 ));
             }
             w.stride = s;
+            w.stride_set = true;
         }
         "aci" | "angle" | "swing" => w.angle = angle(v)?,
         "kol-aci" | "kolaci" | "arm-angle" => w.arm_angle = Some(angle(v)?),
@@ -768,6 +787,15 @@ fn walk_option(
                 return Err("yaylan/bob is how far the body dips; it cannot be negative".into());
             }
             w.bob = Some(b);
+        }
+        "basamak" | "basamaklar" | "merdiven" | "stairs" | "riser" => {
+            let r = num(v)?;
+            if r <= 0.0 {
+                return Err(format!(
+                    "basamak/stairs is the height of one step, like basamak=0.18; got '{v}'"
+                ));
+            }
+            w.rise = Some(r);
         }
         "yon" | "dir" | "direction" => w.dir = Some(axis(v)?),
         _ => return Ok(false),

@@ -18,7 +18,7 @@
 - [x] Müziğe göre zamanlama: vuruşla zaman (`4v`), `tempo`, `--muzik sarki.mp3|wav` ile tempo ve ilk vuruşu bulma (backbeat ile doğru tempo düzeyi), `kimilti tempo`
 - [x] Davula uyma: `davula` — hareket şarkının her bas davul vuruşunda, vuruşun gücüyle
 - [x] İskelet zinciri: `bağla çocuk -> ebeveyn`; ölçekli parçalarda bükülme (shear) olmadan, menteşeler parçanın kendi şekline göre
+- [x] Merdiven ve eğim: yolun yüksekliği zemin olur, `basamak=` ile basamaklar; ayaklar bastığı yerde kaymadan durur, gövde dik kalır
 
 ## Sırada (fikirler)
-1. **Merdiven ve eğim** — yürürken ayakların basamağa/eğime göre yükselmesi (yol noktalarının yüksekliğine göre).
-2. **Şarkının bölümleri** — nakarat ve sakin kısımları bulup hareketi ona göre büyütüp küçültme; ses dosyasını önizleme videosuna ekleme.
+1. **Şarkının bölümleri** — nakarat ve sakin kısımları bulup hareketi ona göre büyütüp küçültme; ses dosyasını önizleme videosuna ekleme.
