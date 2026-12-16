@@ -2268,6 +2268,14 @@ fn skeletons_play_the_moves() {
                 );
             }
         }
+        if a.steps.is_some() {
+            // Goes on as it began.
+            for bone in ["Head", "LeftHand", "RightForeArm", "LeftFoot", "RightFoot"] {
+                let (b, e) = (at(0, bone, o), at(120, bone, o));
+                assert!(length(b, e) < 1e-3, "{}: {bone} {b:?} {e:?}", a.names[0]);
+            }
+            continue;
+        }
         // It starts with its arms down at its sides, whatever pose it was made in.
         let (shoulder, hand) = (at(0, "LeftArm", o), at(0, "LeftHand", o));
         assert!(
@@ -2317,6 +2325,134 @@ fn skeletons_play_the_moves() {
         assert!(still > n, "{line}: stood still {still} of {}", 2 * n);
         let end = at(n, "Hips", o);
         assert!(length(end, [0.0, 1.0 + top, 4.0]) < 1e-3, "{end:?}");
+    }
+}
+
+/// Where a bone of the test skeleton is, `n + 1` times over the script.
+fn bones(script: &str, n: usize) -> impl Fn(usize, &str) -> V3 {
+    let opts = Options {
+        frames: 0,
+        ..Options::default()
+    };
+    let out = animate(
+        &skeleton("mixamorig:"),
+        &format!("figür adam: otomatik\n{script}"),
+        &opts,
+    )
+    .unwrap();
+    assert!(out.report.warnings.is_empty(), "{:?}", out.report.warnings);
+    let (names, frames) = replay(&out.glb, n);
+    move |i, bone| {
+        // It has no bone for its right hand: that is the end of its forearm.
+        let (bone, p) = match bone {
+            "RightHand" => ("RightForeArm", [-24.0, 0.0, 0.0]),
+            _ => (bone, [0.0; 3]),
+        };
+        let k = names
+            .iter()
+            .position(|n| n.ends_with(&format!(":{bone}")))
+            .unwrap();
+        m_point(&frames[i][k], p)
+    }
+}
+
+#[test]
+fn steps_back_and_aside_keep_planted_feet_and_the_way_it_faces() {
+    let n = 2000;
+    for (line, to) in [
+        ("gerile 2", [0.0, 0.0, -2.0]),
+        ("yanla 2", [-2.0, 0.0, 0.0]),
+        ("strafe 2, left", [2.0, 0.0, 0.0]),
+    ] {
+        let at = bones(&format!("adam: {line}"), n);
+        let (from, end) = (at(0, "Hips"), at(n, "Hips"));
+        assert!(len(sub(sub(end, from), to)) < 1e-3, "{line}: {end:?}");
+        let mut still = 0;
+        for i in 1..=n {
+            let (l, r) = (at(i, "LeftArm"), at(i, "RightArm"));
+            assert!(l[0] - r[0] > 0.2 && (l[2] - r[2]).abs() < 0.08, "{line}");
+            let mut planted = 0;
+            for foot in ["LeftFoot", "RightFoot"] {
+                let (a, b) = (at(i - 1, foot), at(i, foot));
+                planted += usize::from(len(sub(a, b)) < 1.5e-4);
+                assert!(b[1] > 0.07, "{line} #{i}: {foot} sinks to {b:?}");
+            }
+            still += usize::from(planted > 0);
+        }
+        assert!(still > n * 9 / 10, "{line}: {still} of {n}");
+    }
+    // On the way the figure faces, after a turn too.
+    let at = bones("adam: yürü (3,0,0), 0..2\nadam: gerile 2, 2..4, devam", 10);
+    let moved = sub(at(10, "Hips"), at(0, "Hips"));
+    assert!(
+        (moved[0] - 1.0).abs() < 1e-2 && moved[2].abs() < 1e-2,
+        "{moved:?}"
+    );
+}
+
+#[test]
+fn climbs_hand_over_hand() {
+    let n = 1000;
+    let at = bones("adam: tırman 3", n);
+    assert!((at(n, "Hips")[1] - at(0, "Hips")[1] - 3.0).abs() < 1e-3);
+    for i in n / 4..n * 3 / 4 {
+        // Always holding on by a hand and a foot at least.
+        for pair in [["LeftHand", "RightHand"], ["LeftFoot", "RightFoot"]] {
+            let slow = pair
+                .iter()
+                .map(|b| len(sub(at(i, b), at(i - 1, b))))
+                .fold(f64::MAX, f64::min);
+            assert!(slow < 5e-4, "#{i}: {pair:?} {slow}");
+        }
+    }
+}
+
+#[test]
+fn swims_lying_down() {
+    let at = bones("adam: yüz 3", 400);
+    assert!((at(400, "Hips")[2] - at(0, "Hips")[2] - 3.0).abs() < 1e-2);
+    for i in 0..=400 {
+        let (head, hips) = (at(i, "Head"), at(i, "Hips"));
+        assert!(head[2] - hips[2] > 0.4 && head[1] - hips[1] < 0.25);
+    }
+}
+
+#[test]
+fn aims_for_as_long_as_told_and_on_the_move() {
+    // Longer: up and down as fast as ever, steady in between.
+    let at = bones("adam: nişan-al, 0..6", 600);
+    let hand = |i| at(i, "RightHand");
+    let up = sub(hand(300), at(300, "RightArm"));
+    assert!(up[2] > 0.4 && up[1].abs() < 0.1, "{up:?}");
+    for i in 35..565 {
+        assert!(len(sub(hand(i), hand(300))) < 5e-3, "#{i}");
+    }
+    assert!(hand(0)[2] < 0.15 && hand(600)[2] < 0.15);
+    // While walking or stepping aside the legs do as they did.
+    for go in ["yürü (0,0,3), 0..4", "yanla 2, 0..4", "gerile 2, 0..4"] {
+        let plain = bones(&format!("adam: {go}"), 200);
+        let both = bones(&format!("adam: {go}\nadam: nişan-al, 1..3"), 200);
+        for i in 0..=200 {
+            for foot in ["LeftFoot", "RightFoot"] {
+                let off = len(sub(plain(i, foot), both(i, foot)));
+                assert!(off < 5e-3, "{go} #{i}: {foot} {off}");
+            }
+        }
+        let up = sub(both(100, "RightHand"), both(100, "RightArm"));
+        assert!(up[2] > 0.4, "{go}: {up:?}");
+    }
+}
+
+#[test]
+fn stepping_moves_take_a_distance() {
+    for (src, want) in [
+        ("govde: gerile (1,0,0)", "optional distance"),
+        ("govde: yanla 1 2", "optional distance"),
+        ("govde: tırman 0", "more than 0"),
+        ("govde: nişan-al 2", "on the spot"),
+    ] {
+        let e = parse(src).unwrap_err();
+        assert!(e.contains(want), "{src}: {e}");
     }
 }
 

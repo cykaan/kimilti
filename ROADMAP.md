@@ -24,7 +24,7 @@
 - [x] Üst üste bindirme: yürürken vurma, koşarken ya da havada savurma; bacaklar kendi işine devam eder
 - [x] Dört ayaklılar: at, kurt — `yürü`, `tırıs`, `koş` (dörtnal) ve `saldır`, `şahlan`, `ye`, `ulu`, `öl`...; rampa ve merdivende de ayaklar yere basar
 - [x] Hazır karakterler: `figür adam: otomatik` — iskeletli tek parça modeller (Mixamo vb.) bütün hareketleri oynar
+- [x] Aksiyon hareketleri: `nişan-al`, `ateş`, `gerile`, `yanla`, `tırman`, `yüz`; geri çekilirken ya da yanlarken ateş etme
 
 ## Sırada (fikirler)
-1. **Daha çok karakter hareketi** — yan yürüme, geri yürüme, nişan alma, tırmanma, yüzme.
-2. **Sesli önizleme** — şarkıyı önizleme videosuna ekleme.
+1. **Sesli önizleme** — şarkıyı önizleme videosuna ekleme.

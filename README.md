@@ -67,6 +67,9 @@ Measured on 14 December 2026, release build, one 2.3 GHz cloud CPU core:
   `savur`, `tekme`, `savun`, `sarsıl`, `çömel`, `atla`, `yuvarlan`, `selamla`, `al`, `öl` (idle,
   punch, slash, kick, block, hit, crouch, leap, roll, wave, pickup, die). Start a slash during a
   run or a leap and the arms do it while the legs carry on. Each is its own clip in one `.glb`.
+- **Moves for action games.** `nişan-al`, `ateş` (take aim, shoot), `gerile`, `yanla` (back up,
+  strafe, always facing ahead), `tırman` (climb), `yüz` (swim). In place for a game engine, or
+  `tırman 2` to go that far. Aim and shoot while backing away or strafing.
 - **Characters you already have.** One piece with a skeleton, from Mixamo or anywhere else:
   `figür adam: otomatik` finds the bones by their names and all the moves here work. Arms come
   down from any pose, feet stay level and still.
@@ -82,6 +85,10 @@ Measured on 14 December 2026, release build, one 2.3 GHz cloud CPU core:
   wants.
 
 ![Twelve moves of one game character, each written in one word](examples/karakter.gif)
+
+![Aiming, shooting, backing up, strafing, climbing and swimming](examples/macera.gif)
+
+![Strafes, shoots, climbs a ladder and walks along the top of the wall](examples/macera_tirman.gif)
 
 ![A one-piece character with a skeleton plays the ready-made moves](examples/iskelet.gif)
 

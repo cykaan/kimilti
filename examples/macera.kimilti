@@ -1,0 +1,66 @@
+zemin = box(8, 5, 0.1) | mat("zemin", color=(0.78, 0.78, 0.74)) | move(0.8, 0, -0.05)
+merdiven_sol = box(0.06, 0.06, 2.1) | mat("ahsap", color=(0.55, 0.38, 0.2)) | move(1.95, 0.4, 1.05)
+merdiven_sag = box(0.06, 0.06, 2.1) | mat("ahsap", color=(0.55, 0.38, 0.2)) | move(1.95, -0.4, 1.05)
+basamak1 = box(0.05, 0.8, 0.05) | mat("ahsap", color=(0.55, 0.38, 0.2)) | move(1.95, 0, 0.35)
+basamak2 = box(0.05, 0.8, 0.05) | mat("ahsap", color=(0.55, 0.38, 0.2)) | move(1.95, 0, 0.7)
+basamak3 = box(0.05, 0.8, 0.05) | mat("ahsap", color=(0.55, 0.38, 0.2)) | move(1.95, 0, 1.05)
+basamak4 = box(0.05, 0.8, 0.05) | mat("ahsap", color=(0.55, 0.38, 0.2)) | move(1.95, 0, 1.4)
+basamak5 = box(0.05, 0.8, 0.05) | mat("ahsap", color=(0.55, 0.38, 0.2)) | move(1.95, 0, 1.75)
+basamak6 = box(0.05, 0.8, 0.05) | mat("ahsap", color=(0.55, 0.38, 0.2)) | move(1.95, 0, 2.1)
+duvar = box(1.6, 1.6, 2.1) | mat("tas", color=(0.62, 0.6, 0.58)) | move(2.8, 0, 1.05)
+govde = box(0.26, 0.42, 0.66) | mat("mavi", color=(0.15, 0.45, 0.75)) | move(0, 0, 1.2)
+kafa = sphere(0.18) | mat("ten", color=(0.85, 0.68, 0.55)) | move(0, 0, 1.74)
+sol_uyluk = box(0.17, 0.17, 0.45) | mat("koyu", color=(0.2, 0.22, 0.26)) | move(0, 0.12, 0.645)
+sag_uyluk = box(0.17, 0.17, 0.45) | mat("koyu", color=(0.2, 0.22, 0.26)) | move(0, -0.12, 0.645)
+sol_baldir = box(0.15, 0.15, 0.42) | mat("gri", color=(0.6, 0.62, 0.66)) | move(0, 0.12, 0.21)
+sag_baldir = box(0.15, 0.15, 0.42) | mat("gri", color=(0.6, 0.62, 0.66)) | move(0, -0.12, 0.21)
+sol_kol = box(0.12, 0.12, 0.33) | mat("mavi", color=(0.15, 0.45, 0.75)) | move(0, 0.28, 1.365)
+sag_kol = box(0.12, 0.12, 0.33) | mat("mavi", color=(0.15, 0.45, 0.75)) | move(0, -0.28, 1.365)
+sol_on_kol = box(0.1, 0.1, 0.32) | mat("ten", color=(0.85, 0.68, 0.55)) | move(0, 0.28, 1.04)
+sag_on_kol = box(0.1, 0.1, 0.32) | mat("ten", color=(0.85, 0.68, 0.55)) | move(0, -0.28, 1.04)
+tabanca = box(0.07, 0.05, 0.22) | mat("celik", color=(0.25, 0.27, 0.3)) | move(0.04, -0.28, 0.8)
+camera("capraz", at=(5, -4.2, 2.1), target=(0.2, 0, 1), fov=32)
+camera("sahne", at=(-4, -6.5, 3.2), target=(1.2, 0, 1.6), fov=36)
+
+--- hareket ---
+# Macera oyunu hareketleri: nişan alma, geri ve yan yürüme, tırmanma, yüzme.
+# Sayı verilmeyen `gerile`, `yanla`, `tırman`, `yüz` yerinde döner (oyun motoru karakteri kendi
+# taşır); `yanla 2` gibi sayı verilince karakter o kadar yol alır.
+figür govde: bacaklar=sol_uyluk sag_uyluk, dizler=sol_baldir sag_baldir, kollar=sol_kol sag_kol, dirsekler=sol_on_kol sag_on_kol, kafa=kafa
+bağla tabanca -> sag_on_kol
+
+klip nişan_al
+govde: nişan-al
+
+klip ateş
+govde: ateş
+
+klip gerile
+govde: gerile
+
+klip yanla
+govde: yanla
+
+klip yanla_sol
+govde: yanla, sol
+
+klip tırman
+govde: tırman
+
+klip yüz
+govde: yüz
+
+# Geri çekilirken ateş eder: bacaklar geriler, kollar nişan alıp ateşler.
+klip gerile_ateş
+süre 2.7
+govde: gerile
+govde: ateş, 0.5..2.2
+
+# Yana kaçıp ateş eder, merdivene yürür, tırmanır, duvarın üstünde yürür.
+klip macera
+govde: yanla 1, 0..1.6, sol
+govde: yanla 1, 1.6..3.2, devam
+govde: ateş, 1.8..3
+govde: yürü (1.6,0,0), 3.2..5, devam
+govde: tırman 2.1, 5..9.4, devam
+govde: yürü (1.3,0,0), 9.4..10.9, devam
