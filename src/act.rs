@@ -66,6 +66,8 @@ pub struct Action {
     floats: bool,
     /// Sits: DROP runs from 0 (standing) to 1 (on the seat, whatever its height).
     pub sits: bool,
+    /// Goes down as deep as the thing it is for (`tut kutu`).
+    pub reaches: bool,
     keys: &'static [Key],
 }
 
@@ -104,6 +106,7 @@ const STILL: Action = Action {
     steps: None,
     floats: false,
     sits: false,
+    reaches: false,
     keys: &[],
 };
 
@@ -970,6 +973,54 @@ pub const ACTIONS: &[Action] = &[
         ..STILL
     },
     Action {
+        // Takes hold of a thing and comes up with it (its arms: see `anim::hold`).
+        names: &["tut", "hold", "take"],
+        seconds: 1.5,
+        reaches: true,
+        keys: &[
+            (
+                0.4,
+                &[
+                    (DROP, 0.74),
+                    (FWD, -0.12),
+                    (LEAN, 64.0),
+                    (NOD, -12.0),
+                    (r(SWING), 62.0),
+                    (l(SWING), 62.0),
+                    (r(ELBOW), 8.0),
+                    (l(ELBOW), 8.0),
+                ],
+            ),
+            (0.5, &[]),
+            (1.0, &[]),
+        ],
+        ..STILL
+    },
+    Action {
+        // Puts it down again.
+        names: &["birak", "put-down", "putdown", "drop"],
+        seconds: 1.5,
+        reaches: true,
+        keys: &[
+            (
+                0.5,
+                &[
+                    (DROP, 0.74),
+                    (FWD, -0.12),
+                    (LEAN, 64.0),
+                    (NOD, -12.0),
+                    (r(SWING), 62.0),
+                    (l(SWING), 62.0),
+                    (r(ELBOW), 8.0),
+                    (l(ELBOW), 8.0),
+                ],
+            ),
+            (0.6, &[]),
+            (1.0, &[]),
+        ],
+        ..STILL
+    },
+    Action {
         // Throws what it has in its hand.
         names: &["firlat", "throw"],
         seconds: 0.9,
@@ -1410,6 +1461,8 @@ pub(crate) struct Performer {
     pub shape: Vec<(Option<Joint>, V3)>,
     /// Height of the seat over the ground for a move that sits; 0 is the ground itself.
     pub seat: f64,
+    /// How deep it goes for what it takes or puts down (0..1).
+    pub low: f64,
     /// How long it has, in seconds.
     pub span: f64,
     /// How many times it does its thing.
@@ -1432,7 +1485,7 @@ pub(crate) struct Pose {
 }
 
 impl Performer {
-    fn side(&self) -> V3 {
+    pub(crate) fn side(&self) -> V3 {
         cross(self.front, [0.0, 1.0, 0.0])
     }
 
@@ -1597,7 +1650,7 @@ impl Performer {
     }
 
     /// Shoulder turn and elbow bend that bring a hand to a point (in the body's frame).
-    fn arm_to(&self, arm: &Arm, hand: V3) -> (Q, f64) {
+    pub(crate) fn arm_to(&self, arm: &Arm, hand: V3) -> (Q, f64) {
         let reaching = Leg {
             hip: arm.shoulder,
             knee: arm.elbow,
@@ -1658,6 +1711,11 @@ impl Performer {
         });
         let climbs = matches!(way, Some((Way::Up, ..)));
         let sat = p[DROP];
+        if action.reaches {
+            for c in [DROP, FWD, LEAN, NOD, r(SWING), l(SWING), r(ELBOW), l(ELBOW)] {
+                p[c] *= self.low;
+            }
+        }
         if action.sits {
             // Feet stay where they are; the hips go down, and back until the knees are square.
             let (down, back) = self.seat();

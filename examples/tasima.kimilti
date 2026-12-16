@@ -1,0 +1,44 @@
+zemin = box(7, 5, 0.1) | mat("zemin", color=(0.78, 0.78, 0.74)) | move(1.5, 0, -0.05)
+govde = box(0.26, 0.42, 0.66) | mat("yesil", color=(0.2, 0.55, 0.35)) | move(0, 0, 1.2)
+kafa = sphere(0.18) | mat("ten", color=(0.85, 0.68, 0.55)) | move(0, 0, 1.74)
+sol_uyluk = box(0.17, 0.17, 0.45) | mat("koyu", color=(0.2, 0.22, 0.26)) | move(0, 0.12, 0.645)
+sag_uyluk = box(0.17, 0.17, 0.45) | mat("koyu", color=(0.2, 0.22, 0.26)) | move(0, -0.12, 0.645)
+sol_baldir = box(0.15, 0.15, 0.42) | mat("gri", color=(0.6, 0.62, 0.66)) | move(0, 0.12, 0.21)
+sag_baldir = box(0.15, 0.15, 0.42) | mat("gri", color=(0.6, 0.62, 0.66)) | move(0, -0.12, 0.21)
+sol_kol = box(0.12, 0.12, 0.33) | mat("yesil", color=(0.2, 0.55, 0.35)) | move(0, 0.28, 1.365)
+sag_kol = box(0.12, 0.12, 0.33) | mat("yesil", color=(0.2, 0.55, 0.35)) | move(0, -0.28, 1.365)
+sol_on_kol = box(0.1, 0.1, 0.32) | mat("ten", color=(0.85, 0.68, 0.55)) | move(0, 0.28, 1.04)
+sag_on_kol = box(0.1, 0.1, 0.32) | mat("ten", color=(0.85, 0.68, 0.55)) | move(0, -0.28, 1.04)
+kutu = box(0.36, 0.4, 0.34) | mat("karton", color=(0.75, 0.58, 0.36)) | move(0.5, 0, 0.17)
+masa = box(0.5, 1, 0.45) | mat("ahsap", color=(0.55, 0.38, 0.2)) | move(2.85, 0, 0.225)
+kilic = box(0.9, 0.03, 0.05) | mat("celik", color=(0.7, 0.75, 0.8)) | move(0.75, -0.3, 0.025)
+top = sphere(0.1) | mat("kirmizi", color=(0.8, 0.15, 0.15)) | move(0.45, 0.3, 0.1)
+camera("capraz", at=(5.6, -5, 2.4), target=(1.5, 0, 0.75), fov=32)
+
+--- hareket ---
+# Eşya tutma: kutuyu alıp masaya koyar, kılıcı savurur, topu fırlatır.
+figür govde: bacaklar=sol_uyluk sag_uyluk, dizler=sol_baldir sag_baldir, kollar=sol_kol sag_kol, dirsekler=sol_on_kol sag_on_kol, kafa=kafa
+
+klip kutu_taşı
+govde: tut kutu, 0..1.5
+govde: yürü (2.35,0,0), 1.5..3.5, devam
+govde: bırak kutu, 3.5..5, devam, yükseklik=0.45
+
+klip kılıç
+govde: tut kilic, 0..1.5
+govde: savur, 1.6..2.5
+govde: savur, 2.6..3.5
+govde: bırak kilic, 3.6..5
+
+klip top_at
+govde: tut top, sol, 0..1.5
+govde: fırlat top (2.4,1.2,0), sol, 1.6..2.5
+
+# Oyun için: elinde kutuyla yerinde yürür, oturur.
+klip kutuyla_yürü, döngü
+govde: tut kutu, elde
+govde: yürü
+
+klip kılıçla_koş, döngü
+govde: tut kilic, elde
+govde: koş

@@ -15,6 +15,9 @@ use crate::rig::{Follow, Link};
 use serde_json::json;
 use std::sync::Arc;
 
+mod hold;
+use hold::Hold;
+
 /// One play of a motion on the timeline.
 #[derive(Debug, Clone)]
 struct Seg {
@@ -436,6 +439,8 @@ pub struct Plan {
     links: Vec<Link>,
     /// What a game wants to know about the clip, written beside it (`extras.kimilti`).
     info: serde_json::Value,
+    /// Things figures have in their hands.
+    holds: Vec<Hold>,
 }
 
 /// What the run did, for people and agents.
@@ -603,6 +608,7 @@ pub fn plan(glb: &Glb, script: &Script, zup: bool) -> Result<(Plan, Vec<String>)
         .motions
         .iter()
         .filter(|m| !matches!(m.repeat, Some(None)))
+        .filter(|m| !matches!(&m.kind, Kind::Act(a) if a.held))
     {
         let one = match &m.kind {
             Kind::Walk(w) => w.stride,
@@ -641,6 +647,8 @@ pub fn plan(glb: &Glb, script: &Script, zup: bool) -> Result<(Plan, Vec<String>)
     for m in &script.motions {
         match &m.kind {
             Kind::Walk(w) => motions.extend(expand_walk(glb, &nodes, m, w, script, duration, zup)?),
+            // In hand already: nothing to do for it.
+            Kind::Act(a) if a.held => {}
             Kind::Act(a) => motions.extend(expand_act(glb, &nodes, m, a, script, duration, zup)?),
             Kind::Beast(b) => motions.extend(expand_beast(&nodes, m, b, script, duration, zup)?),
             _ => motions.push(m.clone()),
@@ -986,7 +994,12 @@ pub fn plan(glb: &Glb, script: &Script, zup: bool) -> Result<(Plan, Vec<String>)
         tracks,
         links: Vec::new(),
         info: json!({"loop": script.looped, "speed": 0.0}),
+        holds: Vec::new(),
     };
+    plan.add_holds(glb, script, zup, &mut warnings)?;
+    if script.duration.is_none() {
+        plan.duration = plan.duration.max(plan.landed());
+    }
     if let Some(i) = plan.figure_info(glb, script, zup)? {
         for (k, v) in i {
             plan.info[k] = v;
@@ -1806,7 +1819,6 @@ fn floor_of(glb: &Glb, body: usize) -> Option<f64> {
     glb.json["nodes"][body]["extras"]["kimilti_floor"].as_f64()
 }
 
-/// A figure measured at rest, in the frame of its body's parent.
 /// Height of the seat a move sits on, in the scene's units: 0.45 if not told, or half a leg for a
 /// figure far from human size.
 fn seat_height(a: &Act, leg: f64) -> f64 {
@@ -1817,6 +1829,7 @@ fn seat_height(a: &Act, leg: f64) -> f64 {
     })
 }
 
+/// A figure measured at rest, in the frame of its body's parent.
 fn performer(
     glb: &Glb,
     nodes: &[Node],
@@ -1920,11 +1933,13 @@ fn performer(
             ));
         }
     }
-    Ok(Performer {
+    let floor = floor_of(glb, body).unwrap_or(rest.iter().map(|l| l.foot[1]).fold(lo[1], f64::min));
+    let mut who = Performer {
+        low: 1.0,
         action: a.action,
         left: a.left,
         front,
-        floor: floor_of(glb, body).unwrap_or(rest.iter().map(|l| l.foot[1]).fold(lo[1], f64::min)),
+        floor,
         legs: rest,
         arms: measured,
         hips,
@@ -1945,7 +1960,9 @@ fn performer(
         } else {
             0.0
         },
-    })
+    };
+    hold::bend(glb, nodes, a, &frame(body), &mut who)?;
+    Ok(who)
 }
 
 /// Turns a `yürü` line into the body's walk plus a swing for each leg and arm (script coordinates).
@@ -2119,7 +2136,7 @@ impl Plan {
         zup: bool,
     ) -> Result<Option<Vec<(&'static str, serde_json::Value)>>, String> {
         let figure = |m: &&Motion| match &m.kind {
-            Kind::Act(a) => !a.over,
+            Kind::Act(a) => !a.over && !a.held,
             Kind::Walk(w) => !w.legs.is_empty() || w.dir.is_some(),
             Kind::Beast(_) => true,
             _ => false,
@@ -2261,8 +2278,17 @@ impl Plan {
         if let Some(l) = self.links.iter().find(|l| l.bone == ni) {
             return self.linked(l, t);
         }
-        let Some((_, tr)) = self.tracks.iter().find(|(i, _)| *i == ni) else {
-            return (n.t, n.r, n.s);
+        if let Some(m) = self.held_at(ni, t) {
+            let up = n.parent.map(|p| self.world_of(p, t));
+            let back = up.and_then(|m| m_inverse(&m)).unwrap_or(M_ID);
+            return m_decompose(&m_mul(&back, &m));
+        }
+        let own = self.tracks.iter().find(|(i, _)| *i == ni);
+        let still = Track::default();
+        let tr = match own {
+            Some((_, tr)) => tr,
+            None if self.holds.is_empty() => return (n.t, n.r, n.s),
+            None => &still,
         };
         let mut a = M_ID;
         if let Some((seg, u)) = active(&tr.moves, t) {
@@ -2318,6 +2344,10 @@ impl Plan {
                     seg.pivot,
                 ));
             }
+        }
+        if let Some((w, q, pivot)) = self.held_turn(ni, t) {
+            let under = turning.map_or(QI, |(q, _)| q);
+            turning = Some((q_lerp(under, q, w), pivot));
         }
         if let Some((q, pivot)) = turning {
             let r = m_trs([0.0; 3], q, [1.0; 3]);
@@ -2450,6 +2480,7 @@ impl Plan {
                 ts.push(s.end - 1e-3);
             }
         }
+        ts.extend(self.held_times());
         ts.push(self.duration);
         ts.sort_by(f64::total_cmp);
         ts.dedup_by(|a, b| (*a - *b).abs() < 1e-6);

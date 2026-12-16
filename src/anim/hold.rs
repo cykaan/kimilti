@@ -1,0 +1,785 @@
+// SPDX-License-Identifier: MIT OR Apache-2.0
+// kımıltı (kimilti) — Copyright (C) 2026 Kaan (github.com/cykaan)
+//! Things a figure picks up, carries, puts down and throws (`tut`, `bırak`, `fırlat top`).
+//!
+//! A thing held in both hands goes with the body, and the hands stay on it whatever the body
+//! does. One held in one hand goes with that hand, so a sword swings with the arm.
+
+use super::*;
+
+/// From a figure's hand coming for a thing to the thing being let go of.
+#[derive(Debug)]
+pub(super) struct Hold {
+    body: usize,
+    pub(super) object: usize,
+    who: Performer,
+    both: bool,
+    /// The thing's middle, as it sees itself.
+    mid: V3,
+    hands: Vec<Hand>,
+    /// Starts reaching, has it, has it where it is carried.
+    start: f64,
+    grab: f64,
+    ready: f64,
+    /// Where it stands before (in the scene).
+    from: M4,
+    /// How it is carried: placed at rest in the scene (both hands), or as the hand sees it.
+    carry: M4,
+    /// One hand: the thing as the hand sees it as it is taken.
+    taken: M4,
+    end: Option<End>,
+}
+
+#[derive(Debug)]
+struct Hand {
+    /// Which arm of the figure.
+    k: usize,
+    /// Its parts, with the frame their turns are told in and the joint they turn about.
+    upper: (usize, M4, V3),
+    lower: Option<(usize, M4, V3)>,
+    /// Where it takes hold, on the thing itself.
+    grip: V3,
+}
+
+#[derive(Debug)]
+struct End {
+    start: f64,
+    let_go: f64,
+    done: f64,
+    /// Where it ends up (in the scene).
+    to: M4,
+    /// One hand: the thing as the hand sees it as it is let go.
+    given: M4,
+    flight: Option<Flight>,
+}
+
+#[derive(Debug)]
+struct Flight {
+    seconds: f64,
+    /// Downward pull, in the scene's units.
+    pull: f64,
+    from: M4,
+    /// Tumbles about this as it goes.
+    axis: V3,
+}
+
+/// What a move with a thing in it does.
+#[derive(Clone, Copy, PartialEq)]
+enum Doing {
+    Take,
+    Put,
+    Throw,
+}
+
+fn doing(a: &Act) -> Option<Doing> {
+    a.object.as_ref()?;
+    match ACTIONS[a.action].names[0] {
+        "tut" => Some(Doing::Take),
+        "birak" => Some(Doing::Put),
+        _ => Some(Doing::Throw),
+    }
+}
+
+fn smooth(t: f64, a: f64, b: f64) -> f64 {
+    let x = ((t - a) / (b - a).max(1e-9)).clamp(0.0, 1.0);
+    x * x * (3.0 - 2.0 * x)
+}
+
+/// Between two places of a thing, turning the short way about its own middle.
+fn mix(a: &M4, b: &M4, x: f64, mid: V3) -> M4 {
+    let ((_, q, s), (_, q1, s1)) = (m_decompose(a), m_decompose(b));
+    let at = lerp(m_point(a, mid), m_point(b, mid), x);
+    around(at, q_lerp(q, q1, x), lerp(s, s1, x), mid)
+}
+
+/// A thing with its middle at a point.
+fn around(at: V3, q: Q, s: V3, mid: V3) -> M4 {
+    m_trs(sub(at, q_rot(q, mul(s, mid))), q, s)
+}
+
+/// The shortest turn from one direction to another.
+fn turn_to(a: V3, b: V3) -> Q {
+    let axis = cross(a, b);
+    if len(axis) < 1e-9 {
+        return QI;
+    }
+    q_axis_angle(axis, dot(a, b).clamp(-1.0, 1.0).acos().to_degrees())
+}
+
+/// A thing's own box: its middle and half sizes as it sees itself, and those in the scene.
+struct Size {
+    mid: V3,
+    half: V3,
+    real: V3,
+}
+
+fn size(glb: &Glb, nodes: &[Node], i: usize) -> Option<Size> {
+    let back = m_inverse(&local_matrix(&nodes[i]))?;
+    let (lo, hi) = own_bounds(glb, nodes, i, &back)?;
+    let (_, _, s) = m_decompose(&rest_world(nodes, i));
+    let half = scale(sub(hi, lo), 0.5);
+    Some(Size {
+        mid: scale(add(lo, hi), 0.5),
+        half,
+        real: std::array::from_fn(|k| half[k] * s[k].abs()),
+    })
+}
+
+impl Size {
+    /// How far it reaches from its middle along `d` (in the scene), turned by `q`.
+    fn along(&self, q: Q, d: V3) -> f64 {
+        (0..3)
+            .map(|k| {
+                let mut e = [0.0; 3];
+                e[k] = self.real[k];
+                dot(q_rot(q, e), d).abs()
+            })
+            .sum()
+    }
+
+    /// Longest side first.
+    fn order(&self) -> [usize; 3] {
+        let mut o = [0, 1, 2];
+        o.sort_by(|&a, &b| self.real[b].total_cmp(&self.real[a]));
+        o
+    }
+
+    /// Too big for one hand, for a figure with legs this long.
+    fn wide(&self, leg: f64) -> bool {
+        2.0 * self.real[self.order()[1]] > 0.3 * leg
+    }
+
+    fn long(&self) -> bool {
+        let o = self.order();
+        self.real[o[0]] > 2.5 * self.real[o[1]]
+    }
+}
+
+fn thing(glb: &Glb, nodes: &[Node], a: &Act) -> Result<(usize, Size), String> {
+    let name = a.object.as_deref().unwrap_or_default();
+    let i = find_node(nodes, name)?;
+    let s = size(glb, nodes, i).ok_or(format!("'{name}' has no shape to take hold of"))?;
+    Ok((i, s))
+}
+
+/// Bends the figure just as deep as its arms need for a thing: not at all for one on a table,
+/// down to its heels for one on the ground.
+pub(super) fn bend(
+    glb: &Glb,
+    nodes: &[Node],
+    a: &Act,
+    home: &M4,
+    who: &mut Performer,
+) -> Result<(), String> {
+    let (take, at) = match doing(a) {
+        Some(Doing::Take) => (true, TAKE.0),
+        Some(Doing::Put) => (false, PUT.0),
+        _ => return Ok(()),
+    };
+    let unit = len(m_dir(home, [0.0, 1.0, 0.0]));
+    let (i, s) = thing(glb, nodes, a)?;
+    let world = rest_world(nodes, i);
+    let (_, q, _) = m_decompose(&world);
+    let half = s.along(q, [0.0, 1.0, 0.0]);
+    // Both hands take it by its sides, one from above.
+    let both = a.both.unwrap_or(s.wide(who.leg * unit));
+    let over = if both { 0.0 } else { half };
+    let high = if take {
+        let floor = m_point(home, [who.hips[0], who.floor, who.hips[2]])[1];
+        m_point(&world, s.mid)[1] + over - floor
+    } else {
+        a.height.unwrap_or(0.0) + half + over
+    };
+    let Some(arm) = who.arms.first() else {
+        return Ok(());
+    };
+    let (shoulder, joint) = (arm.shoulder, arm.elbow.unwrap_or(arm.hand));
+    let reach = 0.94 * (len(sub(joint, shoulder)) + len(sub(arm.hand, joint)));
+    // Somewhere in front of its feet.
+    let goal = add(
+        scale(who.front, dot(who.hips, who.front) + 0.5 * who.leg),
+        [0.0, who.floor + high / unit, 0.0],
+    );
+    let (mut lo, mut hi) = (0.0, 1.0);
+    for _ in 0..20 {
+        who.low = 0.5 * (lo + hi);
+        let v = sub(m_point(&who.pose(at).body, shoulder), goal);
+        // Seen from the side.
+        let far = dot(v, who.front).hypot(v[1]);
+        if v[1] > 0.0 && far > reach {
+            lo = who.low;
+        } else {
+            hi = who.low;
+        }
+    }
+    Ok(())
+}
+
+impl Hold {
+    /// How much a hand is on the thing rather than where the figure's move has it.
+    fn weight(&self, t: f64) -> f64 {
+        let on = smooth(t, self.start, self.grab);
+        let (end, off) = match &self.end {
+            Some(e) => (t >= e.start, 1.0 - smooth(t, e.let_go, e.done)),
+            None => (false, 1.0),
+        };
+        if self.both {
+            return if t < self.grab { on } else { off };
+        }
+        match &self.end {
+            Some(e) if end && e.flight.is_none() => {
+                if t < e.let_go {
+                    smooth(t, e.start, e.let_go)
+                } else {
+                    off
+                }
+            }
+            _ if t < self.grab => on,
+            _ => 1.0 - smooth(t, self.grab, self.ready),
+        }
+    }
+}
+
+impl Plan {
+    /// What the body has done to itself since rest, in the scene.
+    fn swept(&self, body: usize, t: f64) -> M4 {
+        let back = m_inverse(&rest_world(&self.nodes, body)).unwrap_or(M_ID);
+        m_mul(&self.world_of(body, t), &back)
+    }
+
+    /// Where a held thing is in the scene, from the moment it is first taken.
+    pub(super) fn held_at(&self, ni: usize, t: f64) -> Option<M4> {
+        let mut all = self.holds.iter().rev().filter(|h| h.object == ni);
+        let h = all.find(|h| h.grab <= t)?;
+        if let Some(e) = h.end.as_ref().filter(|e| t >= e.let_go) {
+            let Some(f) = &e.flight else {
+                return Some(e.to);
+            };
+            let x = ((t - e.let_go) / f.seconds).clamp(0.0, 1.0);
+            let mut m = mix(&f.from, &e.to, x, h.mid);
+            m[13] += 0.5 * f.pull * f.seconds * f.seconds * x * (1.0 - x);
+            let (_, q, s) = m_decompose(&m);
+            let q = q_mul(q_axis_angle(f.axis, -360.0 * x), q);
+            return Some(around(m_point(&m, h.mid), q, s, h.mid));
+        }
+        let put = h.end.as_ref().filter(|e| t > e.start && e.flight.is_none());
+        let rise = smooth(t, h.grab, h.ready);
+        let lower = put.map(|e| (e, smooth(t, e.start, e.let_go)));
+        if h.both {
+            let with = m_mul(&self.swept(h.body, t), &h.carry);
+            let m = if rise < 1.0 {
+                mix(&h.from, &with, rise, h.mid)
+            } else {
+                with
+            };
+            return Some(match lower {
+                Some((e, x)) => mix(&m, &e.to, x, h.mid),
+                None => m,
+            });
+        }
+        let mut m = mix(&h.taken, &h.carry, rise, h.mid);
+        if let Some((e, x)) = lower {
+            m = mix(&m, &e.given, x, h.mid);
+        }
+        Some(m_mul(&self.hand(h, t), &m))
+    }
+
+    /// The part a thing in one hand goes with.
+    fn hand(&self, h: &Hold, t: f64) -> M4 {
+        let hand = &h.hands[0];
+        self.world_of(hand.lower.as_ref().unwrap_or(&hand.upper).0, t)
+    }
+
+    /// Where a hand goes for its thing, in the scene.
+    fn goal(&self, h: &Hold, hand: &Hand, t: f64) -> V3 {
+        let on = |m: &M4| m_point(m, hand.grip);
+        if t < h.grab {
+            return on(&h.from);
+        }
+        if h.both {
+            return on(&self.held_at(h.object, t).unwrap_or(h.from));
+        }
+        // Coming up (or away) with the body from where it was.
+        let since = |m: &M4, then: f64| {
+            let back = m_inverse(&self.swept(h.body, then)).unwrap_or(M_ID);
+            m_point(&m_mul(&self.swept(h.body, t), &back), on(m))
+        };
+        match &h.end {
+            Some(e) if t >= e.let_go => since(&e.to, e.let_go),
+            Some(e) if t >= e.start => on(&e.to),
+            _ => since(&h.from, h.grab),
+        }
+    }
+
+    /// The turn an arm's part has from holding on to something: how much of it counts, the turn,
+    /// and what it turns about.
+    pub(super) fn held_turn(&self, ni: usize, t: f64) -> Option<(f64, Q, V3)> {
+        let of = |h: &Hand| h.upper.0 == ni || h.lower.as_ref().is_some_and(|l| l.0 == ni);
+        for h in self.holds.iter().rev().filter(|h| h.start <= t) {
+            let Some(hand) = h.hands.iter().find(|x| of(x)) else {
+                continue;
+            };
+            let w = h.weight(t);
+            if w <= 0.0 {
+                continue;
+            }
+            // In the frame the figure is measured in, as if its body had not moved.
+            let frame = self.nodes[h.body]
+                .parent
+                .map_or(M_ID, |p| rest_world(&self.nodes, p));
+            let back = m_inverse(&m_mul(&self.swept(h.body, t), &frame)).unwrap_or(M_ID);
+            let at = m_point(&back, self.goal(h, hand, t));
+            let (q, bend) = h.who.arm_to(&h.who.arms[hand.k], at);
+            let (q, (_, into, pivot)) = match &hand.lower {
+                Some(l) if l.0 == ni => (q_axis_angle(h.who.side(), bend), l),
+                _ => (q, &hand.upper),
+            };
+            let v = [q[0], q[1], q[2]];
+            let ax = scale(norm(m_dir(into, v)), len(v));
+            return Some((w, [ax[0], ax[1], ax[2], q[3]], *pivot));
+        }
+        None
+    }
+
+    /// Reads who takes what when out of the script, and works out how it is held.
+    pub(super) fn add_holds(
+        &mut self,
+        glb: &Glb,
+        script: &Script,
+        zup: bool,
+        warnings: &mut Vec<String>,
+    ) -> Result<(), String> {
+        let mut all: Vec<(&Motion, &Act, Doing)> = Vec::new();
+        for m in &script.motions {
+            if let Kind::Act(a) = &m.kind {
+                all.extend(doing(a).map(|d| (m, &**a, d)));
+            }
+        }
+        // What is in hand from the beginning comes first.
+        all.sort_by(|a, b| {
+            a.0.start
+                .total_cmp(&b.0.start)
+                .then(b.1.held.cmp(&a.1.held))
+        });
+        for (m, a, what) in all {
+            let body = find_node(&self.nodes, &m.node)?;
+            self.add_hold(glb, (m, a, what), body, zup, warnings)
+                .map_err(|e| format!("line {}: {e}", m.line))?;
+        }
+        for h in &self.holds {
+            let arms = h.hands.iter();
+            let arms = arms.flat_map(|h| [Some(h.upper.0), h.lower.as_ref().map(|l| l.0)]);
+            for i in arms.chain([Some(h.object)]).flatten() {
+                if !self.tracks.iter().any(|(k, _)| *k == i) {
+                    self.tracks.push((i, Track::default()));
+                }
+            }
+        }
+        Ok(())
+    }
+
+    fn add_hold(
+        &mut self,
+        glb: &Glb,
+        (m, a, what): (&Motion, &Act, Doing),
+        body: usize,
+        zup: bool,
+        warnings: &mut Vec<String>,
+    ) -> Result<(), String> {
+        let name = a.object.as_deref().unwrap_or_default();
+        let (object, size) = thing(glb, &self.nodes, a)?;
+        let mut up = Some(object);
+        while let Some(i) = up {
+            if i == body {
+                return Err(format!("'{name}' is a part of the figure itself"));
+            }
+            up = self.nodes[i].parent;
+        }
+        if a.repeats(m) {
+            return Err(format!("{} cannot repeat", a.verb));
+        }
+        let seg = self.tracks.iter().find(|(i, _)| *i == body);
+        let seg = seg.and_then(|(_, tr)| {
+            let mut all = tr.moves.iter().chain(&tr.over);
+            all.find(|s| s.line == m.line).map(|s| (s.start, s.end))
+        });
+        let (start, end) = seg.unwrap_or((m.start, m.start));
+        let part = |x: f64| start + (end - start) * x;
+        let open = self
+            .holds
+            .iter()
+            .rposition(|h| h.object == object && h.end.is_none());
+        if what == Doing::Take || open.is_none() {
+            if let Some(k) = open {
+                let who = &self.nodes[self.holds[k].body].name;
+                return Err(format!(
+                    "'{name}' is already held by '{who}'; bırak it first"
+                ));
+            }
+            let held = a.held || what != Doing::Take;
+            let when = if held {
+                // Before the beginning, so it is all in place.
+                [f64::NEG_INFINITY, f64::NEG_INFINITY, f64::NEG_INFINITY]
+            } else {
+                [start, part(TAKE.0), part(TAKE.1)]
+            };
+            self.take(glb, a, body, (object, &size), when, zup)?;
+            if !held {
+                self.check_reach(name, warnings, m.line);
+            }
+        }
+        if what == Doing::Take {
+            return Ok(());
+        }
+        let k = open.unwrap_or(self.holds.len() - 1);
+        if self.holds[k].body != body {
+            let who = &self.nodes[self.holds[k].body].name;
+            return Err(format!("'{name}' is held by '{who}', not '{}'", m.node));
+        }
+        if self.holds[k].both && what == Doing::Throw {
+            return Err(format!(
+                "'{name}' is held in both hands; take it in one to throw it: tut {name}, tek-el"
+            ));
+        }
+        let end = self.let_go(a, what, k, &size, (start, &part), zup);
+        self.holds[k].end = Some(end);
+        // Now that the hand knows where it goes: the thing as it sees it there.
+        let h = &self.holds[k];
+        let e = h.end.as_ref().expect("just set");
+        let back = m_inverse(&self.hand(h, e.let_go)).unwrap_or(M_ID);
+        let given = m_mul(&back, &e.to);
+        self.holds[k].end.as_mut().expect("just set").given = given;
+        if what == Doing::Put {
+            self.check_reach(name, warnings, m.line);
+        }
+        Ok(())
+    }
+
+    /// Warns when a hand does not get to where it takes (or leaves) its thing.
+    fn check_reach(&self, name: &str, warnings: &mut Vec<String>, line: usize) {
+        let h = self.holds.last().expect("just added");
+        let t = h.end.as_ref().map_or(h.grab, |e| e.let_go - 1e-6);
+        let frame = self.nodes[h.body]
+            .parent
+            .map_or(M_ID, |p| rest_world(&self.nodes, p));
+        let mut most = 0.0f64;
+        for hand in &h.hands {
+            let last = hand.lower.as_ref().unwrap_or(&hand.upper).0;
+            let back = m_inverse(&rest_world(&self.nodes, last)).unwrap_or(M_ID);
+            let own = m_point(&back, m_point(&frame, h.who.arms[hand.k].hand));
+            let at = m_point(&self.world_of(last, t), own);
+            most = most.max(len(sub(at, self.goal(h, hand, t))));
+        }
+        if most > 0.12 * h.who.leg * len(m_dir(&frame, [0.0, 1.0, 0.0])) {
+            let far = |p: V3| len([p[0], 0.0, p[2]]);
+            let place = h.end.as_ref().map_or(h.from, |e| e.to);
+            let hips = m_point(
+                &m_mul(&self.swept(h.body, h.start.max(0.0)), &frame),
+                h.who.hips,
+            );
+            let away = far(sub(m_decompose(&place).0, hips));
+            warnings.push(format!(
+                "line {line}: '{name}' is {away:.2} away, out of reach by {most:.2}; have the figure stand right in front of it"
+            ));
+        }
+    }
+
+    fn take(
+        &mut self,
+        glb: &Glb,
+        a: &Act,
+        body: usize,
+        (object, size): (usize, &Size),
+        [start, grab, ready]: [f64; 3],
+        zup: bool,
+    ) -> Result<(), String> {
+        if a.limbs.arms.is_empty() {
+            return Err("to hold something it needs arms; name them with kollar=/arms=".into());
+        }
+        let who = performer(glb, &self.nodes, body, a, zup)?;
+        let frame = |i: usize| {
+            let up = self.nodes[i].parent;
+            up.map_or(M_ID, |p| rest_world(&self.nodes, p))
+        };
+        let home = frame(body);
+        let unit = len(m_dir(&home, [0.0, 1.0, 0.0]));
+        let leg = who.leg * unit;
+        let both = a.both.unwrap_or(size.wide(leg)) && who.arms.len() > 1;
+        let (front, side) = (
+            norm(m_dir(&home, who.front)),
+            norm(m_dir(&home, who.side())),
+        );
+        let up = [0.0, 1.0, 0.0];
+        // As the thing stands when it is taken, and how it is turned as the figure sees it.
+        let taken = grab.max(0.0);
+        let from = match self.held_at(object, taken) {
+            Some(m) => m,
+            None => self.world_of(object, taken),
+        };
+        let (_, turned, s) = m_decompose(&from);
+        let faces = if grab.is_finite() {
+            heading(&self.swept(body, taken), front)
+        } else {
+            QI
+        };
+        let turned = q_mul([-faces[0], -faces[1], -faces[2], faces[3]], turned);
+        let shoulder = |k: usize| m_point(&home, who.arms[k].shoulder);
+        let arm = |k: usize| {
+            let joint = who.arms[k].elbow.unwrap_or(who.arms[k].hand);
+            let upper = len(sub(joint, who.arms[k].shoulder));
+            unit * (upper + len(sub(who.arms[k].hand, joint)))
+        };
+        let mut grips = Vec::new();
+        let carry;
+        if both {
+            // By its sides, level with the elbows, right in front of the belly.
+            let own = who.shape.iter().filter(|p| p.0.is_none());
+            let belly = own
+                .map(|p| dot(m_point(&home, p.1), front))
+                .fold(f64::MIN, f64::max);
+            let ahead = belly + 0.05 * leg + size.along(turned, front);
+            let hips = m_point(&home, who.hips);
+            let high = shoulder(0)[1] - 0.5 * arm(0);
+            let mid = add(
+                add(scale(front, ahead), scale(side, dot(hips, side))),
+                scale(up, high),
+            );
+            let m = m_trs([0.0; 3], turned, s);
+            let at = sub(mid, m_dir(&m, size.mid));
+            carry = m_trs(at, turned, s);
+            let back = [-turned[0], -turned[1], -turned[2], turned[3]];
+            let across = q_rot(back, side);
+            let out = (0..3)
+                .filter(|&k| across[k].abs() > 1e-9)
+                .map(|k| size.real[k] / across[k].abs())
+                .fold(f64::MAX, f64::min)
+                + 0.04 * leg;
+            for k in 0..2 {
+                let d = scale(across, out * who.arms[k].out);
+                let own: V3 = std::array::from_fn(|i| size.mid[i] + d[i] / s[i]);
+                grips.push((k, own));
+            }
+        } else {
+            let k = usize::from(!a.left).min(who.arms.len() - 1);
+            let hand = m_point(&home, who.arms[k].hand);
+            let [along, ..] = size.order();
+            let mut out = [0.0; 3];
+            let mut grip = size.mid;
+            let mut to = turned;
+            if let Some(p) = a.grip {
+                // Told where: a point of the scene as it was made.
+                let back = m_inverse(&rest_world(&self.nodes, object)).unwrap_or(M_ID);
+                grip = m_point(&back, to_file(p, zup));
+            }
+            if size.long() {
+                // By the end nearer to the hand, pointing ahead and down.
+                let mut e = [0.0; 3];
+                e[along] = 1.0;
+                let place = m_point(&self.swept(body, taken), hand);
+                let end = |x: f64| m_point(&from, add(size.mid, scale(e, x * size.half[along])));
+                let near = if a.grip.is_some() {
+                    (grip[along] - size.mid[along]).signum()
+                } else if grab.is_finite() {
+                    if len(sub(end(1.0), place)) < len(sub(end(-1.0), place)) {
+                        1.0
+                    } else {
+                        -1.0
+                    }
+                } else if end(1.0)[1] < end(-1.0)[1] {
+                    1.0
+                } else {
+                    -1.0
+                };
+                if a.grip.is_none() {
+                    grip[along] += near * 0.8 * size.half[along];
+                }
+                out[along] = -near;
+                let long = 1.8 * size.real[along];
+                let floor = m_point(&home, [0.0, who.floor, 0.0])[1];
+                let down = ((hand[1] - floor - 0.05 * leg) / long).clamp(-1.0, 0.5);
+                let way = add(scale(front, (1.0 - down * down).sqrt()), scale(up, -down));
+                to = q_mul(turn_to(norm(q_rot(turned, out)), way), turned);
+            } else if a.grip.is_none() {
+                // From above.
+                let back = [-turned[0], -turned[1], -turned[2], turned[3]];
+                let d = scale(q_rot(back, up), size.along(turned, up));
+                grip = std::array::from_fn(|i| size.mid[i] + d[i] / s[i]);
+            }
+            let m = m_trs([0.0; 3], to, s);
+            let at = sub(hand, m_dir(&m, grip));
+            let last = a.limbs.elbows.get(k).unwrap_or(&a.limbs.arms[k]);
+            let last = find_node(&self.nodes, last)?;
+            let back = m_inverse(&rest_world(&self.nodes, last)).unwrap_or(M_ID);
+            carry = m_mul(&back, &m_trs(at, to, s));
+            grips.push((k, grip));
+        }
+        let mut hands = Vec::new();
+        for (k, grip) in grips {
+            let part = |name: &str, joint: V3| -> Result<(usize, M4, V3), String> {
+                let i = find_node(&self.nodes, name)?;
+                let into = m_mul(&m_inverse(&frame(i)).unwrap_or(M_ID), &home);
+                Ok((i, into, m_point(&into, joint)))
+            };
+            let arm = &who.arms[k];
+            hands.push(Hand {
+                k,
+                upper: part(&a.limbs.arms[k], arm.shoulder)?,
+                lower: match (a.limbs.elbows.get(k), arm.elbow) {
+                    (Some(n), Some(j)) => Some(part(n, j)?),
+                    _ => None,
+                },
+                grip,
+            });
+        }
+        self.holds.push(Hold {
+            body,
+            object,
+            who,
+            both,
+            mid: size.mid,
+            hands,
+            start,
+            grab,
+            ready,
+            from,
+            carry,
+            taken: carry,
+            end: None,
+        });
+        if !both && grab.is_finite() {
+            let h = self.holds.last().expect("just added");
+            let back = m_inverse(&self.hand(h, grab)).unwrap_or(M_ID);
+            let taken = m_mul(&back, &from);
+            self.holds.last_mut().expect("just added").taken = taken;
+        }
+        Ok(())
+    }
+
+    /// Where a held thing goes: down in front of the figure, or through the air.
+    fn let_go(
+        &self,
+        a: &Act,
+        what: Doing,
+        k: usize,
+        size: &Size,
+        (start, part): (f64, &dyn Fn(f64) -> f64),
+        zup: bool,
+    ) -> End {
+        let h = &self.holds[k];
+        let home = self.nodes[h.body]
+            .parent
+            .map_or(M_ID, |p| rest_world(&self.nodes, p));
+        let unit = len(m_dir(&home, [0.0, 1.0, 0.0]));
+        let leg = h.who.leg * unit;
+        let up = [0.0, 1.0, 0.0];
+        let (front, side) = (
+            norm(m_dir(&home, h.who.front)),
+            norm(m_dir(&home, h.who.side())),
+        );
+        let now = self.swept(h.body, start);
+        let faces = heading(&now, front);
+        let feet = m_point(
+            &now,
+            m_point(&home, [h.who.hips[0], h.who.floor, h.who.hips[2]]),
+        );
+        // Standing as it stood when it was made, turned with the figure.
+        let (_, stood, s) = m_decompose(&rest_world(&self.nodes, h.object));
+        let turned = q_mul(faces, stood);
+        let half = size.along(turned, up);
+        let own = h.who.shape.iter().filter(|p| p.0.is_none());
+        let belly = own
+            .map(|p| dot(sub(p.1, h.who.hips), h.who.front) * unit)
+            .fold(0.0, f64::max);
+        let (grip, ahead, aside) = if h.both {
+            let deep = size.along(stood, front);
+            (size.mid, belly + 0.15 * leg + deep, 0.0)
+        } else {
+            let hand = &h.hands[0];
+            let out = dot(sub(h.who.arms[hand.k].shoulder, h.who.hips), h.who.side());
+            (hand.grip, belly + 0.35 * leg, 0.8 * out * unit)
+        };
+        // Placed by its grip on the plan, and by its underside.
+        let place = |at: V3| {
+            let m = m_trs([0.0; 3], turned, s);
+            let (by, mid) = (m_dir(&m, grip), m_dir(&m, size.mid));
+            m_trs(
+                [at[0] - by[0], at[1] + half - mid[1], at[2] - by[2]],
+                turned,
+                s,
+            )
+        };
+        if what == Doing::Put {
+            let at = add(
+                q_rot(faces, add(scale(front, ahead), scale(side, aside))),
+                scale(up, a.height.unwrap_or(0.0)),
+            );
+            return End {
+                start,
+                let_go: part(PUT.0),
+                done: part(PUT.1),
+                to: place(add(feet, at)),
+                given: M_ID,
+                flight: None,
+            };
+        }
+        let let_go = part(THROWN);
+        let from = m_mul(&self.hand(h, let_go), &h.carry);
+        let way = match a.toss {
+            Some(to) => to_file(to, zup),
+            None => q_rot(faces, scale(front, 4.0 * leg)),
+        };
+        let to = place(add(feet, way));
+        // Half way between flat and steep, as an arm throws.
+        let pull = 9.81 * leg / 0.9;
+        let (p, q) = (m_point(&from, size.mid), m_point(&to, size.mid));
+        let flat = len([q[0] - p[0], 0.0, q[2] - p[2]]);
+        let seconds = (2.0 * (0.6 * flat + (p[1] - q[1])).max(0.1 * leg) / pull).sqrt();
+        End {
+            start,
+            let_go,
+            done: let_go,
+            to,
+            given: M_ID,
+            flight: Some(Flight {
+                seconds,
+                pull,
+                from,
+                axis: norm(cross(norm([way[0], 1e-9, way[2]]), up)),
+            }),
+        }
+    }
+
+    /// When the last thrown thing lands.
+    pub(super) fn landed(&self) -> f64 {
+        let ends = self.holds.iter().filter_map(|h| h.end.as_ref());
+        ends.filter_map(|e| Some(e.let_go + e.flight.as_ref()?.seconds))
+            .fold(0.0, f64::max)
+    }
+
+    /// Moments worth a key of their own.
+    pub(super) fn held_times(&self) -> Vec<f64> {
+        let mut out = Vec::new();
+        for h in &self.holds {
+            out.push(h.grab);
+            if let Some(e) = &h.end {
+                out.push(e.let_go);
+                out.extend(e.flight.as_ref().map(|f| e.let_go + f.seconds));
+            }
+        }
+        out.retain(|t| (0.0..=self.duration).contains(t));
+        out
+    }
+}
+
+/// Parts of `tut` when it has the thing and when it carries it, of `bırak` when it lets go and
+/// when its arms are its own again, and of `fırlat` when the thing leaves the hand.
+const TAKE: (f64, f64) = (0.44, 0.95);
+const PUT: (f64, f64) = (0.54, 0.9);
+const THROWN: f64 = 0.5;
+
+/// Which way a body faces now, as a turn about the upright.
+fn heading(m: &M4, front: V3) -> Q {
+    let f = m_dir(m, front);
+    let angle = |v: V3| (-v[2]).atan2(v[0]).to_degrees();
+    q_axis_angle([0.0, 1.0, 0.0], angle(f) - angle(front))
+}

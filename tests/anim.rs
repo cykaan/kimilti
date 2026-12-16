@@ -1464,7 +1464,7 @@ const PARTS: [&str; 10] = [
 
 #[test]
 fn every_move_is_smooth_stays_above_the_floor_and_comes_back() {
-    for a in kimilti::act::ACTIONS {
+    for a in kimilti::act::ACTIONS.iter().filter(|a| !a.reaches) {
         let verb = a.names[0];
         let n = 400;
         let p = Played::new(&format!("govde: {verb}"), n);
@@ -2269,7 +2269,7 @@ fn skeletons_play_the_moves() {
     };
     let o = [0.0; 3];
     let length = |a: V3, b: V3| len(sub(a, b));
-    for a in kimilti::act::ACTIONS {
+    for a in kimilti::act::ACTIONS.iter().filter(|a| !a.reaches) {
         let at = play(a.names[0], 120);
         for i in 0..=120 {
             // Bones keep their lengths.
@@ -2782,6 +2782,163 @@ fn clips_say_how_fast_their_feet_go() {
             "{name}: says {speed}, goes {real}"
         );
     }
+}
+
+/// The figure made of cubes, with a crate, a stick and a ball lying before it.
+fn with_things() -> Vec<u8> {
+    let mut g = Glb::parse(&figure()).unwrap();
+    let mesh = g.json["nodes"][0]["mesh"].clone();
+    for (name, t, s) in [
+        ("kutu", [1.3, 0.0, 0.1], [0.8, 0.8, 0.8]),
+        ("sopa", [1.2, 0.0, 1.4], [2.0, 0.1, 0.1]),
+        ("top", [1.2, 0.0, 1.3], [0.4, 0.4, 0.4]),
+    ] {
+        let nodes = g.json["nodes"].as_array_mut().unwrap();
+        nodes.push(serde_json::json!({"name": name, "mesh": mesh, "translation": t, "scale": s}));
+        let n = nodes.len() - 1;
+        let roots = g.json["scenes"][0]["nodes"].as_array_mut().unwrap();
+        roots.push(n.into());
+    }
+    g.to_bytes()
+}
+
+/// Where the point `p` of a thing is, as another sees it.
+fn seen(p: &Played, i: usize, from: &str, part: &str, at: V3) -> V3 {
+    let k = p.names.iter().position(|n| n == from).unwrap();
+    m_point(&m_inverse(&p.frames[i][k]).unwrap(), p.at(i, part, at))
+}
+
+const MID: V3 = [0.5, 0.5, 0.5];
+
+#[test]
+fn takes_carries_and_puts_down_a_crate() {
+    let src = format!(
+        "{FIGURE}govde: tut kutu, 0..1.5\ngovde: yürü (4,0,0), 1.5..3.5, devam\n\
+         govde: bırak kutu, 3.5..5, devam, yükseklik=0.5"
+    );
+    let n = 500; // a hundredth of a second each
+    let p = Played::of(&with_things(), &src, n);
+    let start = [1.7, 0.4, 0.5];
+    for i in 0..=n {
+        let at = p.at(i, "kutu", MID);
+        if i <= 65 {
+            assert!(close(at, start), "#{i}: nobody has it yet {at:?}");
+        }
+        if (66..430).contains(&i) {
+            // Both hands on its sides.
+            for arm in ["so", "ro"] {
+                let hand = seen(&p, i, "kutu", arm, SOLE);
+                let off: f64 = (0..3)
+                    .map(|k| (hand[k] - hand[k].clamp(0.0, 1.0)).powi(2))
+                    .sum();
+                assert!(off.sqrt() * 0.8 < 0.25, "#{i}: {arm} off it {hand:?}");
+            }
+        }
+        if (145..350).contains(&i) {
+            let d = sub(
+                seen(&p, i, "govde", "kutu", MID),
+                seen(&p, 145, "govde", "kutu", MID),
+            );
+            assert!(len(d) < 0.01, "#{i}: carried still {d:?}");
+        }
+        if i > 0 {
+            let step = len(sub(at, p.at(i - 1, "kutu", MID)));
+            assert!(step < 0.09, "#{i}: jumps {step}");
+        }
+        for foot in ["sb", "rb"] {
+            let d = len(sub(p.at(i, foot, SOLE), p.at(0, foot, SOLE)));
+            assert!(i > 150 || d < 0.03, "#{i}: {foot} slides {d}");
+        }
+    }
+    // On the table it was put on, the right way up and in front of the figure, and left there.
+    let end = p.at(n, "kutu", MID);
+    assert!(
+        (end[1] - 0.9).abs() < 1e-6 && (end[2] - 0.5).abs() < 0.01,
+        "{end:?}"
+    );
+    assert!((5.5..6.5).contains(&end[0]), "{end:?}");
+    assert!(close(end, p.at(450, "kutu", MID)));
+    let up = sub(p.at(n, "kutu", [0.5, 1.0, 0.5]), end);
+    assert!(close(up, [0.0, 0.4, 0.0]), "{up:?}");
+}
+
+#[test]
+fn a_stick_swings_with_the_hand_and_a_ball_flies() {
+    let things = with_things();
+    let src = format!("{FIGURE}govde: tut sopa\ngovde: savur, 1.5..2.4");
+    let p = Played::of(&things, &src, 240);
+    for i in 144..=240 {
+        for q in [[0.0; 3], [1.0; 3]] {
+            let d = len(sub(
+                seen(&p, i, "ro", "sopa", q),
+                seen(&p, 144, "ro", "sopa", q),
+            ));
+            assert!(d < 0.02, "#{i}: slips in the hand by {d}");
+        }
+    }
+    let tip = |i: usize| p.at(i, "sopa", [1.0, 0.5, 0.5]);
+    let most = (150..=240).map(|i| tip(i)[1]).fold(0.0, f64::max);
+    assert!(most > 4.0, "swung overhead: {most}");
+    // Thrown: up, over and down onto where it was sent; the clip waits for it to land.
+    let src = format!("{FIGURE}govde: tut top\ngovde: fırlat top (9,0,1), 1.5..2.4");
+    let p = Played::of(&things, &src, 400);
+    assert!(p.seconds > 2.5, "{}", p.seconds);
+    let end = p.at(400, "top", MID);
+    assert!(close(end, [9.5, 0.2, 1.5]), "{end:?}");
+    for i in 1..=400 {
+        let step = len(sub(p.at(i, "top", MID), p.at(i - 1, "top", MID)));
+        assert!(step < 0.4, "#{i}: jumps {step}");
+    }
+}
+
+#[test]
+fn things_in_hand_from_the_start() {
+    let things = with_things();
+    let opts = Options::default();
+    // A walk with a crate loops; the same in English is the same file.
+    let tr = format!(
+        "{FIGURE}klip a, döngü\ngovde: tut kutu, elde\ngovde: yürü\nklip b\ngovde: bırak kutu"
+    );
+    let en = format!("{FIGURE}klip a, loop\ngovde: hold kutu, in-hand\ngovde: walk\nklip b\ngovde: put-down kutu");
+    let (tr, en) = (
+        animate(&things, &tr, &opts).unwrap(),
+        animate(&things, &en, &opts).unwrap(),
+    );
+    assert!(tr.glb == en.glb);
+    let walk = clips(
+        &things,
+        &format!("{FIGURE}klip a, döngü\ngovde: tut kutu, elde\ngovde: yürü"),
+        60,
+    );
+    let (_, facts, names, frames) = &walk[0];
+    assert!(facts["speed"].as_f64().unwrap() > 1.0, "{facts}");
+    let k = names.iter().position(|n| n == "kutu").unwrap();
+    assert!(m_point(&frames[0][k], MID)[1] > 2.0, "up in its arms");
+    assert!(close(
+        m_point(&frames[0][k], MID),
+        m_point(&frames[60][k], MID)
+    ));
+    let e = |s: &str| match animate(&things, &format!("{FIGURE}govde: {s}"), &opts) {
+        Err(e) => e,
+        Ok(_) => panic!("{s} is accepted"),
+    };
+    for (src, want) in [
+        ("tut", "name of a thing"),
+        ("tut masa", "masa"),
+        ("tut kafa", "part of the figure"),
+        ("tut kutu\ngovde: tut kutu, 2..3", "already held"),
+        ("tut kutu\ngovde: fırlat kutu, 2..3", "both hands"),
+    ] {
+        let got = e(src);
+        assert!(got.contains(want), "{src}: {got}");
+    }
+    let far = animate(
+        &things,
+        &format!("{FIGURE}govde: yürü (-5,0,0), 0..2\ngovde: tut kutu, 2..4, devam"),
+        &opts,
+    );
+    let far = far.unwrap().report.warnings;
+    assert!(far.iter().any(|w| w.contains("out of reach")), "{far:?}");
 }
 
 #[test]

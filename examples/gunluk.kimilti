@@ -17,7 +17,16 @@ camera("capraz", at=(4.6, -4.4, 2.1), target=(0.15, 0, 0.9), fov=30)
 figür govde: bacaklar=sol_uyluk sag_uyluk, dizler=sol_baldir sag_baldir, kollar=sol_kol sag_kol, dirsekler=sol_on_kol sag_on_kol, kafa=kafa
 
 klip otur
-govde: otur, 0..3
+govde: otur, yükseklik=0.45
+
+klip oturmuş, döngü
+govde: otur, yükseklik=0.45, döngü
+
+klip kalk
+govde: kalk, yükseklik=0.45
+
+klip bağdaş
+govde: otur, yükseklik=0
 
 klip kucakla
 govde: kucakla
@@ -43,8 +52,8 @@ govde: çek
 klip sinsi, döngü
 govde: sinsi
 
-klip kalk
-govde: kalk
+klip doğrul
+govde: doğrul
 
 # Birlikte: yürürken taşır, otururken içer, düşer ve kalkar.
 klip taşıyarak_yürü, döngü
@@ -53,9 +62,10 @@ govde: yürü
 govde: kucakla, 0..2
 
 klip otur_iç
-govde: otur, 0..4
-govde: iç, 0.9..3
+govde: otur, 0..3.6
+govde: iç, 1.3..3.4
+govde: kalk, 3.6..4.9
 
 klip düş_kalk
 govde: öl, 0..1.4
-govde: kalk, 1.7..3.7, devam
+govde: doğrul, 1.7..3.7, devam
