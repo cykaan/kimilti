@@ -99,16 +99,29 @@ fn usual(name: &str) -> Option<f64> {
         .iter()
         .map(|w| crate::lang::fold(w))
         .collect();
-    let has = |all: &[&str]| {
-        words.iter().any(|w| {
-            all.iter()
-                .any(|a| w == a || a.len() > 3 && (w.starts_with(a) || w.ends_with(a)))
-        })
+    // Whole words, or more of them: a chair is not hair.
+    let is = |w: &str, a: &str| {
+        let more = w.strip_prefix(a);
+        more.is_some_and(|m| ["", "s", "lar", "ler"].contains(&m))
     };
+    let has = |all: &[&str]| words.iter().any(|w| all.iter().any(|a| is(w, a)));
     Some(match () {
         () if has(&["ear", "ears", "kulak", "horn", "antenna", "anten"]) => 0.7,
         () if has(&[
-            "hair", "sac", "bangs", "fringe", "kahkul", "braid", "orgu", "pony", "ponytail",
+            "hair",
+            "fronthair",
+            "backhair",
+            "sidehair",
+            "hairback",
+            "hairfront",
+            "sac",
+            "bangs",
+            "fringe",
+            "kahkul",
+            "braid",
+            "orgu",
+            "pony",
+            "ponytail",
             "pigtail",
         ]) =>
         {
@@ -754,4 +767,36 @@ fn named_end(name: &str) -> bool {
     words
         .iter()
         .any(|w| ["end", "tip", "uc"].contains(&w.as_str()))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::usual;
+
+    #[test]
+    fn what_swings_is_told_by_whole_words() {
+        for n in [
+            "Hair_01",
+            "J_Sec_Hair2_05",
+            "saclar",
+            "Ears.L",
+            "pelerin2",
+            "tail0",
+            "BackHair.R",
+        ] {
+            assert!(usual(n).is_some(), "{n}");
+        }
+        for n in [
+            "Chair_root",
+            "Detail",
+            "thorn",
+            "Landscape",
+            "Robert",
+            "Head",
+            "Spine2",
+            "Forearm.L",
+        ] {
+            assert!(usual(n).is_none(), "{n}");
+        }
+    }
 }
