@@ -438,6 +438,22 @@ masa: ölçekle 1 1.15, 3..4, sek, menteşe=alt
 
   Hız geçiş boyunca eşit eşit değişir: `extras.kimilti.speeds` baştaki ve sondaki hızı verir (m/s). Oyunda karakteri buna göre taşı, yoksa ayaklar kayar. İki klip de olduğu yerde kalmalıdır (mesafesiz yürüyüş ya da `yerinde`). İki ve dört ayaklılarda, `oyna` ile alınan animasyonlarda da çalışır; yüz hareketleri geçişe girmez. Örnek: `examples/gecis.kimilti`, `examples/gecis.gif`.
   *In English:* `transition walk -> run` adds a clip `walk_run` from one to the other: steps go on, standing feet do not slide, and the speed changes evenly between the two `speeds`.
+- Dönüş klipleri: `dönüş` (İngilizcesi `turn`) bir klibin sağa ve sola dönenlerini yapar. `figür` satırı gerekir.
+
+  ```
+  dönüş bekle yürü koş, sol sağ
+  dönüş bekle, sol 180
+  dönüş yürü, sağ 30
+  ```
+
+  Adları klipten ve yönden gelir: `bekle_sol`, `yürü_sağ`, `bekle_sol_180`, `yürü_sağ_30`. Yürürken ya da koşarken kıvrılanların sonuna, öteki döngüler gibi `_loop` eklenir (`yürü_sağ_loop`); Godot bunları kendiliğinden döngüye alır.
+
+  Duran klip olduğu yerde adım adım döner: önce baş bakar, sonra gövde ve ayaklar gelir. Sayı yazmazsan 90 derece döner. Klip dönmüş halde biter; ne kadar döndüğü `extras.kimilti.turn` alanındadır (derece, sol artı). Oyunda klip bitince karakteri o kadar çevir ve yumuşatmadan `bekle` klibine geç. Karakteri klip boyunca oyun çevirecekse `yerinde` ekle: o zaman klip başladığı yöne bakarak biter, oyun karakteri `turn_speed` hızıyla çevirir.
+
+  Yürüyen ya da koşan klip (mesafesiz, döngülü) viraja yatar ve kıvrılarak gider. Buradaki sayı saniyede kaç derece döndüğüdür; yazmazsan hıza göre seçilir. Oyunda karakteri `speed` hızıyla ilerletirken saniyede `turn_speed` derece çevir (sol artı), yoksa ayaklar kayar. `radius` çizdiği dairenin yarıçapıdır (metre). Dönüşün hızı düz yürüyüşle aynıdır, adımlar da aynı anda basar; ikisi arasında her an geçilebilir.
+
+  İki ve dört ayaklılarda, `oyna` ile alınan animasyonlarda ve `bağla` ya da `tut` ile elde duran eşyayla da çalışır; yüz hareketleri dönüşe girmez. Örnek: `examples/donus.kimilti`, `examples/donus.gif`.
+  *In English:* `turn idle walk, left right` adds `idle_left`, `walk_right`...: a standing clip steps round by `turn` degrees (turn the figure by that much when it ends), a walking one goes along a curve while the engine turns it by `turn_speed` degrees a second (left is +).
 - Oyun motorları için klip bilgisi: her animasyonun `extras.kimilti` alanında yazar.
 
   ```text
@@ -453,7 +469,7 @@ masa: ölçekle 1 1.15, 3..4, sek, menteşe=alt
 - Esnek deri: tek parça bir gövde kemiklerle bükülür. `kemik ust_kol (0,0,1.1) (1.35,0,1.1)`, `kemik on_kol (1.35,0,1.1) (2.7,0,1.1) -> ust_kol`, `deri kol: ust_kol on_kol` — ağırlıklar otomatik hesaplanır, kol dirsekten kıvrılır. Örnek: `examples/kol.kpr`, `examples/kol.gif`.
 - Kamera: sculta-tr'nin `camera(...)` ile koyduğu kameralar da hareket ettirilebilir; `kam: bak araba` ile hep bir nesneye (ya da noktaya) bakar. `--camera kam` önizlemeyi o kameranın gözünden çizer. Örnek: `examples/pist_kamera.kpr`, `examples/pist_kamera.gif`.
 - Hareketli GIF önizleme (`--gif`, `--gif-fps`, `--gif-size`): döngüde oynar, telefonda da açılır. Hem GIF hem PNG modeli kendi renkleriyle gösterir: kaplama resimleri (PNG, JPEG), nokta renkleri, saydamlık. WebP ve KTX2 kaplamalar önizlemede görünmez, program bunu uyarıyla söyler; `.glb` içinde yerlerinde dururlar. Örnekler: `examples/oda.gif`, `examples/pist.gif`.
-- Aynı girdi her zaman aynı baytları verir. Örnek sahne ~17 ms; program ~2,9 MB.
+- Aynı girdi her zaman aynı baytları verir. Örnek sahne ~17 ms; program ~3,0 MB.
 
 Yol örneği: `examples/pist.sculta` + `examples/pist.kpr` (pistte dönen araba, dalgalı rotada uçan kuş). Yol haritası: [ROADMAP.md](../ROADMAP.md).
 

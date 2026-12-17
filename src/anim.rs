@@ -16,6 +16,7 @@ use crate::rig::{Follow, Link};
 use serde_json::json;
 use std::sync::Arc;
 
+pub(crate) mod around;
 pub(crate) mod between;
 pub(crate) mod borrow;
 mod face;
@@ -444,7 +445,7 @@ pub struct Plan {
     /// Bones that follow a stand-in figure's parts (see `rig`).
     links: Vec<Link>,
     /// What a game wants to know about the clip, written beside it (`extras.kimilti`).
-    info: serde_json::Value,
+    pub(crate) info: serde_json::Value,
     /// Blows that land: when, whose, on whom.
     hits: Vec<serde_json::Value>,
     /// Things figures have in their hands.

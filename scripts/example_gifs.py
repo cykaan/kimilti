@@ -55,6 +55,9 @@ MANY = {
     "binici": (3, 266, 0, [
         ("bin_in", "bin at; in at", "soldan"), ("akın", "koş; savur govde2, öl", "sagdan"),
         ("düş", "şahlan; öl, doğrul", "soldan")]),
+    "donus": (3, 266, 0, [
+        ("bekle>bekle_sol_180", "dönüş bekle, sol 180", "önden"),
+        ("+yürü_sol", "dönüş yürü, sol", "önden"), ("+koş_sağ", "dönüş koş, sağ", "önden")]),
     "dovus": (3, 266, 0, [
         ("yumruklar", "vur; savun; sıyrıl; tekme, öl", "yandan"), ("ittir", "ittir", "yandan"),
         ("yere_ser", "yere-ser, kaldır", "yandan")]),

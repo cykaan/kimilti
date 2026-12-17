@@ -1072,3 +1072,10 @@ fn heading(m: &M4, front: V3) -> Q {
     let angle = |v: V3| (-v[2]).atan2(v[0]).to_degrees();
     q_axis_angle([0.0, 1.0, 0.0], angle(f) - angle(front))
 }
+
+impl Plan {
+    /// The things figures have in their hands.
+    pub(super) fn things(&self) -> impl Iterator<Item = usize> + '_ {
+        self.holds.iter().map(|h| h.object)
+    }
+}

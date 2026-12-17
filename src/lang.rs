@@ -558,12 +558,38 @@ pub struct Script {
     /// Named clips (`klip yürü`): each has its own süre, fps and motions. Lines before the
     /// first `klip` line form the default, unnamed clip.
     pub clips: Vec<(String, Script)>,
+    /// `dönüş a b, sol sağ` lines: clips that go round.
+    pub turns: Vec<Around>,
     /// `geçiş a -> b, 0.5` lines: clips that lead from one clip to another.
     pub changes: Vec<Change>,
     /// `sarkan a b c -> parent` lines: parts that swing by themselves.
     pub dangles: Vec<Dangle>,
     /// A clip meant to go round and round (`klip yürü, döngü`).
     pub looped: bool,
+}
+
+/// A clip going round, by its name.
+#[derive(Debug, Clone, PartialEq)]
+pub struct Around {
+    pub line: usize,
+    pub clip: String,
+    pub left: bool,
+    /// The word for the side as it is written; it goes into the name.
+    pub side: String,
+    /// In degrees, or for one that walks degrees in a second.
+    pub angle: Option<f64>,
+    /// The engine turns the figure, evenly.
+    pub place: bool,
+}
+
+impl Around {
+    /// What its clip is called: `yürü_sol`, `bekle_sağ_180`.
+    pub fn name(&self) -> String {
+        match self.angle {
+            Some(a) => format!("{}_{}_{a}", self.clip, self.side),
+            None => format!("{}_{}", self.clip, self.side),
+        }
+    }
 }
 
 /// A clip between two others, by their names.
@@ -1575,6 +1601,11 @@ pub fn parse_with(src: &str, song: Option<Tempo>) -> Result<Script, String> {
             sc.clips.push((name.to_string(), clip));
             continue;
         }
+        if matches!(first.as_str(), "donus" | "turn") && !line.contains(':') {
+            let rest = line[line.find(char::is_whitespace).unwrap_or(line.len())..].trim();
+            sc.turns.extend(parse_around(n, rest).map_err(err)?);
+            continue;
+        }
         if matches!(first.as_str(), "gecis" | "transition") && !line.contains(':') {
             let rest = line[line.find(char::is_whitespace).unwrap_or(line.len())..].trim();
             sc.changes.extend(parse_change(n, rest).map_err(err)?);
@@ -1777,6 +1808,26 @@ pub fn parse_with(src: &str, song: Option<Tempo>) -> Result<Script, String> {
     if let Some((name, _)) = sc.clips.iter().find(|(_, c)| c.motions.is_empty()) {
         return Err(format!("clip '{name}' has no motions"));
     }
+    for (k, c) in sc.turns.iter().enumerate() {
+        let name = c.name();
+        if !sc.clips.iter().any(|(n, _)| *n == c.clip) {
+            return Err(format!(
+                "line {}: there is no klip '{}' to turn in",
+                c.line, c.clip
+            ));
+        }
+        if sc.clips.iter().any(|(n, _)| *n == name) {
+            return Err(format!("line {}: there is a klip '{name}' already", c.line));
+        }
+        // The same again is no harm, but not another under the same name.
+        let mut before = sc.turns[..k].iter().filter(|o| o.name() == name);
+        if let Some(o) = before.find(|o| (o.left, o.place) != (c.left, c.place)) {
+            return Err(format!(
+                "line {}: line {} makes a clip '{name}' already",
+                c.line, o.line
+            ));
+        }
+    }
     for (k, c) in sc.changes.iter().enumerate() {
         // The same again is no harm, but not another under the same name.
         let same = |o: &&Change| (&o.from, &o.to, o.seconds) == (&c.from, &c.to, c.seconds);
@@ -1811,6 +1862,45 @@ pub fn parse_with(src: &str, song: Option<Tempo>) -> Result<Script, String> {
         return Err("script has no motions (write lines like  kapi: döndür z 90, 0..1)".into());
     }
     Ok(sc)
+}
+
+/// `bekle yürü, sol sağ 120, yerinde`: every clip to every side.
+fn parse_around(line: usize, rest: &str) -> Result<Vec<Around>, String> {
+    let usage = "dönüş/turn takes clips of this script and a side: dönüş bekle yürü koş, sol sağ (or: dönüş bekle, sol 180, yerinde)";
+    let all = split_top(rest);
+    let clips: Vec<String> = words(all[0])
+        .iter()
+        .map(|w| w.trim_matches('"').to_string())
+        .collect();
+    let mut sides: Vec<(bool, String)> = Vec::new();
+    let (mut angle, mut place) = (None, false);
+    for w in all[1..].iter().flat_map(|o| o.split_whitespace()) {
+        match fold(w).as_str() {
+            "sol" | "sola" | "left" => sides.push((true, w.to_string())),
+            "sag" | "saga" | "right" => sides.push((false, w.to_string())),
+            "yerinde" | "in-place" => place = true,
+            n => {
+                let a = num(n.trim_end_matches('°')).map_err(|_| usage)?;
+                if !(1.0..=360.0).contains(&a) || angle.is_some() {
+                    return Err("dönüş/turn takes one angle, from 1 to 360 degrees; the side says which way".into());
+                }
+                angle = Some(a);
+            }
+        }
+    }
+    if clips.is_empty() || sides.is_empty() {
+        return Err(usage.into());
+    }
+    let each = clips.iter().flat_map(|c| sides.iter().map(move |s| (c, s)));
+    let each = each.map(|(clip, (left, side))| Around {
+        line,
+        clip: clip.clone(),
+        left: *left,
+        side: side.clone(),
+        angle,
+        place,
+    });
+    Ok(each.collect())
 }
 
 /// `yürü -> koş -> yürü, 0.6`: each to the next, in so many seconds.
