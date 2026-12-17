@@ -48,7 +48,7 @@ Measured on 14 December 2026, release build, one 2.3 GHz cloud CPU core:
 | --- | --- |
 | The room above: door, fan, ball, table ([`oda.kpr`](examples/oda.kpr)) | animated in **4 ms**, a 51 KB `.glb` |
 | Same, with the looping GIF preview | **450 ms**, an 84 KB GIF in true colours that opens on any phone |
-| The whole program | **2.5 MB**, one file, nothing else to install |
+| The whole program | **2.7 MB**, one file, nothing else to install |
 | Same input twice | the same bytes, every time |
 
 ## What it moves
@@ -110,7 +110,8 @@ Measured on 14 December 2026, release build, one 2.3 GHz cloud CPU core:
   `figür adam: otomatik` finds the bones by their names and all the moves here work. Arms come
   down from any pose, feet stay level and still.
 - **Clips from other models.** `adam: oyna "dance.fbx"` (`play`): your character plays an animation made
-  for another one, straight from Mixamo (`.fbx`) or any `.glb`. Bone names, sizes and rest poses may differ; the feet land where they should.
+  for another one, straight from Mixamo (`.fbx`) or any `.glb`.
+  The character itself can be an `.fbx` too: `kimilti anim hero.fbx motion.kpr -o hero.glb`. Bone names, sizes and rest poses may differ; the feet land where they should.
 - **Horses and wolves.** Name fore and hind legs in the `figür` line and the same words move a
   beast: `yürü`, `tırıs`, `koş` (walk, trot, gallop), `saldır`, `şahlan`, `ye`, `ulu`, `öl` (bite,
   rear, eat, howl, die). Hooves stay where they land, on ramps and stairs too.
@@ -180,9 +181,10 @@ scratch by [`tools/make_songs.py`](tools/make_songs.py).
 ## Commands
 
 ```text
-kimilti anim scene.glb motion.kpr -o out.glb      add motion to any .glb
+kimilti anim scene.glb motion.kpr -o out.glb      add motion to any .glb or .fbx
 kimilti build model.sculta motion.kpr -o out.glb   model with Sculta-TR, then move it
 kimilti build both.kimilti -o out.glb             model and motion in one file
+kimilti convert hero.fbx -o hero.glb              the model as a .glb, nothing added
 kimilti nodes scene.glb                           the parts a script can move
 kimilti tempo song.mp3                            a song's tempo, first beat, quiet and loud parts
 kimilti spec                                      the whole script language

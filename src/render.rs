@@ -721,8 +721,13 @@ pub fn animated_gif(stage: &Stage, fps: f64, size: usize) -> Vec<u8> {
 }
 
 pub fn png(w: usize, h: usize, rgb: &[u8]) -> Vec<u8> {
-    let mut raw = Vec::with_capacity((w * 3 + 1) * h);
-    for row in rgb.chunks_exact(w * 3) {
+    png_of(w, h, 3, rgb)
+}
+
+/// The same, with `parts` numbers a pixel: 3, or 4 with how clear it is.
+pub fn png_of(w: usize, h: usize, parts: usize, rgb: &[u8]) -> Vec<u8> {
+    let mut raw = Vec::with_capacity((w * parts + 1) * h);
+    for row in rgb.chunks_exact(w * parts) {
         raw.push(0);
         raw.extend_from_slice(row);
     }
@@ -739,7 +744,7 @@ pub fn png(w: usize, h: usize, rgb: &[u8]) -> Vec<u8> {
     let mut ihdr = Vec::new();
     ihdr.extend_from_slice(&(w as u32).to_be_bytes());
     ihdr.extend_from_slice(&(h as u32).to_be_bytes());
-    ihdr.extend_from_slice(&[8, 2, 0, 0, 0]);
+    ihdr.extend_from_slice(&[8, if parts == 4 { 6 } else { 2 }, 0, 0, 0]);
     chunk(b"IHDR", &ihdr);
     chunk(b"IDAT", &data);
     chunk(b"IEND", &[]);

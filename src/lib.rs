@@ -54,7 +54,8 @@ pub struct Options {
     /// A song's beat and length (`--muzik`): times can count its beats (`8v`), and clips with
     /// no süre last as long as the song.
     pub song: Option<beat::Song>,
-    /// Other models whose clips the script plays (`oyna`), by the names it gives them (see `files`).
+    /// Other models whose clips the script plays (`oyna`), by the names it gives them (see `files`),
+    /// and the pictures of a model in `.fbx`, by their file names (see `fbx::pictures`).
     pub files: Vec<(String, Vec<u8>)>,
 }
 
@@ -74,9 +75,42 @@ impl Default for Options {
     }
 }
 
+/// A model from a `.glb` or `.fbx`, whether it came packed, and which of its pictures are missing.
+fn opened(
+    bytes: &[u8],
+    files: &[(String, Vec<u8>)],
+) -> Result<(glb::Glb, bool, Vec<String>), String> {
+    Ok(match fbx::is(bytes) {
+        true => {
+            let (glb, missing) = fbx::model(bytes, files)?;
+            (glb, false, missing)
+        }
+        false => {
+            let (glb, packed) = glb::Glb::opened(bytes)?;
+            (glb, packed, Vec::new())
+        }
+    })
+}
+
+/// The model as a plain `.glb`, with the clips it has and nothing added; `files` are its pictures
+/// (see `Options::files`). Also what there is to warn of.
+pub fn convert(
+    bytes: &[u8],
+    files: &[(String, Vec<u8>)],
+) -> Result<(Vec<u8>, Vec<String>), String> {
+    let (mut glb, _, missing) = opened(bytes, files)?;
+    glb.sign();
+    Ok((glb.to_bytes(), lost(&missing).into_iter().collect()))
+}
+
+fn lost(pictures: &[String]) -> Option<String> {
+    let all = pictures.join(", ");
+    (!pictures.is_empty()).then(|| format!("pictures of the model that could not be had: {all}"))
+}
+
 pub fn animate(glb_bytes: &[u8], script_src: &str, opts: &Options) -> Result<Output, String> {
     let mut script = lang::parse_with(script_src, opts.song.as_ref().map(|s| s.tempo))?;
-    let (mut glb, packed) = glb::Glb::opened(glb_bytes)?;
+    let (mut glb, packed, missing) = opened(glb_bytes, &opts.files)?;
     let held = glb.bin.len();
     let zup = opts.zup.unwrap_or_else(|| glb.from_forma());
     // Bones first (so bağla and motions can name them), then attachments, then skins.
@@ -268,6 +302,7 @@ pub fn animate(glb_bytes: &[u8], script_src: &str, opts: &Options) -> Result<Out
         _ => None,
     };
     let mut warnings = warnings;
+    warnings.extend(lost(&missing));
     if packed {
         warnings.push(format!(
             "the model came packed; the .glb holds it unpacked, so any engine reads it ({} KB of data; the file was {} KB)",
@@ -468,7 +503,10 @@ pub fn node_names(glb_bytes: &[u8]) -> Result<Vec<String>, String> {
 /// For a file with a skeleton whose bones can be told by their names: the line that makes it a
 /// figure, and the parts it finds.
 pub fn skeleton(glb_bytes: &[u8]) -> Option<String> {
-    let glb = glb::Glb::parse(glb_bytes).ok()?;
+    let glb = match fbx::is(glb_bytes) {
+        true => fbx::model(glb_bytes, &[]).ok()?.0,
+        false => glb::Glb::parse(glb_bytes).ok()?,
+    };
     let nodes = glb.nodes().ok()?;
     let (body, l) = rig::find(&glb, &nodes, (0, 1)).ok()?;
     let (kind, name) = if l.four {

@@ -71,7 +71,7 @@ impl Glb {
         }
         if bytes.len() < 20 || u32_at(bytes, 0) != MAGIC {
             return Err(match crate::fbx::is(bytes) {
-                true => "an .fbx cannot be animated itself, only played from (oyna \"dans.fbx\"); save the model as .glb".into(),
+                true => "this is an .fbx, not a .glb".into(),
                 false => "not a .glb file (missing 'glTF' header)".into(),
             });
         }
@@ -717,7 +717,7 @@ impl Glb {
 
     /// Append raw little-endian data as a new bufferView + accessor; returns the accessor index.
     /// Vertex data is marked as such (`target` 34962), as glTF asks.
-    fn push_raw(
+    pub(crate) fn push_raw(
         &mut self,
         bytes: &[u8],
         count: usize,
@@ -757,6 +757,72 @@ impl Glb {
         let n = accs.len() - 1;
         self.sync_buffer_len();
         n
+    }
+
+    /// Appends bytes as a bufferView of their own; returns its index.
+    pub(crate) fn push_view(&mut self, bytes: &[u8]) -> usize {
+        self.bin.resize(self.bin.len().next_multiple_of(4), 0);
+        let from = self.bin.len();
+        self.bin.extend_from_slice(bytes);
+        let view = json!({"buffer": 0, "byteOffset": from, "byteLength": bytes.len()});
+        let i = self.add_to("bufferViews", view);
+        self.sync_buffer_len();
+        i
+    }
+
+    /// What a mesh says of each of its points; returns the accessor index.
+    pub(crate) fn push_points(&mut self, data: &[f32], kind: &str) -> usize {
+        let i = self.push_floats(data, kind, kind == "VEC3");
+        let last = self.json["bufferViews"].as_array_mut();
+        if let Some(view) = last.and_then(|v| v.last_mut()) {
+            view["target"] = json!(34962);
+        }
+        i
+    }
+
+    /// Triangles' corners, each two or four bytes; returns the accessor index.
+    pub(crate) fn push_indices(&mut self, bytes: &[u8], count: usize, ctype: u32) -> usize {
+        let view = self.push_view(bytes);
+        self.json["bufferViews"][view]["target"] = json!(34963);
+        self.add_to(
+            "accessors",
+            json!({"bufferView": view, "componentType": ctype, "count": count, "type": "SCALAR"}),
+        )
+    }
+
+    /// `count` points of which only these are not zero; returns the accessor index.
+    pub(crate) fn push_sparse(&mut self, some: &[(u32, [f32; 3])], count: usize) -> usize {
+        let edge = |pick: fn(f32, f32) -> f32| -> [f32; 3] {
+            std::array::from_fn(|k| some.iter().map(|s| s.1[k]).fold(0.0, pick))
+        };
+        let mut a = json!({
+            "componentType": 5126, "count": count, "type": "VEC3",
+            "min": edge(f32::min), "max": edge(f32::max),
+        });
+        // Some readers want to see at least one, even where nothing moves.
+        let some = if some.is_empty() {
+            &[(0, [0.0; 3])]
+        } else {
+            some
+        };
+        let which: Vec<u8> = some.iter().flat_map(|s| s.0.to_le_bytes()).collect();
+        let what = some.iter().flat_map(|s| s.1).flat_map(f32::to_le_bytes);
+        let what: Vec<u8> = what.collect();
+        let (which, what) = (self.push_view(&which), self.push_view(&what));
+        a["sparse"] = json!({
+            "count": some.len(), "indices": {"bufferView": which, "componentType": 5125},
+            "values": {"bufferView": what},
+        });
+        self.add_to("accessors", a)
+    }
+
+    /// Adds to one of the file's lists; returns the index.
+    pub(crate) fn add_to(&mut self, list: &str, what: Value) -> usize {
+        let all = self.json.as_object_mut().expect("object");
+        let all = all.entry(list).or_insert_with(|| json!([]));
+        let all = all.as_array_mut().expect("array");
+        all.push(what);
+        all.len() - 1
     }
 
     /// Add a bone: an empty node with its joint at `head` (file coordinates, scene space), under

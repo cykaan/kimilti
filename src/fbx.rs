@@ -16,6 +16,8 @@ const STEP: f64 = 1.0 / 30.0;
 /// Deeper than any real file goes.
 const DEPTH: usize = 64;
 
+mod skin;
+
 const OLD: &str = "this .fbx was saved by a very old program; save it again as FBX 2013 or later";
 const BROKEN: &str = "this .fbx is broken or cut short";
 
@@ -27,9 +29,11 @@ enum Prop {
     List(Vec<f64>),
     /// Times and names of things, which do not fit in the others.
     Long(Vec<i64>),
+    /// A picture.
+    Raw(Vec<u8>),
 }
 
-#[derive(Debug, Default)]
+#[derive(Debug, Clone, Default)]
 struct Node {
     name: String,
     props: Vec<Prop>,
@@ -62,6 +66,11 @@ impl Prop {
 }
 
 impl Node {
+    /// The number it is known by.
+    fn id(&self) -> i64 {
+        self.int(0).unwrap_or(0)
+    }
+
     fn kid(&self, name: &str) -> Option<&Node> {
         self.kids.iter().find(|k| k.name == name)
     }
@@ -201,7 +210,7 @@ impl<'a> Bytes<'a> {
                 let s = self.take(n)?;
                 match kind {
                     b'S' => Prop::Text(String::from_utf8_lossy(s).into_owned()),
-                    _ => Prop::Int(0), // pictures and the like: not needed
+                    _ => Prop::Raw(s.to_vec()),
                 }
             }
             b'f' | b'd' | b'i' | b'l' | b'b' | b'c' => self.list(kind)?,
@@ -415,10 +424,71 @@ fn parse(bytes: &[u8]) -> Result<Node, String> {
     if version < 7000 {
         return Err(OLD.into());
     }
-    Ok(Node {
+    let mut file = Node {
         kids,
         ..Node::default()
-    })
+    };
+    file.fill();
+    Ok(file)
+}
+
+impl Node {
+    /// Objects leave out what is as usual for their kind, which is told once for all of them:
+    /// gives them what is asked for here.
+    fn fill(&mut self) {
+        // Each with an older name: who says that says this.
+        const MODEL: [(&str, &str); 5] = [
+            ("RotationActive", ""),
+            ("RotationSpaceForLimitOnly", ""),
+            ("RotationOrder", ""),
+            ("InheritType", ""),
+            ("Lcl Scaling", ""),
+        ];
+        const MATERIAL: [(&str, &str); 6] = [
+            ("DiffuseColor", "Diffuse"),
+            ("EmissiveColor", "Emissive"),
+            ("EmissiveFactor", ""),
+            ("TransparentColor", "Opacity"),
+            ("TransparencyFactor", "Opacity"),
+            ("ShininessExponent", "Shininess"),
+        ];
+        for (kind, names) in [("Model", &MODEL[..]), ("Material", &MATERIAL[..])] {
+            let usual: Vec<(String, Vec<(&str, Node)>)> = {
+                let all = self.kid("Definitions").unwrap_or(&NONE).all("ObjectType");
+                let all = all.filter(|o| o.text(0) == kind);
+                let all = all.flat_map(|o| o.all("PropertyTemplate"));
+                all.map(|t| {
+                    let found = names.iter().filter_map(|(name, old)| {
+                        let p = t.kid("Properties70")?;
+                        let p = p.all("P").find(|p| p.text(0) == *name)?;
+                        Some((*old, p.clone()))
+                    });
+                    (t.text(0).to_lowercase(), found.collect())
+                })
+                .collect()
+            };
+            let objects = self.kids.iter_mut().find(|k| k.name == "Objects");
+            let objects = objects.into_iter().flat_map(|o| o.kids.iter_mut());
+            for o in objects.filter(|o| o.name == kind) {
+                // Materials are of several kinds: `phong` is an `FbxSurfacePhong`.
+                let way = o.kid("ShadingModel").map_or("", |s| s.text(0));
+                let way = way.to_lowercase();
+                let mine = usual.iter().find(|u| u.0.ends_with(&way));
+                let Some((_, usual)) = mine else { continue };
+                let lacks = |n: &str| n.is_empty() || o.property(n).is_none();
+                let more = usual.iter().filter(|u| lacks(u.1.text(0)) && lacks(u.0));
+                let more: Vec<Node> = more.map(|u| u.1.clone()).collect();
+                match o.kids.iter_mut().find(|k| k.name == "Properties70") {
+                    Some(p) => p.kids.extend(more),
+                    None => o.kids.push(Node {
+                        name: "Properties70".into(),
+                        kids: more,
+                        ..Node::default()
+                    }),
+                }
+            }
+        }
+    }
 }
 
 // ---- What it means.
@@ -582,6 +652,8 @@ struct Placing {
     turn_about: V3,
     size_off: V3,
     size_about: V3,
+    /// Its parent's size is not its own (Maya's bones).
+    apart: bool,
 }
 
 /// Three turns about the axes, the first of `order` first.
@@ -622,7 +694,20 @@ impl Placing {
             turn_about: v("RotationPivot"),
             size_off: v("ScalingOffset"),
             size_about: v("ScalingPivot"),
+            apart: n.number("InheritType") == Some(2.0),
         }
+    }
+
+    /// `m`, in a parent stretched by `size`, without that.
+    fn freed(&self, mut m: M4, size: V3) -> M4 {
+        if self.apart && size.iter().all(|s| s.abs() > 1e-6) {
+            for c in 0..3 {
+                for k in 0..3 {
+                    m[4 * c + k] /= size[k];
+                }
+            }
+        }
+        m
     }
 
     fn matrix(&self, place: V3, turn: V3, size: V3) -> M4 {
@@ -643,6 +728,9 @@ impl Placing {
     }
 }
 
+/// When a clip begins and ends, where the file says so.
+type Span = (Option<f64>, Option<f64>);
+
 /// Curves by axis, with the values where there is no curve.
 type Values<'a> = (V3, [Option<&'a Curve>; 3]);
 
@@ -652,129 +740,264 @@ struct Moves<'a> {
     of: [Option<Values<'a>>; 3],
 }
 
-/// The file as nodes and animations. Where it does not say how the figure stands at rest there are
-/// two, as it is saved and with no turns at all; whoever asks sees which of them stands.
-pub fn read(bytes: &[u8]) -> Result<Vec<Glb>, String> {
-    let file = parse(bytes)?;
-    let none = Node::default();
-    let objects = file.kid("Objects").unwrap_or(&none);
-    let models: Vec<&Node> = objects
-        .all("Model")
-        .filter(|m| m.int(0).is_some())
-        .collect();
-    if models.is_empty() {
-        return Err("this .fbx has nothing in it that could move".into());
-    }
-    let id = |n: &Node| n.int(0).unwrap_or(0);
-    let index: HashMap<i64, usize> = models.iter().enumerate().map(|(i, m)| (id(m), i)).collect();
-    let mut under: HashMap<i64, Vec<(i64, &str)>> = HashMap::new();
-    let mut parent: Vec<Option<usize>> = vec![None; models.len()];
-    let links = file.kid("Connections").unwrap_or(&none);
-    for c in links.all("C").chain(links.all("Connect")) {
-        let (Some(a), Some(b)) = (c.int(1), c.int(2)) else {
-            continue;
-        };
-        under.entry(b).or_default().push((a, c.text(3)));
-        if let (Some(&a), Some(&b)) = (index.get(&a), index.get(&b)) {
-            parent[a] = parent[a].or(Some(b));
-        }
-    }
-    let below = |of: i64| under.get(&of).map_or(&[][..], Vec::as_slice);
-    // Parents first; what hangs from itself is broken.
-    let deep = |mut i: usize| {
-        let mut n = 0;
-        while let Some(p) = parent[i] {
-            (i, n) = (p, n + 1);
-            if n > models.len() {
-                return None;
-            }
-        }
-        Some(n)
-    };
-    let mut order: Vec<(usize, usize)> = Vec::new();
-    for i in 0..models.len() {
-        order.push((deep(i).ok_or(BROKEN)?, i));
-    }
-    order.sort_unstable();
+/// What the file says, sorted out.
+struct Scene<'a> {
+    objects: &'a Node,
+    models: Vec<&'a Node>,
+    index: HashMap<i64, usize>,
+    /// What is connected to each thing, and to what of it.
+    under: HashMap<i64, Vec<(i64, &'a str)>>,
+    parent: Vec<Option<usize>>,
+    /// Meshes and their shapes; what bends them.
+    lumps: HashMap<i64, &'a Node>,
+    parts: HashMap<i64, &'a Node>,
+    /// The models, parents first.
+    order: Vec<usize>,
+    placing: Vec<Placing>,
+    /// To Y up, and to metres.
+    turn: Q,
+    size: f64,
+}
 
-    let placing: Vec<Placing> = models.iter().map(|m| Placing::read(m)).collect();
-    let saved = |i: usize| {
-        let p = &placing[i];
-        p.matrix(p.place, p.turn, p.size)
-    };
-    // Where the bones were when the skin was put on them.
-    let mut bound: HashMap<usize, M4> = HashMap::new();
-    let matrix = |v: Vec<f64>| <M4>::try_from(v).ok().filter(|m| m_inverse(m).is_some());
-    for p in objects.all("Pose").filter(|p| p.text(2) == "BindPose") {
-        for n in p.all("PoseNode") {
-            let of = n.kid("Node").and_then(|k| index.get(&k.int(0)?));
-            if let (Some(&i), Some(m)) = (of, matrix(n.list("Matrix"))) {
-                bound.insert(i, m);
+static NONE: Node = Node {
+    name: String::new(),
+    props: Vec::new(),
+    kids: Vec::new(),
+};
+
+fn by_id<'a>(objects: &'a Node, kind: &str) -> HashMap<i64, &'a Node> {
+    let all = objects.kids.iter().filter(|n| n.name == kind);
+    all.filter_map(|n| Some((n.int(0)?, n))).collect()
+}
+
+impl<'a> Scene<'a> {
+    fn new(file: &'a Node) -> Result<Scene<'a>, String> {
+        let objects = file.kid("Objects").unwrap_or(&NONE);
+        let models = objects.all("Model").filter(|m| m.int(0).is_some());
+        let models: Vec<&Node> = models.collect();
+        if models.is_empty() {
+            return Err("this .fbx has nothing in it that could move".into());
+        }
+        let index = models.iter().enumerate().map(|(i, m)| (m.id(), i));
+        let index: HashMap<i64, usize> = index.collect();
+        let mut under: HashMap<i64, Vec<(i64, &str)>> = HashMap::new();
+        let mut parent: Vec<Option<usize>> = vec![None; models.len()];
+        let links = file.kid("Connections").unwrap_or(&NONE);
+        for c in links.all("C").chain(links.all("Connect")) {
+            let (Some(a), Some(b)) = (c.int(1), c.int(2)) else {
+                continue;
+            };
+            under.entry(b).or_default().push((a, c.text(3)));
+            // One object to a property of another (what it looks at, say) does not hang from it.
+            let hangs = c.text(0) != "OP";
+            if let (Some(&a), Some(&b), true) = (index.get(&a), index.get(&b), hangs) {
+                parent[a] = parent[a].or(Some(b));
             }
         }
+        // What hangs from itself is broken.
+        let deep = |mut i: usize| {
+            let mut n = 0;
+            while let Some(p) = parent[i] {
+                (i, n) = (p, n + 1);
+                if n > models.len() {
+                    return None;
+                }
+            }
+            Some(n)
+        };
+        let mut order: Vec<(usize, usize)> = Vec::new();
+        for i in 0..models.len() {
+            order.push((deep(i).ok_or(BROKEN)?, i));
+        }
+        order.sort_unstable();
+
+        let set = file.kid("GlobalSettings").unwrap_or(&NONE);
+        let axis = |name: &str, usual: usize| {
+            let k = set.number(name).map_or(usual, |v| v as usize).min(2);
+            let mut v = [0.0; 3];
+            v[k] = set.number(&format!("{name}Sign")).unwrap_or(1.0).signum();
+            v
+        };
+        let (up, front) = (axis("UpAxis", 1), axis("FrontAxis", 2));
+        let right = cross(up, front);
+        // What lies along these goes to x, y and z.
+        let mut m = M_ID;
+        for k in 0..3 {
+            (m[4 * k], m[4 * k + 1], m[4 * k + 2]) = (right[k], up[k], front[k]);
+        }
+        let turn = match len(right) > 0.5 {
+            true => m_decompose(&m).1,
+            false => QI,
+        };
+        let unit = set.number("UnitScaleFactor").filter(|u| *u > 0.0);
+        Ok(Scene {
+            lumps: by_id(objects, "Geometry"),
+            parts: by_id(objects, "Deformer"),
+            objects,
+            placing: models.iter().map(|m| Placing::read(m)).collect(),
+            models,
+            index,
+            under,
+            parent,
+            order: order.into_iter().map(|o| o.1).collect(),
+            turn,
+            size: 0.01 * unit.unwrap_or(1.0),
+        })
     }
-    for d in objects.all("Deformer") {
-        if let Some(m) = matrix(d.list("TransformLink")) {
-            for (a, _) in below(id(d)) {
-                if let Some(&i) = index.get(a) {
-                    bound.insert(i, m);
+
+    fn below(&self, of: i64) -> &[(i64, &'a str)] {
+        self.under.get(&of).map_or(&[][..], Vec::as_slice)
+    }
+
+    fn by_id(&self, kind: &str) -> HashMap<i64, &'a Node> {
+        by_id(self.objects, kind)
+    }
+
+    fn bone(&self, i: usize) -> bool {
+        matches!(self.models[i].text(2), "LimbNode" | "Limb" | "Root")
+    }
+
+    fn scene_turn(&self) -> M4 {
+        m_trs([0.0; 3], self.turn, [1.0; 3])
+    }
+
+    /// The same in metres.
+    fn converted(&self, m: &M4) -> M4 {
+        let mut m = *m;
+        m[12..15].iter_mut().for_each(|v| *v *= self.size);
+        m
+    }
+
+    /// Where the bones were when the skin was put on them.
+    fn bound(&self) -> HashMap<usize, M4> {
+        let mut out: HashMap<usize, M4> = HashMap::new();
+        let matrix = |v: Vec<f64>| <M4>::try_from(v).ok().filter(|m| m_inverse(m).is_some());
+        let poses = self.objects.all("Pose");
+        for p in poses.filter(|p| p.text(2) == "BindPose") {
+            for n in p.all("PoseNode") {
+                let of = n.kid("Node").and_then(|k| self.index.get(&k.int(0)?));
+                if let (Some(&i), Some(m)) = (of, matrix(n.list("Matrix"))) {
+                    out.insert(i, m);
                 }
             }
         }
-    }
-    let bones = |i: usize| matches!(models[i].text(2), "LimbNode" | "Limb" | "Root");
-    let told = (0..models.len()).filter(|&i| bones(i) && bound.contains_key(&i));
-    let told = told.count() > 5;
-
-    let curves: HashMap<i64, Curve> = objects
-        .all("AnimationCurve")
-        .filter_map(|n| Some((n.int(0)?, Curve::read(n)?)))
-        .collect();
-    let by_id = |kind: &'static str| -> HashMap<i64, &Node> {
-        objects
-            .all(kind)
-            .filter_map(|n| Some((n.int(0)?, n)))
-            .collect()
-    };
-    let (layers, groups) = (by_id("AnimationLayer"), by_id("AnimationCurveNode"));
-    // Which object, and what of it, each group of curves moves.
-    let mut moved: HashMap<i64, (usize, usize)> = HashMap::new();
-    for (i, m) in models.iter().enumerate() {
-        for (a, what) in below(id(m)) {
-            let what = ["Lcl Translation", "Lcl Rotation", "Lcl Scaling"]
-                .iter()
-                .position(|w| w == what);
-            if let Some(w) = what.filter(|_| groups.contains_key(a)) {
-                moved.insert(*a, (i, w));
+        for d in self.objects.all("Deformer") {
+            if let Some(m) = matrix(d.list("TransformLink")) {
+                for (a, _) in self.below(d.id()) {
+                    if let Some(&i) = self.index.get(a) {
+                        out.insert(i, m);
+                    }
+                }
             }
         }
+        out.retain(|i, _| self.bone(*i));
+        out
     }
 
-    let mut out = Vec::new();
-    for zeroed in [false, true] {
-        let rest = |i: usize| match zeroed {
-            true => placing[i].matrix(placing[i].place, [0.0; 3], placing[i].size),
-            false => saved(i),
-        };
-        let mut still: Vec<M4> = vec![M_ID; models.len()];
-        let mut place: Vec<(V3, Q, V3)> = vec![([0.0; 3], QI, [1.0; 3]); models.len()];
-        for &(_, i) in &order {
-            let up = parent[i].map_or(M_ID, |p| still[p]);
-            let local = match bound.get(&i).filter(|_| told) {
+    /// Every model's place in its parent at rest: where `bound` has it, or as it is saved, or so
+    /// but with no turns.
+    fn rest(&self, bound: &HashMap<usize, M4>, zeroed: bool) -> Vec<(V3, Q, V3)> {
+        let mut still: Vec<M4> = vec![M_ID; self.models.len()];
+        let mut place: Vec<(V3, Q, V3)> = vec![([0.0; 3], QI, [1.0; 3]); self.models.len()];
+        for &i in &self.order {
+            let up = self.parent[i].map_or(M_ID, |p| still[p]);
+            let p = &self.placing[i];
+            let local = match bound.get(&i) {
                 Some(m) => m_mul(&m_inverse(&up).unwrap_or(M_ID), m),
-                None => rest(i),
+                None => {
+                    let turn = if zeroed { [0.0; 3] } else { p.turn };
+                    let up = self.parent[i].map_or([1.0; 3], |p| self.placing[p].size);
+                    p.freed(p.matrix(p.place, turn, p.size), up)
+                }
             };
             place[i] = m_decompose(&local);
             still[i] = m_mul(&up, &m_trs(place[i].0, place[i].1, place[i].2));
         }
-        let mut glb = skeleton(&file, &models, &parent, &place, &bones);
-        for stack in objects.all("AnimationStack") {
+        place
+    }
+
+    /// A place in the parent as the `.glb` has it.
+    fn out(&self, i: usize, (t, r, s): (V3, Q, V3)) -> (V3, Q, V3) {
+        let t = scale(t, self.size);
+        match self.parent[i] {
+            Some(_) => (t, r, s),
+            None => (q_rot(self.turn, t), q_mul(self.turn, r), s),
+        }
+    }
+
+    /// The models as nodes.
+    fn skeleton(&self, place: &[(V3, Q, V3)]) -> Glb {
+        let n = self.models.len();
+        let mut nodes: Vec<Value> = (0..n)
+            .map(|i| {
+                let (t, r, s) = self.out(i, place[i]);
+                let name = self.models[i].called();
+                let mut v = json!({"name": name, "translation": t, "rotation": r, "scale": s});
+                if self.bone(i) {
+                    v["extras"] = json!({"kimilti_bone": true});
+                }
+                v
+            })
+            .collect();
+        let mut tops = Vec::new();
+        for (i, p) in self.parent.iter().enumerate() {
+            match p {
+                Some(p) => match nodes[*p]["children"].as_array_mut() {
+                    Some(all) => all.push(json!(i)),
+                    None => nodes[*p]["children"] = json!([i]),
+                },
+                None => tops.push(i),
+            }
+        }
+        Glb {
+            json: json!({
+                "asset": {"version": "2.0"}, "scene": 0, "scenes": [{"nodes": tops}],
+                "nodes": nodes,
+            }),
+            bin: Vec::new(),
+        }
+    }
+
+    /// Adds the file's clips. `still`: what does not move in them, and is left out.
+    fn clips(&self, glb: &mut Glb, place: &[(V3, Q, V3)], still: &[bool]) {
+        let curves: HashMap<i64, Curve> = self
+            .objects
+            .all("AnimationCurve")
+            .filter_map(|n| Some((n.int(0)?, Curve::read(n)?)))
+            .collect();
+        let layers = self.by_id("AnimationLayer");
+        let groups = self.by_id("AnimationCurveNode");
+        // Which object, and what of it, each group of curves moves.
+        let mut moved: HashMap<i64, (usize, usize)> = HashMap::new();
+        for (i, m) in self.models.iter().enumerate() {
+            for (a, what) in self.below(m.id()) {
+                let what = ["Lcl Translation", "Lcl Rotation", "Lcl Scaling"]
+                    .iter()
+                    .position(|w| w == what);
+                if let Some(w) = what.filter(|_| groups.contains_key(a)) {
+                    moved.insert(*a, (i, w));
+                }
+            }
+        }
+        // And which shape of a mesh.
+        let mut shaped: HashMap<i64, i64> = HashMap::new();
+        for d in self.objects.all("Deformer") {
+            let mine = self.below(d.id()).iter().filter(|g| g.1 == "DeformPercent");
+            shaped.extend(mine.map(|g| (g.0, d.id())));
+        }
+        for stack in self.objects.all("AnimationStack") {
             let mut moves: HashMap<usize, Moves> = HashMap::new();
-            for (layer, _) in below(id(stack))
-                .iter()
-                .filter(|l| layers.contains_key(&l.0))
-            {
-                for (group, _) in below(*layer) {
+            let mut shapes: HashMap<i64, &Curve> = HashMap::new();
+            let mine = self.below(stack.id()).iter();
+            for (layer, _) in mine.filter(|l| layers.contains_key(&l.0)) {
+                for (group, _) in self.below(*layer) {
+                    if let Some(&shape) = shaped.get(group) {
+                        let curve = self.below(*group).iter().find_map(|c| curves.get(&c.0));
+                        if let Some(c) = curve {
+                            shapes.entry(shape).or_insert(c);
+                        }
+                        continue;
+                    }
                     let Some(&(i, what)) = moved.get(group) else {
                         continue;
                     };
@@ -782,12 +1005,12 @@ pub fn read(bytes: &[u8]) -> Result<Vec<Glb>, String> {
                     if to.is_some() {
                         continue; // a layer over another: the first says the most
                     }
-                    let p = &placing[i];
+                    let p = &self.placing[i];
                     let mut value = [p.place, p.turn, p.size][what];
                     let mut own = [None; 3];
                     for (k, axis) in ["d|X", "d|Y", "d|Z"].iter().enumerate() {
                         value[k] = groups[group].number(axis).unwrap_or(value[k]);
-                        let mine = below(*group).iter().find(|c| c.1 == *axis);
+                        let mine = self.below(*group).iter().find(|c| c.1 == *axis);
                         own[k] = mine.and_then(|c| curves.get(&c.0));
                     }
                     *to = Some((value, own));
@@ -795,150 +1018,247 @@ pub fn read(bytes: &[u8]) -> Result<Vec<Glb>, String> {
             }
             let time = |k: &str| Some(stack.property(k)?.first()?.int()? as f64 / SECOND);
             let span = (time("LocalStart"), time("LocalStop"));
-            write(&mut glb, stack.called(), &placing, &moves, span);
-        }
-        out.push(glb);
-        if told {
-            break;
+            self.write(glb, stack.called(), (&moves, &shapes, span), place, still);
         }
     }
-    Ok(out)
 }
 
-/// The objects as nodes, in metres and with Y up.
-fn skeleton(
-    file: &Node,
-    models: &[&Node],
-    parent: &[Option<usize>],
-    place: &[(V3, Q, V3)],
-    bones: &dyn Fn(usize) -> bool,
-) -> Glb {
-    let n = models.len();
-    let mut nodes: Vec<Value> = (0..n)
-        .map(|i| {
-            let (t, r, s) = place[i];
-            let mut v =
-                json!({"name": models[i].called(), "translation": t, "rotation": r, "scale": s});
-            if bones(i) {
-                v["extras"] = json!({"kimilti_bone": true});
-            }
-            v
-        })
-        .collect();
+/// The skeleton and the clips as a `.glb` with nothing to see. Where the file does not say how the
+/// figure stands at rest there are two, as it is saved and with no turns at all; whoever asks sees
+/// which of them stands.
+pub fn read(bytes: &[u8]) -> Result<Vec<Glb>, String> {
+    let file = parse(bytes)?;
+    let scene = Scene::new(&file)?;
+    let mut bound = scene.bound();
+    let told = bound.len() > 5;
+    if !told {
+        bound.clear();
+    }
+    let ways = if told { &[false][..] } else { &[false, true] };
+    let one = |zeroed: &bool| {
+        let place = scene.rest(&bound, *zeroed);
+        let mut glb = scene.skeleton(&place);
+        scene.clips(&mut glb, &place, &vec![false; place.len()]);
+        glb
+    };
+    Ok(ways.iter().map(one).collect())
+}
+
+/// The whole model as a `.glb`: meshes on their bones, colours, pictures and clips. `files` are the
+/// pictures beside it (see `pictures`). Also says which could not be had.
+pub fn model(bytes: &[u8], files: &[(String, Vec<u8>)]) -> Result<(Glb, Vec<String>), String> {
+    let file = parse(bytes)?;
+    let scene = Scene::new(&file)?;
+    let place = scene.rest(&scene.bound(), false);
+    let mut glb = scene.skeleton(&place);
+    let missing = scene.dress(&mut glb, files)?;
+    let nodes = glb.json["nodes"].as_array_mut().ok_or(BROKEN)?;
+    let mut still = vec![false; nodes.len()];
     let mut tops = Vec::new();
-    for (i, p) in parent.iter().enumerate() {
-        match p {
-            Some(p) => match nodes[*p]["children"].as_array_mut() {
-                Some(all) => all.push(json!(i)),
-                None => nodes[*p]["children"] = json!([i]),
-            },
-            None => tops.push(i),
+    for (i, n) in nodes.iter_mut().enumerate() {
+        let o = n.as_object_mut().ok_or(BROKEN)?;
+        o.remove("extras");
+        // A skinned mesh is where its bones are, whatever its own node does.
+        if o.contains_key("skin") && !o.contains_key("children") {
+            for k in ["translation", "rotation", "scale"] {
+                o.remove(k);
+            }
+            still[i] = true;
+            tops.push(i);
         }
     }
-    let none = Node::default();
-    let set = file.kid("GlobalSettings").unwrap_or(&none);
-    let axis = |name: &str, usual: usize| {
-        let k = set.number(name).map_or(usual, |v| v as usize).min(2);
-        let mut v = [0.0; 3];
-        v[k] = set.number(&format!("{name}Sign")).unwrap_or(1.0).signum();
-        v
-    };
-    let (up, front) = (axis("UpAxis", 1), axis("FrontAxis", 2));
-    let right = cross(up, front);
-    // What lies along these goes to x, y and z.
-    let mut m = M_ID;
-    for k in 0..3 {
-        (m[4 * k], m[4 * k + 1], m[4 * k + 2]) = (right[k], up[k], front[k]);
+    for n in nodes.iter_mut() {
+        if let Some(kids) = n.get_mut("children").and_then(Value::as_array_mut) {
+            kids.retain(|k| !k.as_u64().is_some_and(|k| still[k as usize]));
+            if kids.is_empty() {
+                n.as_object_mut().ok_or(BROKEN)?.remove("children");
+            }
+        }
     }
-    let turn = if len(right) > 0.5 {
-        m_decompose(&m).1
-    } else {
-        QI
-    };
-    let unit = set.number("UnitScaleFactor").filter(|u| *u > 0.0);
-    let size = 0.01 * unit.unwrap_or(1.0);
-    nodes.push(
-        json!({"name": "(fbx)", "children": tops, "rotation": turn, "scale": ([size, size, size])}),
-    );
-    Glb {
-        json: json!({
-            "asset": {"version": "2.0"}, "scene": 0, "scenes": [{"nodes": [n]}], "nodes": nodes,
-        }),
-        bin: Vec::new(),
-    }
+    let first = scene.parent.iter().enumerate();
+    let first = first.filter(|p| p.1.is_none()).map(|p| p.0);
+    let mut all: Vec<usize> = first.chain(tops).collect();
+    all.sort_unstable();
+    all.dedup();
+    glb.json["scenes"][0]["nodes"] = json!(all);
+    scene.clips(&mut glb, &place, &still);
+    Ok((glb, missing))
+}
+
+/// The pictures a model wears that are not inside its file, by the paths it gives.
+pub fn pictures(bytes: &[u8]) -> Vec<String> {
+    let file = parse(bytes).unwrap_or_default();
+    Scene::new(&file).map_or(Vec::new(), |s| s.outside())
+}
+
+/// The last part of a path, on whatever system it was written.
+pub fn file_name(path: &str) -> &str {
+    skin::last(path)
 }
 
 /// One clip, every object's place, turn and size at the moments its curves have keys.
-fn write(
-    glb: &mut Glb,
-    name: &str,
-    placing: &[Placing],
-    moves: &HashMap<usize, Moves>,
-    span: (Option<f64>, Option<f64>),
-) {
-    let keys = |m: &Moves| -> Vec<f64> {
-        let curves = m.of.iter().flatten().flat_map(|w| w.1).flatten();
-        curves.flat_map(|c| c.times.iter().copied()).collect()
-    };
-    let all: Vec<f64> = moves.values().flat_map(keys).collect();
-    let first = all.iter().copied().reduce(f64::min);
-    let (Some(first), Some(last)) = (first, all.iter().copied().reduce(f64::max)) else {
-        return;
-    };
-    // The part that was meant, where the file says so.
-    let from = span.0.filter(|t| *t < last).unwrap_or(first).max(first);
-    let to = span.1.filter(|t| *t > from).unwrap_or(last).min(last);
-    let (mut channels, mut samplers) = (Vec::new(), Vec::new());
-    for (i, p) in placing.iter().enumerate() {
-        let mine = moves.get(&i);
-        let mut times = mine.map(keys).unwrap_or_default();
-        times.extend([from, to]);
-        times.retain(|t| (from..=to).contains(t));
-        times.sort_by(f64::total_cmp);
-        times.dedup_by(|a, b| (*a - *b).abs() < 1e-6);
-        if mine.is_none() {
-            times.truncate(1);
-        }
-        let mut full: Vec<f64> = Vec::with_capacity(times.len());
-        for &t in &times {
-            if let Some(&last) = full.last() {
-                let n = ((t - last) / STEP - 1e-3).ceil().clamp(1.0, 1e5) as usize;
-                full.extend((1..n).map(|k| last + (t - last) * k as f64 / n as f64));
+impl Scene<'_> {
+    fn write(
+        &self,
+        glb: &mut Glb,
+        name: &str,
+        (moves, shapes, span): (&HashMap<usize, Moves>, &HashMap<i64, &Curve>, Span),
+        rest: &[(V3, Q, V3)],
+        still: &[bool],
+    ) {
+        let keys = |m: &Moves| -> Vec<f64> {
+            let curves = m.of.iter().flatten().flat_map(|w| w.1).flatten();
+            curves.flat_map(|c| c.times.iter().copied()).collect()
+        };
+        // The meshes whose shapes change, with a curve for each shape that does.
+        let faces: Vec<(usize, Vec<Option<&Curve>>)> = (0..self.models.len())
+            .filter(|i| glb.json["nodes"][*i]["mesh"].is_u64())
+            .filter_map(|i| {
+                let all = self.channels(self.worn(i)?);
+                let all = all.iter().map(|c| shapes.get(&c.0.id()).copied());
+                let all: Vec<Option<&Curve>> = all.collect();
+                all.iter().any(Option::is_some).then_some((i, all))
+            })
+            .collect();
+        let mut all: Vec<f64> = moves.values().flat_map(keys).collect();
+        let curves = faces.iter().flat_map(|f| f.1.iter().flatten());
+        all.extend(curves.flat_map(|c| &c.times));
+        let first = all.iter().copied().reduce(f64::min);
+        let (Some(first), Some(last)) = (first, all.iter().copied().reduce(f64::max)) else {
+            return;
+        };
+        // The part that was meant, where the file says so.
+        let from = span.0.filter(|t| *t < last).unwrap_or(first).max(first);
+        let to = span.1.filter(|t| *t > from).unwrap_or(last).min(last);
+        let (mut channels, mut samplers) = (Vec::new(), Vec::new());
+        // Those moments in the clip, its ends, and enough between them.
+        let dense = |mut times: Vec<f64>| -> Vec<f64> {
+            times.extend([from, to]);
+            times.retain(|t| (from..=to).contains(t));
+            times.sort_by(f64::total_cmp);
+            times.dedup_by(|a, b| (*a - *b).abs() < 1e-6);
+            let mut full: Vec<f64> = Vec::with_capacity(times.len());
+            for t in times {
+                if let Some(&last) = full.last() {
+                    let n = ((t - last) / STEP - 1e-3).ceil().clamp(1.0, 1e5) as usize;
+                    full.extend((1..n).map(|k| last + (t - last) * k as f64 / n as f64));
+                }
+                full.push(t);
             }
-            full.push(t);
-        }
-        let now = |what: usize, t: f64| -> V3 {
-            match mine.and_then(|m| m.of[what].as_ref()) {
+            full
+        };
+        let now = |i: usize, what: usize, t: f64| -> V3 {
+            let p = &self.placing[i];
+            match moves.get(&i).and_then(|m| m.of[what].as_ref()) {
                 Some((v, own)) => std::array::from_fn(|k| own[k].map_or(v[k], |c| c.at(t))),
                 None => [p.place, p.turn, p.size][what],
             }
         };
-        let mut parts: [Vec<f32>; 3] = Default::default();
-        let mut before = QI;
-        for &t in &full {
-            let (place, turn, size) = m_decompose(&p.matrix(now(0, t), now(1, t), now(2, t)));
-            let near: f64 = (0..4).map(|k| turn[k] * before[k]).sum();
-            before = if near < 0.0 { turn.map(|v| -v) } else { turn };
-            parts[0].extend(place.map(|v| v as f32));
-            parts[1].extend(before.map(|v| v as f32));
-            parts[2].extend(size.map(|v| v as f32));
+        for (i, p) in self.placing.iter().enumerate() {
+            if still[i] {
+                continue;
+            }
+            let up = self.parent[i].filter(|_| p.apart);
+            let who = [
+                Some(i),
+                up.filter(|u| moves.get(u).is_some_and(|m| m.of[2].is_some())),
+            ];
+            let who: Vec<&Moves> = who.iter().flatten().filter_map(|i| moves.get(i)).collect();
+            let full = match who.is_empty() {
+                true => vec![from],
+                false => dense(who.into_iter().flat_map(keys).collect()),
+            };
+            let mut parts: [Vec<f32>; 3] = Default::default();
+            let mut before = QI;
+            for &t in &full {
+                let at = p.matrix(now(i, 0, t), now(i, 1, t), now(i, 2, t));
+                let at = m_decompose(&p.freed(at, up.map_or([1.0; 3], |u| now(u, 2, t))));
+                let (place, turn, size) = self.out(i, at);
+                let near: f64 = (0..4).map(|k| turn[k] * before[k]).sum();
+                before = if near < 0.0 { turn.map(|v| -v) } else { turn };
+                parts[0].extend(place.map(|v| v as f32));
+                parts[1].extend(before.map(|v| v as f32));
+                parts[2].extend(size.map(|v| v as f32));
+            }
+            // Only what is not as it is at rest; one key is enough for what does not change.
+            let (place, turn, size) = self.out(i, rest[i]);
+            let still: [Vec<f32>; 3] = [place.to_vec(), turn.to_vec(), size.to_vec()]
+                .map(|v| v.into_iter().map(|v| v as f32).collect());
+            let input: Vec<f32> = full.iter().map(|t| (t - from) as f32).collect();
+            let mut times: Option<usize> = None;
+            let names = [
+                ("translation", "VEC3"),
+                ("rotation", "VEC4"),
+                ("scale", "VEC3"),
+            ];
+            for ((data, rest), (path, kind)) in parts.iter().zip(&still).zip(names) {
+                let same = |a: &[f32], b: &[f32]| {
+                    let most = b.iter().fold(1e-3f32, |m, v| m.max(v.abs()));
+                    let near = |s: f32| {
+                        a.iter()
+                            .zip(b)
+                            .all(|(a, b)| (a - s * b).abs() < 1e-5 * most)
+                    };
+                    near(1.0) || path == "rotation" && near(-1.0)
+                };
+                let wide = rest.len();
+                let first = &data[..wide];
+                let constant = data.chunks_exact(wide).all(|d| same(d, first));
+                if constant && same(first, rest) {
+                    continue;
+                }
+                let (input, output) = match constant {
+                    true => (
+                        glb.push_floats(&input[..1], "SCALAR", true),
+                        glb.push_floats(first, kind, false),
+                    ),
+                    false => {
+                        let t = times.unwrap_or_else(|| glb.push_floats(&input, "SCALAR", true));
+                        times = Some(t);
+                        (t, glb.push_floats(data, kind, false))
+                    }
+                };
+                samplers.push(json!({"input": input, "output": output, "interpolation": "LINEAR"}));
+                let k = samplers.len() - 1;
+                channels.push(json!({"sampler": k, "target": {"node": i, "path": path}}));
+            }
         }
-        let input: Vec<f32> = full.iter().map(|t| (t - from) as f32).collect();
-        let input = glb.push_floats(&input, "SCALAR", true);
-        for (data, (path, kind)) in parts.iter().zip([
-            ("translation", "VEC3"),
-            ("rotation", "VEC4"),
-            ("scale", "VEC3"),
-        ]) {
-            let output = glb.push_floats(data, kind, false);
+        for (i, shapes) in faces {
+            let mesh =
+                &glb.json["meshes"][glb.json["nodes"][i]["mesh"].as_u64().unwrap_or(0) as usize];
+            let rest = mesh["weights"].as_array().into_iter().flatten();
+            let rest: Vec<f64> = rest.filter_map(Value::as_f64).collect();
+            let times = shapes
+                .iter()
+                .flatten()
+                .flat_map(|c| c.times.iter().copied());
+            let times = dense(times.collect());
+            let each = times.iter().flat_map(|&t| {
+                let all = shapes.iter().zip(&rest);
+                all.map(move |(c, r)| c.map_or(*r, |c| c.at(t) / 100.0) as f32)
+            });
+            let each: Vec<f32> = each.collect();
+            if each.chunks_exact(rest.len()).all(|w| {
+                w.iter()
+                    .zip(&rest)
+                    .all(|(a, b)| (f64::from(*a) - b).abs() < 1e-5)
+            }) {
+                continue;
+            }
+            let input: Vec<f32> = times.iter().map(|t| (t - from) as f32).collect();
+            let input = glb.push_floats(&input, "SCALAR", true);
+            let output = glb.push_floats(&each, "SCALAR", false);
             samplers.push(json!({"input": input, "output": output, "interpolation": "LINEAR"}));
             let k = samplers.len() - 1;
-            channels.push(json!({"sampler": k, "target": {"node": i, "path": path}}));
+            channels.push(json!({"sampler": k, "target": {"node": i, "path": "weights"}}));
         }
-    }
-    let clip = json!({"name": name, "channels": channels, "samplers": samplers});
-    match glb.json["animations"].as_array_mut() {
-        Some(all) => all.push(clip),
-        None => glb.json["animations"] = json!([clip]),
+        if channels.is_empty() {
+            return;
+        }
+        let clip = json!({"name": name, "channels": channels, "samplers": samplers});
+        match glb.json["animations"].as_array_mut() {
+            Some(all) => all.push(clip),
+            None => glb.json["animations"] = json!([clip]),
+        }
     }
 }
