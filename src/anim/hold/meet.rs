@@ -8,14 +8,16 @@ use super::*;
 #[derive(Debug, Clone)]
 pub(super) struct Meet {
     /// Each body, and its shoulder at rest in the scene.
-    ends: [(usize, V3); 2],
+    pub(super) ends: [(usize, V3); 2],
     /// How far over the middle of the shoulders the hands meet.
-    over: f64,
+    pub(super) over: f64,
     /// Goes up and down this much, this many times, from here to there.
-    shake: (f64, f64, f64, f64),
+    pub(super) shake: (f64, f64, f64, f64),
     /// Reaches from, has it from, lets go from, is done.
-    on: (f64, f64),
-    off: (f64, f64),
+    pub(super) on: (f64, f64),
+    pub(super) off: (f64, f64),
+    /// Goes for a place on this body instead, and follows it until then.
+    pub(super) struck: Option<(usize, f64)>,
 }
 
 impl Meet {
@@ -35,6 +37,12 @@ impl Plan {
         let wave = (std::f64::consts::TAU * times * x).sin() * (1.0 - 0.5 * x);
         at[1] += m.over + size * wave;
         at
+    }
+
+    /// Whether a body faces that way, more or less.
+    pub(super) fn looks(&self, body: usize, front: V3, d: V3, t: f64) -> bool {
+        let front = q_rot(heading(&self.swept(body, t), front), front);
+        dot(front, norm([d[0], 0.0, d[2]])) > 0.3
     }
 
     pub(super) fn add_meet(
@@ -85,6 +93,7 @@ impl Plan {
             shake: (0.0, 1.0, start, end),
             on: (part(0.0), part(0.24)),
             off: (part(0.8), part(0.97)),
+            struck: None,
         };
         let apart = |p: &Plan, over: f64, t: f64| {
             let [a, b] = ends.map(|(i, s)| m_point(&p.swept(i, t), s));
@@ -119,10 +128,7 @@ impl Plan {
         }
         // As they stand when it is over: one of them may lie on the ground before.
         let [p, q] = ends.map(|(i, s)| m_point(&self.swept(i, end), s));
-        let looks = |k: usize, d: V3| {
-            let front = q_rot(heading(&self.swept(ends[k].0, end), sides[k].4), sides[k].4);
-            dot(front, norm([d[0], 0.0, d[2]])) > 0.3
-        };
+        let looks = |k: usize, d: V3| self.looks(ends[k].0, sides[k].4, d, end);
         if !(looks(0, sub(q, p)) && looks(1, sub(p, q))) {
             warnings.push(format!(
                 "line {}: '{}' and '{}' do not face each other; turn them with a walk, or say which way they are made with yön=/dir=",

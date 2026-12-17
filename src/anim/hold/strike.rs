@@ -1,0 +1,204 @@
+// SPDX-License-Identifier: MIT OR Apache-2.0
+// kımıltı (kimilti) — Copyright (C) 2026 Kaan (github.com/cykaan)
+//! A blow meant for someone (`vur eda`, `tekme eda`, `ittir eda`): the fist, foot or hands go to
+//! where the other one's body is when it lands. What that one does about it is a move of its own
+//! (see `lang::answer_blows`).
+
+use super::*;
+
+const DODGES: [&str; 2] = ["siyril", "comel"];
+
+impl Plan {
+    /// Tells the engine when a blow lands; one that the other dodges does not.
+    pub(super) fn add_hit(&mut self, what: &str, a: &Act, other: &Motion) {
+        let names = match &other.kind {
+            Kind::Act(b) => ACTIONS[b.action].names,
+            Kind::Beast(b) => match &b.doing {
+                BeastDoing::Act(b) => beast::ACTIONS[b.action].names,
+                _ => return,
+            },
+            _ => return,
+        };
+        let Some((by, on, at)) = a.names.as_ref().filter(|_| !DODGES.contains(&names[0])) else {
+            return;
+        };
+        self.hits.push(json!({
+            "time": short(*at), "by": by, "on": on, "move": what, "answer": if names[0] == "ol" { "fall" } else { names[1] },
+        }));
+    }
+
+    pub(super) fn add_strike(
+        &mut self,
+        glb: &Glb,
+        (m, a): (&Motion, &Act),
+        other: Option<&Motion>,
+        zup: bool,
+        warnings: &mut Vec<String>,
+    ) -> Result<(), String> {
+        let action = &ACTIONS[a.action];
+        let name = action.names[0];
+        let body = find_node(&self.nodes, &m.node)?;
+        let to = find_node(&self.nodes, a.object.as_deref().unwrap_or_default())?;
+        let (by, on_whom, hit) = a.names.clone().unwrap_or_default();
+        // It misses.
+        let Some(other) = other else { return Ok(()) };
+        let (answer, b) = match &other.kind {
+            Kind::Act(b) => (ACTIONS[b.action].names, Some(b)),
+            _ => ([""; 2].as_slice(), None),
+        };
+        self.add_hit(action.names[1], a, other);
+        let misses = DODGES.contains(&answer[0]);
+        let end = m.end.unwrap_or(m.start + action.seconds);
+        let part = |x: f64| m.start + (end - m.start) * x;
+        let who = performer(glb, &self.nodes, body, a, zup)?;
+        let frame = |i: usize| {
+            let up = self.nodes[i].parent;
+            up.map_or(M_ID, |p| rest_world(&self.nodes, p))
+        };
+        let home = frame(body);
+        let unit = len(m_dir(&home, [0.0, 1.0, 0.0]));
+        let leg = who.leg * unit;
+        // The other one's body and head as made, in the scene.
+        let corners = |m: &M4, (lo, hi): (V3, V3)| -> Vec<V3> {
+            let at = |c: usize| [0, 1, 2].map(|k| if c >> k & 1 == 0 { lo[k] } else { hi[k] });
+            (0..8).map(|c| m_point(m, at(c))).collect()
+        };
+        let trunk = node_bounds(glb, &self.nodes, to).ok_or("it has no shape to hit")?;
+        let trunk = corners(&frame(to), trunk);
+        let head = match b.and_then(|b| b.limbs.head.as_ref()) {
+            Some(h) => {
+                let h = find_node(&self.nodes, h)?;
+                node_bounds(glb, &self.nodes, h).map(|b| corners(&frame(h), b))
+            }
+            None => None,
+        };
+        let range = |c: &[V3], d: V3| {
+            let all = c.iter().map(|&p| dot(p, d));
+            all.fold((f64::MAX, f64::MIN), |(a, b), x| (a.min(x), b.max(x)))
+        };
+        let up = [0.0, 1.0, 0.0];
+        let ahead = norm(m_dir(&home, who.front));
+        let hips = m_point(&home, who.hips);
+        // From the one struck to the striker, as the one struck sees it at rest.
+        let centre = scale(trunk.iter().fold([0.0; 3], |s, &p| add(s, p)), 0.125);
+        // Aimed at where that one was, if it is gone by then.
+        let seen = if misses { other.start } else { hit };
+        let there = self.swept(to, seen);
+        let here = m_point(&self.swept(body, hit), hips);
+        let d = sub(here, m_point(&there, centre));
+        let way = m_dir(&m_inverse(&there).unwrap_or(M_ID), [d[0], 0.0, d[2]]);
+        let way = norm([way[0], 0.0, way[2]]);
+        let aside = cross(way, up);
+        let on = |c: &[V3], high: f64, out: f64| {
+            let (lo, hi) = range(c, up);
+            let (l, r) = range(c, aside);
+            add(
+                add(
+                    scale(way, range(c, way).1),
+                    scale(aside, 0.5 * (l + r) + out),
+                ),
+                scale(up, lo + high * (hi - lo)),
+            )
+        };
+        if !misses && !self.looks(body, ahead, scale(d, -1.0), hit) {
+            warnings.push(format!(
+                    "line {}: '{}' does not face '{}'; turn it with a walk, or say which way it is made with yön=/dir=",
+                    m.line, by, on_whom
+                ));
+        }
+        let mut short_of = 0.0;
+        if name == "tekme" {
+            let Some(l) = who.legs.get(usize::from(!a.left)) else {
+                return Ok(());
+            };
+            // The foot as the table has it, and as far and high as the other's belly.
+            let goal = m_point(&there, on(&trunk, 0.12, 0.0));
+            let foot = m_point(&self.swept(body, m.start), m_point(&home, l.foot));
+            let far = len([goal[0] - foot[0], 0.0, goal[2] - foot[2]]) / leg - 0.12;
+            let floor = m_point(&home, [0.0, who.floor, 0.0])[1];
+            let high = (goal[1] - floor) / leg;
+            short_of = (far - 1.06).max(0.0) * leg;
+            let line = self
+                .tracks
+                .iter()
+                .flat_map(|(_, t)| t.moves.iter().chain(&t.over));
+            let cast = line
+                .filter(|s| s.line == m.line)
+                .find_map(|s| s.performer.clone());
+            if let Some(Show::Person(p)) = cast.as_deref() {
+                let mut p = p.clone();
+                p.kick = (
+                    (far / 0.98).clamp(0.45, 1.08),
+                    (high / 0.95).clamp(0.3, 1.2),
+                );
+                self.recast(m.line, &p);
+            }
+        } else if name != "savur" && !a.limbs.arms.is_empty() {
+            let both = name != "vur" && who.arms.len() > 1;
+            let shoulder = |k: usize| m_point(&home, who.arms[k].shoulder);
+            let wide = 0.5 * len(sub(shoulder(0), shoulder(who.arms.len() - 1)));
+            let grips: Vec<(usize, V3)> = if both {
+                let high = if name == "ittir" { 0.68 } else { 0.86 };
+                // Its left is their right.
+                let at = |k: usize| on(&trunk, high, -0.6 * wide * who.arms[k].out);
+                (0..2).map(|k| (k, at(k))).collect()
+            } else {
+                let k = usize::from(!a.left).min(who.arms.len() - 1);
+                let at = match &head {
+                    Some(h) => on(h, 0.25, 0.0),
+                    None => on(&trunk, 0.8, 0.0),
+                };
+                // Against the arms held up in front of it.
+                let guard = if answer[0] == "savun" { 0.3 * leg } else { 0.0 };
+                vec![(k, add(at, scale(way, guard)))]
+            };
+            let arm = &who.arms[grips[0].0];
+            let joint = arm.elbow.unwrap_or(arm.hand);
+            let long = unit * (len(sub(joint, arm.shoulder)) + len(sub(arm.hand, joint)));
+            let from = m_point(&self.swept(body, hit), shoulder(grips[0].0));
+            short_of = len(sub(m_point(&there, grips[0].1), from)) - long;
+            let (on, off, until) = match name {
+                "vur" => ((part(0.25), hit), (part(0.52), part(0.78)), seen),
+                "ittir" => ((part(0.2), hit), (part(0.56), part(0.8)), part(0.6)),
+                _ => (
+                    (part(0.06), part(0.24)),
+                    (part(0.58), part(0.76)),
+                    part(0.8),
+                ),
+            };
+            let ends = [(body, [0.0; 3]), (to, [0.0; 3])];
+            let hands = self.hands(a, body, &who, grips)?;
+            self.holds.push(Hold {
+                body,
+                object: body,
+                who,
+                both: true,
+                mid: [0.0; 3],
+                hands,
+                start: on.0,
+                grab: on.1,
+                ready: on.1,
+                from: M_ID,
+                carry: M_ID,
+                taken: M_ID,
+                end: None,
+                swing: None,
+                meet: Some(Meet {
+                    ends,
+                    over: 0.0,
+                    shake: (0.0, 1.0, on.0, off.1),
+                    on,
+                    off,
+                    struck: Some((to, until)),
+                }),
+            });
+        }
+        if short_of > 0.1 * leg && !misses {
+            warnings.push(format!(
+                "line {}: '{}' stands {short_of:.2} too far from '{}' to hit; have it come closer",
+                m.line, by, on_whom
+            ));
+        }
+        Ok(())
+    }
+}

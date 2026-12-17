@@ -70,6 +70,8 @@ pub struct Action {
     pub reaches: bool,
     /// Gets over a wall, or up onto it.
     pub walls: bool,
+    /// When it lands on whoever it is for (`vur eda`).
+    pub hits: Option<f64>,
     /// Starts at full speed and slows down.
     slides: bool,
     keys: &'static [Key],
@@ -112,6 +114,7 @@ const STILL: Action = Action {
     sits: false,
     reaches: false,
     walls: false,
+    hits: None,
     slides: false,
     keys: &[],
 };
@@ -143,6 +146,7 @@ pub const ACTIONS: &[Action] = &[
     Action {
         names: &["vur", "punch", "yumruk", "attack", "saldir"],
         seconds: 0.6,
+        hits: Some(0.45),
         keys: &[
             (
                 0.25,
@@ -178,6 +182,7 @@ pub const ACTIONS: &[Action] = &[
     Action {
         names: &["savur", "slash", "kilic", "swing"],
         seconds: 0.8,
+        hits: Some(0.5),
         keys: &[
             (
                 0.32,
@@ -217,6 +222,7 @@ pub const ACTIONS: &[Action] = &[
     Action {
         names: &["tekme", "kick", "tekmele"],
         seconds: 0.8,
+        hits: Some(0.45),
         keys: &[
             (
                 0.28,
@@ -298,6 +304,156 @@ pub const ACTIONS: &[Action] = &[
                 ],
             ),
             (0.55, &[(LEAN, 6.0), (NOD, 8.0), (TURN, 4.0), (FWD, -0.04)]),
+            (1.0, &[]),
+        ],
+        ..STILL
+    },
+    Action {
+        // Both hands against someone's chest.
+        names: &["ittir", "shove"],
+        seconds: 0.8,
+        hits: Some(0.42),
+        keys: &[
+            (
+                0.26,
+                &[
+                    (DROP, 0.08),
+                    (LEAN, -3.0),
+                    (r(SWING), 35.0),
+                    (r(ELBOW), 110.0),
+                    (l(SWING), 35.0),
+                    (l(ELBOW), 110.0),
+                ],
+            ),
+            (
+                0.5,
+                &[
+                    (FWD, 0.18),
+                    (LEAN, 18.0),
+                    (NOD, -8.0),
+                    (r(SWING), 105.0),
+                    (r(ELBOW), 6.0),
+                    (l(SWING), 105.0),
+                    (l(ELBOW), 6.0),
+                ],
+            ),
+            (0.6, &[]),
+            (1.0, &[]),
+        ],
+        ..STILL
+    },
+    Action {
+        // Takes someone by the shoulders, steps in and throws them on their back.
+        names: &["yere-ser", "takedown"],
+        seconds: 1.5,
+        hits: Some(0.36),
+        keys: &[
+            (
+                0.22,
+                &[
+                    (DROP, 0.08),
+                    (FWD, 0.06),
+                    (LEAN, 8.0),
+                    (r(SWING), 75.0),
+                    (r(ELBOW), 35.0),
+                    (l(SWING), 75.0),
+                    (l(ELBOW), 35.0),
+                ],
+            ),
+            (0.34, &[(R_FOOT, 0.22), (R_FOOT + 1, 0.16), (FWD, 0.12)]),
+            (
+                0.46,
+                &[
+                    (DROP, 0.2),
+                    (FWD, 0.24),
+                    (LEAN, 24.0),
+                    (TURN, 8.0),
+                    (R_FOOT, 0.42),
+                    (R_FOOT + 1, 0.0),
+                ],
+            ),
+            (
+                0.58,
+                &[
+                    (DROP, 0.36),
+                    (LEAN, 36.0),
+                    (NOD, -10.0),
+                    (r(SWING), 70.0),
+                    (r(ELBOW), 8.0),
+                    (l(SWING), 70.0),
+                    (l(ELBOW), 8.0),
+                ],
+            ),
+            (0.68, &[]),
+            (
+                0.86,
+                &[
+                    (DROP, 0.08),
+                    (FWD, 0.1),
+                    (LEAN, 8.0),
+                    (R_FOOT, 0.2),
+                    (R_FOOT + 1, 0.14),
+                    (r(SWING), 15.0),
+                    (l(SWING), 15.0),
+                ],
+            ),
+            (1.0, &[]),
+        ],
+        ..STILL
+    },
+    Action {
+        // Out of the way of a blow, leaning back.
+        names: &["siyril", "evade", "sway"],
+        seconds: 0.8,
+        held: Some((0.32, 0.55)),
+        keys: &[
+            (
+                0.32,
+                &[
+                    (DROP, 0.14),
+                    (FWD, -0.2),
+                    (LEAN, -26.0),
+                    (TURN, 16.0),
+                    (LOOK, -14.0),
+                    (NOD, 8.0),
+                    (r(SWING), 45.0),
+                    (r(SIDE), 12.0),
+                    (r(ELBOW), 85.0),
+                    (l(SWING), 45.0),
+                    (l(SIDE), 12.0),
+                    (l(ELBOW), 85.0),
+                ],
+            ),
+            (0.55, &[]),
+            (1.0, &[]),
+        ],
+        ..STILL
+    },
+    Action {
+        // Thrown off balance: a few quick steps back, arms out.
+        names: &["sendele", "stagger", "stumble"],
+        seconds: 0.5,
+        loops: true,
+        steps: Some(Steps {
+            way: Way::Back,
+            stride: 0.5,
+        }),
+        keys: &[
+            (
+                0.0,
+                &[
+                    (DROP, 0.1),
+                    (LEAN, -14.0),
+                    (NOD, 12.0),
+                    (r(SWING), 55.0),
+                    (r(SIDE), 38.0),
+                    (r(ELBOW), 35.0),
+                    (l(SWING), 35.0),
+                    (l(SIDE), 45.0),
+                    (l(ELBOW), 30.0),
+                ],
+            ),
+            (0.5, &[(LEAN, -10.0), (r(SWING), 35.0), (l(SWING), 55.0)]),
             (1.0, &[]),
         ],
         ..STILL
@@ -1761,6 +1917,8 @@ pub(crate) struct Performer {
     pub pole: Option<crate::wall::Pole>,
     /// Steps it takes out of the way and back, for a door.
     pub aside: Option<Aside>,
+    /// How much further and higher than made its kick goes.
+    pub kick: (f64, f64),
 }
 
 /// A step away from its spot and back to it: where to, and the parts of the move it takes.
@@ -2019,6 +2177,10 @@ impl Performer {
     pub fn pose(&self, u: f64) -> Pose {
         let action = &ACTIONS[self.action];
         let mut p = action.pose(self.held(u), self.left);
+        for foot in [R_FOOT, L_FOOT] {
+            p[foot] *= self.kick.0;
+            p[foot + 1] *= self.kick.1;
+        }
         // Step by step: one table per stride, getting in and out of it from standing.
         let mut strides = u.clamp(0.0, 1.0) * self.strides;
         if self.pole.is_some_and(|p| p.down) {

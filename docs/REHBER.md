@@ -100,6 +100,12 @@ masa: ölçekle 1 1.15, 3..4, sek, menteşe=alt
   | `el-sık eda` | `shake-hands eda` | iki figür el sıkışır | 2 s |
   | `çak eda` | `high-five eda` | iki figür el çakar | 1 s |
   | `kaldır eda` | `help-up eda` | yerdeki figürü elinden tutup kaldırır | 2.4 s |
+  | `vur eda`, `tekme eda` | `punch eda`, `kick eda` | vuruş öbür figüre değer, o da tam o anda sarsılır | 0.6, 0.8 s |
+  | `savur eda` | `slash eda` | elindeki silahı ona savurur | 0.8 s |
+  | `ittir eda` | `shove eda` | iki eliyle göğsünden iter, öbürü geri sendeler | 0.8 s |
+  | `yere-ser eda` | `takedown eda` | omuzlarından tutup sırtüstü yere yatırır | 1.5 s |
+  | `sendele` | `stagger` | dengesini kaybedip geri geri adımlar | adım adım |
+  | `sıyrıl` | `evade` | geriye yaslanıp vuruştan kaçar | 0.8 s |
   | `fırlat top (4,0,0)` | `throw top (4,0,0)` | elindekini fırlatır, nesne oraya düşer | 0.9 s + uçuş |
   | `it` | `push` | ağır bir şeye yaslanıp ite ite yürür | adımı 1.1 s, döngü |
   | `çek` | `pull` | ağır bir şeyi geri geri çeker | adımı 1.2 s, döngü |
@@ -202,6 +208,20 @@ masa: ölçekle 1 1.15, 3..4, sek, menteşe=alt
   `kaldır`dan önce öbürü yatıyorsa (`öl`) ya da oturuyorsa (`otur`) oradan kalkar. `sol` ile sol ellerini kullanırlar. Uzak ya da sırtı dönük dururlarsa program uyarır. Bir dosyada iki iskeletli karakter varsa her biri için bir satır yaz, dosyadaki sırayla: `figür adam: otomatik`, `figür eda: otomatik`.
 
   Örnek: `examples/asili.kimilti`, `examples/asili.gif`, `examples/ikili.kimilti`, `examples/ikili.gif`.
+
+  Dövüş: vuruşun kime olduğunu yazınca yumruk ya da ayak ona değer, öbürü de tam o anda karşılık verir. Ne yapacağını sen de söyleyebilirsin:
+
+  ```text
+  govde: vur govde2, 0..0.6
+  govde: vur govde2, sol, savun, 0.7..1.3
+  govde: tekme govde2, öl, 1.5..2.3
+  ```
+
+  Karşılıklar: `sarsıl` (yazmazsan bu), `sendele`, `öl`, `savun` (bloklar), `sıyrıl` (geri kaçar), `çömel` (altından kaçar), `ıska` (hiçbir şey yapmaz). Aralarında 90-100 cm olsun; uzaksa program ne kadar yaklaşması gerektiğini söyler. `savur` için elde bir silah varsa 110-120 cm iyi durur; bıçak bloka çarpınca durmaz, yalnız zamanı tutar. `ittir` öbürünü geriye götürür, sonraki vuruştan önce yaklaş. Yere düşen önce kalkmalı: `doğrul` ya da `kaldır govde2`. Dört ayaklılar da saldırır: `kurt: saldır govde2`.
+
+  Oyun için: her vuruşun değdiği an dosyaya yazılır (`extras.kimilti.hits`: `time`, `by`, `on`, `move`, `answer`). Can azaltma, ses ve kıvılcım o ana bağlanabilir. Kaçılan vuruş listede olmaz.
+
+  Örnek: `examples/dovus.kimilti`, `examples/dovus.gif`.
 
   `nişan-al`, `ateş`, `kucakla`, `iç`, `otur`, `savun` ve `çömel` daha uzun bir aralık alınca ağır çekime girmez, duruşu o kadar uzun tutar: `nişan-al, 0..5`. `ateş, 0..3` üç saniye boyunca nişan alıp sonunda ateş eder.
 

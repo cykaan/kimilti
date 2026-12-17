@@ -440,6 +440,8 @@ pub struct Plan {
     links: Vec<Link>,
     /// What a game wants to know about the clip, written beside it (`extras.kimilti`).
     info: serde_json::Value,
+    /// Blows that land: when, whose, on whom.
+    hits: Vec<serde_json::Value>,
     /// Things figures have in their hands.
     holds: Vec<Hold>,
 }
@@ -1031,6 +1033,7 @@ fn plan_all(glb: &Glb, script: &Script, zup: bool) -> Result<(Plan, Vec<String>)
         links: Vec::new(),
         info: json!({"loop": script.looped, "speed": 0.0}),
         holds: Vec::new(),
+        hits: Vec::new(),
     };
     plan.add_holds(glb, script, zup, &mut warnings)?;
     if script.duration.is_none() {
@@ -1040,6 +1043,9 @@ fn plan_all(glb: &Glb, script: &Script, zup: bool) -> Result<(Plan, Vec<String>)
         for (k, v) in i {
             plan.info[k] = v;
         }
+    }
+    if !plan.hits.is_empty() {
+        plan.info["hits"] = std::mem::take(&mut plan.hits).into();
     }
     Ok((plan, warnings))
 }
@@ -1332,7 +1338,14 @@ fn face_partners(
     let mut out: Option<Script> = None;
     for (i, m) in script.motions.iter().enumerate() {
         let Kind::Act(a) = &m.kind else { continue };
-        if m.line < PARTNER || a.dir.is_some() || m.chain {
+        if m.line < PARTNER || a.dir.is_some() {
+            continue;
+        }
+        // Going on from something else: that says which way it is made, if it was not a move of
+        // the same kind.
+        let own = |o: &&Motion| o.node == m.node && o.line < PARTNER;
+        let mut own = script.motions.iter().filter(own);
+        if m.chain && own.any(|o| matches!(o.kind, Kind::Act(_) | Kind::Walk(_))) {
             continue;
         }
         let Some(first) = script.motions.iter().find(|o| o.line + PARTNER == m.line) else {
@@ -1620,7 +1633,9 @@ fn pace_steps(
     for (i, m) in script.motions.iter().enumerate() {
         let Kind::Act(a) = &m.kind else { continue };
         let action = &ACTIONS[a.action];
-        let (Some(steps), Some(distance)) = (action.steps, a.distance) else {
+        // Staggers as far as suits the legs, if not told.
+        let staggers = action.names[0] == "sendele" && !a.in_place;
+        let Some(steps) = action.steps.filter(|_| a.distance.is_some() || staggers) else {
             continue;
         };
         let at = |e: String| format!("line {}: {e}", m.line);
@@ -1636,6 +1651,7 @@ fn pace_steps(
         let unit = nodes[body]
             .parent
             .map_or(1.0, |p| len(m_dir(&rest_world(nodes, p), [0.0, 1.0, 0.0])));
+        let distance = a.distance.unwrap_or(0.7 * leg * unit);
         let strides = (distance / (steps.stride * leg * unit) - 1e-6)
             .ceil()
             .clamp(1.0, 10_000.0);
@@ -1648,6 +1664,7 @@ fn pace_steps(
         };
         let way = if zup { [way[0], -way[2], way[1]] } else { way };
         let mut a = a.clone();
+        a.distance = Some(distance);
         a.to = Some(scale(way, distance));
         a.strides = strides;
         let mo = &mut out.get_or_insert_with(|| script.clone()).motions[i];
@@ -2212,6 +2229,7 @@ fn performer(
         wall: None,
         pole: None,
         aside: None,
+        kick: (1.0, 1.0),
         span: ACTIONS[a.action].seconds,
         strides: a.strides,
         times: a.times,

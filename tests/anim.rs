@@ -1464,10 +1464,9 @@ const PARTS: [&str; 10] = [
 
 #[test]
 fn every_move_is_smooth_stays_above_the_floor_and_comes_back() {
-    for a in kimilti::act::ACTIONS
-        .iter()
-        .filter(|a| !a.reaches && !a.walls && !["el-sik", "cak", "kaldir"].contains(&a.names[0]))
-    {
+    for a in kimilti::act::ACTIONS.iter().filter(|a| {
+        !a.reaches && !a.walls && !["el-sik", "cak", "kaldir", "sendele"].contains(&a.names[0])
+    }) {
         let verb = a.names[0];
         let n = 400;
         let p = Played::new(&format!("govde: {verb}"), n);
@@ -2272,10 +2271,9 @@ fn skeletons_play_the_moves() {
     };
     let o = [0.0; 3];
     let length = |a: V3, b: V3| len(sub(a, b));
-    for a in kimilti::act::ACTIONS
-        .iter()
-        .filter(|a| !a.reaches && !a.walls && !["el-sik", "cak", "kaldir"].contains(&a.names[0]))
-    {
+    for a in kimilti::act::ACTIONS.iter().filter(|a| {
+        !a.reaches && !a.walls && !["el-sik", "cak", "kaldir", "sendele"].contains(&a.names[0])
+    }) {
         let at = play(a.names[0], 120);
         for i in 0..=120 {
             // Bones keep their lengths.
@@ -3531,6 +3529,95 @@ fn two_figures_take_hands() {
     assert!(animate(&two, &en, &opts).unwrap().glb == animate(&two, &tr, &opts).unwrap().glb);
     let one = animate(&skeleton("mixamorig:"), &tr, &opts).err().unwrap();
     assert!(one.contains("1 skeletons"), "{one}");
+}
+
+#[test]
+fn blows_land_on_the_other_figure() {
+    let two = pair();
+    let figures = "figür adam: otomatik\nfigür eda: otomatik\n";
+    let opts = Options::default();
+    let src = format!(
+        "{figures}klip vur\nadam: vur eda\nklip sol\nadam: vur eda, sol\nklip blok\nadam: vur eda, savun\n\
+         klip egil\nadam: vur eda, çömel\nklip geri\nadam: vur eda, sıyrıl\nklip iska\nadam: vur eda, ıska\n\
+         klip tekme\nadam: tekme eda\nklip ittir\nadam: ittir eda\nklip yere\nadam: yere-ser eda\n\
+         adam: kaldır eda, 2.2..4.6"
+    );
+    let out = animate(&two, &src, &opts).unwrap();
+    assert!(out.report.warnings.is_empty(), "{:?}", out.report.warnings);
+    let n = 240;
+    for (k, (name, facts, names, frames)) in clips(&two, &src, n).into_iter().enumerate() {
+        let seconds = out.report.clips[k].1;
+        let of = |bone: &str| -> Vec<usize> {
+            (0..names.len())
+                .filter(|&i| names[i].ends_with(bone))
+                .collect()
+        };
+        let at = |i: usize, bone: &str, who: usize| m_point(&frames[i][of(bone)[who]], [0.0; 3]);
+        let head = |i: usize| at(i, ":Head", 1);
+        let fist = |i: usize, side: &str| {
+            let x = if side == "Left" { 24.0 } else { -24.0 };
+            m_point(&frames[i][of(&format!(":{side}ForeArm"))[0]], [x, 0.0, 0.0])
+        };
+        let hit = &facts["hits"][0];
+        if ["egil", "geri", "iska"].contains(&name.as_str()) {
+            assert!(hit.is_null(), "{name}: {hit}");
+            if name == "iska" {
+                assert!(len(sub(head(0), head(n / 2))) < 1e-6);
+            } else {
+                // Not where the fist goes any more.
+                let i = (0.27 / seconds * n as f64).round() as usize;
+                assert!(len(sub(fist(i, "Right"), head(i))) > 0.25, "{name}");
+            }
+            continue;
+        }
+        assert_eq!(
+            (hit["by"].as_str(), hit["on"].as_str()),
+            (Some("adam"), Some("eda"))
+        );
+        let i = (hit["time"].as_f64().unwrap() / seconds * n as f64).round() as usize;
+        let (near, what) = match name.as_str() {
+            "vur" => (len(sub(fist(i, "Right"), head(i))), "hit"),
+            "sol" => (len(sub(fist(i, "Left"), head(i))), "hit"),
+            "blok" => (len(sub(fist(i, "Right"), head(i))) - 0.2, "block"),
+            "tekme" => (
+                len(sub(at(i, ":RightFoot", 0), at(i, ":Hips", 1))) - 0.15,
+                "hit",
+            ),
+            "ittir" => (
+                len(sub(fist(i, "Right"), at(i, ":Spine", 1))) - 0.25,
+                "stagger",
+            ),
+            _ => (0.0, "fall"),
+        };
+        assert!(near < 0.25, "{name}: {near}");
+        assert_eq!(hit["answer"], what, "{name}");
+        // Stands still until it lands, unless it sees it coming.
+        let moved = len(sub(head(i.saturating_sub(2)), head(0)));
+        assert!((moved < 0.02) == (name != "blok"), "{name}: {moved}");
+        let back = len(sub(head(n), head(0)));
+        if name == "ittir" {
+            assert!((0.4..0.8).contains(&back), "{back}");
+        } else {
+            assert!(back < 0.05, "{name}: {back}");
+        }
+    }
+    let tell = |s: &str| animate(&two, &format!("{figures}{s}"), &opts);
+    assert!(tell("adam: shove eda, fall").unwrap().glb == tell("adam: ittir eda, öl").unwrap().glb);
+    let far = tell("adam: ittir eda\nadam: vur eda, 1.5..2.1").unwrap();
+    assert!(far
+        .report
+        .warnings
+        .iter()
+        .any(|w| w.contains("too far from 'eda'")));
+    for (s, e) in [
+        ("eda: öl\nadam: vur eda, 2..2.6", "not on its feet"),
+        ("adam: vur adam", "two figures"),
+        ("adam: vur eda, 0..0.6, tekrar", "cannot repeat"),
+        ("adam: vur eda, yüz", "unknown option"),
+    ] {
+        let got = tell(s).err().unwrap();
+        assert!(got.contains(e), "{s}: {got}");
+    }
 }
 
 #[test]
