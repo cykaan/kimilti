@@ -63,6 +63,9 @@ pub(super) struct Measured {
     pub front: V3,
     pub high: f64,
     pub legs: Vec<Reach>,
+    /// From the hips up to the head: each turns a little when it looks aside, about a point of
+    /// its own.
+    pub upper: Vec<(usize, V3)>,
 }
 
 pub(super) fn measure(
@@ -79,6 +82,7 @@ pub(super) fn measure(
             front: b.front,
             high: b.high(),
             legs: b.reaches(),
+            upper: b.upper(),
         });
     }
     let b = Body::measure(glb, nodes, body, limbs)?;
@@ -100,6 +104,16 @@ pub(super) fn measure(
         front: b.front,
         high: b.legs[0].long(),
         legs: legs.collect(),
+        upper: b
+            .spine
+            .iter()
+            .chain(&b.neck)
+            .chain(&b.head)
+            .map(|&i| {
+                let joint = b.joints.iter().find(|j| j.0 == i);
+                (i, joint.map_or([0.0; 3], |j| own(w, i, j.1)))
+            })
+            .collect(),
     })
 }
 
@@ -108,7 +122,7 @@ pub(super) fn measure(
 pub(crate) struct Lent(HashMap<String, Source>);
 
 /// A node, whether its place changes as well as its turn, and where it is at each time.
-type Moves = (usize, bool, Vec<(V3, Q)>);
+pub(super) type Moves = (usize, bool, Vec<(V3, Q)>);
 
 /// A figure playing a borrowed clip: what its nodes do, moment by moment.
 #[derive(Default)]

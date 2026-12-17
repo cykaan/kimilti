@@ -1,0 +1,42 @@
+zemin = cyl(1.5, 0.1) | mat("zemin", color=(0.78, 0.78, 0.74)) | move(0, 0, -0.05)
+# Tek parça bir gövde: kolları iki yana açık durur (çoğu hazır karakter gibi), önü +X.
+bacaklar = [tube([(0, y, 0.95), (0.01, y, 0.5), (0, y, 0.1)], r=0.085) | add(box(0.27, 0.12, 0.1), at=(0.06, y, 0.05)) for y in (0.11, -0.11)]
+beden = tube([(0, 0, 0.92), (0, 0, 1.1), (0, 0, 1.36)], r=0.19)
+kollar = revolve([(0, -0.76), (0.035, -0.74), (0.05, -0.7), (0.048, -0.6), (0.056, -0.5), (0.062, -0.45), (0.058, -0.4), (0.06, -0.3), (0.072, -0.2), (0.06, -0.1), (0.06, 0), (0.06, 0.1), (0.072, 0.2), (0.06, 0.3), (0.058, 0.4), (0.062, 0.45), (0.056, 0.5), (0.048, 0.6), (0.05, 0.7), (0.035, 0.74), (0, 0.76)], segs=12) | rot(-90, 0, 0) | move(0, 0, 1.42)
+bas = sphere(0.16) | move(0.01, 0, 1.72)
+boyun = cyl(0.06, 0.2) | move(0, 0, 1.55)
+vucut = beden | add(kollar) | add(boyun) | add(bas) | add(bacaklar[0]) | add(bacaklar[1]) | mat("mavi", color=(0.25, 0.5, 0.85))
+del("beden"); del("kollar"); del("bas"); del("boyun")
+camera("önden", at=(6.2, -2.4, 2.4), target=(0, 0, 0.88), fov=23)
+
+--- hareket ---
+# Dönüşler: dururken olduğu yerde adım adım, yürürken ve koşarken eğilerek kıvrılır.
+# Ayaklar kaymaz. Ne kadar döndüğü extras.kimilti içinde yazar: turn ya da turn_speed.
+kemik kalca (0,0,0.95) (0,0,1.1)
+kemik govde (0,0,1.1) (0,0,1.5) -> kalca
+kemik kafa (0,0,1.58) (0,0,1.85) -> govde
+kemik sol_ust_bacak (0,0.11,0.9) (0.01,0.11,0.5) -> kalca
+kemik sol_alt_bacak (0.01,0.11,0.5) (0,0.11,0.1) -> sol_ust_bacak
+kemik sol_ayak (0,0.11,0.1) (0.2,0.11,0.04) -> sol_alt_bacak
+kemik sol_ust_kol (0,0.2,1.42) (0,0.45,1.42) -> govde
+kemik sol_alt_kol (0,0.45,1.42) (0,0.7,1.42) -> sol_ust_kol
+kemik sag_ust_bacak (0,-0.11,0.9) (0.01,-0.11,0.5) -> kalca
+kemik sag_alt_bacak (0.01,-0.11,0.5) (0,-0.11,0.1) -> sag_ust_bacak
+kemik sag_ayak (0,-0.11,0.1) (0.2,-0.11,0.04) -> sag_alt_bacak
+kemik sag_ust_kol (0,-0.2,1.42) (0,-0.45,1.42) -> govde
+kemik sag_alt_kol (0,-0.45,1.42) (0,-0.7,1.42) -> sag_ust_kol
+deri vucut: kalca govde kafa sol_ust_bacak sol_alt_bacak sol_ayak sol_ust_kol sol_alt_kol sag_ust_bacak sag_alt_bacak sag_ayak sag_ust_kol sag_alt_kol
+
+figür adam: otomatik
+
+klip bekle, döngü
+adam: bekle
+
+klip yürü, döngü
+adam: yürü
+
+klip koş, döngü
+adam: koş
+
+dönüş bekle yürü koş, sol sağ
+dönüş bekle, sol 180

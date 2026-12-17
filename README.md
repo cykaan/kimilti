@@ -48,7 +48,7 @@ Measured on 14 December 2026, release build, one 2.3 GHz cloud CPU core:
 | --- | --- |
 | The room above: door, fan, ball, table ([`oda.kpr`](examples/oda.kpr)) | animated in **4 ms**, a 51 KB `.glb` |
 | Same, with the looping GIF preview | **450 ms**, an 84 KB GIF in true colours that opens on any phone |
-| The whole program | **2.9 MB**, one file, nothing else to install |
+| The whole program | **3.0 MB**, one file, nothing else to install |
 | Same input twice | the same bytes, every time |
 
 ## What it moves
@@ -115,6 +115,9 @@ Measured on 14 December 2026, release build, one 2.3 GHz cloud CPU core:
   Animals borrow from animals: a stag's gallop for your horse, `oyna "kurt.glb" "ulu"` for a howl.
 - **From one clip to the next.** `geçiş yürü -> koş` (`transition walk -> run`) adds the clip between
   them: steps go on, feet do not slide, the speed changes evenly.
+- **Turns.** `dönüş bekle yürü koş, sol sağ` (`turn idle walk run, left right`) adds clips that go
+  round: standing it steps about with the head first, walking and running it leans into the curve.
+  Feet do not slide; how fast to turn it is written in the clip.
 - **Horses and wolves.** Name fore and hind legs in the `figür` line and the same words move a
   beast: `yürü`, `tırıs`, `koş` (walk, trot, gallop), `saldır`, `şahlan`, `ye`, `ulu`, `öl` (bite,
   rear, eat, howl, die). Hooves stay where they land, on ramps and stairs too.
@@ -163,6 +166,8 @@ Measured on 14 December 2026, release build, one 2.3 GHz cloud CPU core:
 ![One recorded clip played by a child, a grown-up and a giant](examples/aktar.gif)
 
 ![Stands, walks, runs and stops, with the clips in between](examples/gecis.gif)
+
+![Turns about on the spot, walks and runs round a curve](examples/donus.gif)
 
 ![A deer, a pig and a fox play the clips of a wolf](examples/suru.gif)
 

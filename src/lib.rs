@@ -227,6 +227,12 @@ pub fn animate(glb_bytes: &[u8], script_src: &str, opts: &Options) -> Result<Out
     }));
     let own = clips.len();
     let empty = lang::Script::default();
+    for c in &script.turns {
+        // Written twice, it is made once.
+        if !clips.iter().any(|(n, _)| *n == c.name()) {
+            clips.push((c.name(), &empty));
+        }
+    }
     for c in &script.changes {
         // Written twice, it is made once.
         if !clips.iter().any(|(n, _)| *n == c.name()) {
@@ -236,7 +242,11 @@ pub fn animate(glb_bytes: &[u8], script_src: &str, opts: &Options) -> Result<Out
     let shown = match &opts.clip {
         Some(want) => clips
             .iter()
-            .position(|(n, _)| n == want || n.strip_suffix("_loop") == Some(want))
+            .position(|(n, _)| {
+                n == want
+                    || n.strip_suffix("_loop") == Some(want)
+                    || want.strip_suffix("_loop") == Some(n)
+            })
             .ok_or_else(|| {
                 format!(
                     "no clip named '{want}' (clips: {})",
@@ -287,22 +297,33 @@ pub fn animate(glb_bytes: &[u8], script_src: &str, opts: &Options) -> Result<Out
         plans.push((plan, warnings));
     }
     for (name, _) in &clips[own..] {
-        let c = script.changes.iter().find(|c| c.name() == *name);
-        let c = c.expect("made from one");
         let of = |want: &str| {
             let k = script.clips.iter().position(|(n, _)| n == want);
             // The unnamed clip, if there is one, comes first.
             &plans[k.expect("checked") + own - script.clips.len()].0
         };
+        if let Some(c) = script.turns.iter().find(|c| c.name() == *name) {
+            let plan = anim::around::around(&glb, of(&c.clip), &script.figures, c)
+                .map_err(|e| format!("line {}: {e}", c.line))?;
+            plans.push((plan, Vec::new()));
+            continue;
+        }
+        let c = script.changes.iter().find(|c| c.name() == *name);
+        let c = c.expect("made from one");
         let plan =
             anim::between::between(&glb, (of(&c.from), of(&c.to)), &script.figures, c.seconds)
                 .map_err(|e| format!("line {}: {e}", c.line))?;
         plans.push((plan, Vec::new()));
     }
     let mut written = Vec::new();
-    for ((name, _), (plan, _)) in clips.iter().zip(&plans) {
-        let keys = plan.bake(&mut glb, name);
-        written.push((name.clone(), plan.duration, keys));
+    for (k, ((name, _), (plan, _))) in clips.iter().zip(&plans).enumerate() {
+        // Only now is it known which of those going round go on and on.
+        let name = match k >= own && plan.info["loop"] == true {
+            true => format!("{name}_loop"),
+            false => name.clone(),
+        };
+        let keys = plan.bake(&mut glb, &name);
+        written.push((name, plan.duration, keys));
     }
     let (plan, warnings) = plans.swap_remove(shown);
     let view = match &opts.camera {
@@ -585,6 +606,12 @@ for Sculta (and older Forma) files, else the file's own. Every motion is relativ
   geçiş|transition a -> b [-> c] [, seconds]   a clip that leads from klip a to klip b, named a_b: steps go on,
                                standing feet do not slide, speed changes evenly (extras.kimilti.speeds).
                                Both must stay in place (gaits without a distance, or yerinde)
+  dönüş|turn <clip> [clip...], sol|left sağ|right [, degrees] [, yerinde|in-place]   clips that go round, named
+                               clip_sol, clip_sağ_180. One that stands steps about by 90 (or so many) degrees,
+                               head first: extras.kimilti.turn; with yerinde the engine turns it, at turn_speed.
+                               One that walks or runs in place leans into a curve: degrees is how much it turns
+                               in a second (turn_speed, left is +), on a circle of radius metres; it goes round and
+                               round (clip_sol_loop). Feet do not slide
   bağla|attach <child> -> <parent>   bone chain: the child moves and turns with the parent
   kemik|bone <name> (head) (tail) [-> <parent bone>]   a bone; it turns about its head
   deri|skin <part>: <bone> <bone> ...  bend one-piece <part> with these bones (weights automatic)

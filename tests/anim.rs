@@ -5335,6 +5335,114 @@ fn one_clip_leads_to_another_without_sliding() {
 }
 
 #[test]
+fn clips_go_round_without_sliding() {
+    let src =
+        "figür adam: otomatik\nklip bekle, döngü\nadam: bekle\nklip yürü, döngü\nadam: yürü\n\
+               klip koş, döngü\nadam: koş\nklip öl\nadam: öl\n\
+               dönüş bekle yürü koş, sol sağ\ndönüş bekle, sol 180\ndönüş bekle, sağ 90, yerinde\n\
+               turn yürü, left 30\n";
+    let n = 120;
+    let all = clips(&skeleton("mixamorig:"), src, n);
+    let whole = animate(&skeleton("mixamorig:"), src, &Options::default()).unwrap();
+    let of = |name: &str| all.iter().find(|c| c.0.trim_end_matches("_loop") == name);
+    let yaw = |d: f64, p: V3| {
+        let (s, c) = d.to_radians().sin_cos();
+        [c * p[0] + s * p[2], p[1], c * p[2] - s * p[0]]
+    };
+    for (name, from, turn) in [
+        ("bekle_sol", "bekle", 90.0),
+        ("bekle_sağ", "bekle", -90.0),
+        ("bekle_sol_180", "bekle", 180.0),
+        ("bekle_sağ_90", "bekle", 0.0),
+        ("yürü_sol", "yürü", 0.0),
+        ("yürü_sağ", "yürü", 0.0),
+        ("yürü_left_30", "yürü", 0.0),
+        ("koş_sol", "koş", 0.0),
+        ("koş_sağ", "koş", 0.0),
+    ] {
+        let (_, facts, names, frames) = of(name).unwrap_or_else(|| panic!("{name}"));
+        let k = |b: &str| names.iter().position(|x| x.ends_with(b)).unwrap();
+        let place = |m: &[M4], b: &str| m_point(&m[k(b)], [0.0; 3]);
+        let long = whole.report.clips.iter();
+        let long = long.filter(|c| c.0.trim_end_matches("_loop") == name);
+        let long = long.map(|c| c.1).next().unwrap();
+        let fact = |f: &str| facts[f].as_f64().unwrap_or(0.0);
+        assert_eq!(fact("turn"), turn, "{name}");
+        let (speed, rate) = (fact("speed"), fact("turn_speed"));
+        let was = of(from).unwrap();
+        assert_eq!(speed, was.1["speed"].as_f64().unwrap(), "{name}");
+        assert_eq!(facts["loop"], from != "bekle");
+        // It ends as it began, but for the way it faces.
+        for b in [":Head", ":LeftHand", ":LeftFoot", ":RightFoot"] {
+            let (p, q) = (place(&frames[0], b), place(&frames[n], b));
+            let d = sub(yaw(turn, p), q);
+            assert!(len(d) < 2e-3, "{name} {b}: {d:?}");
+        }
+        // It goes the way it says: to the left is +, and leans there.
+        if name.contains("sol") || name.contains("left") {
+            assert!(rate + turn > 0.0, "{name}");
+        } else {
+            assert!(rate + turn < 0.0, "{name}");
+        }
+        if from != "bekle" {
+            let side = |m: &[M4]| place(m, ":Head")[0] - place(m, ":Hips")[0];
+            let lean: f64 = (0..n).map(|i| side(&frames[i])).sum::<f64>() / n as f64;
+            assert!(lean * rate > 0.0, "{name} {lean}");
+        }
+        // Driven as the facts say, a foot that is down moves no more than it did straight on.
+        let slide = |frames: &[Vec<M4>], rate: f64, foot: &str| {
+            let r = rate.to_radians();
+            let at = |i: usize| {
+                let t = long * i as f64 / n as f64;
+                let (x, z) = match r == 0.0 {
+                    true => (0.0, speed * t),
+                    false => (speed * (1.0 - (r * t).cos()) / r, speed * (r * t).sin() / r),
+                };
+                add([x, 0.0, z], yaw(rate * t, place(&frames[i], foot)))
+            };
+            let low = (0..=n).map(|i| at(i)[1]).fold(f64::MAX, f64::min);
+            let (mut i, mut most) = (0, None::<f64>);
+            while i <= n {
+                let from = i;
+                while i <= n && at(i)[1] < low + 0.015 {
+                    i += 1;
+                }
+                // Not just as it lands or leaves.
+                if i > from + 6 {
+                    for j in from + 3..i - 3 {
+                        let d = sub(at(j), at(from + 3));
+                        most = Some(most.unwrap_or(0.0).max(d[0].hypot(d[2])));
+                    }
+                }
+                i += 1;
+            }
+            most
+        };
+        for foot in [":LeftFoot", ":RightFoot"] {
+            let (old, new) = (slide(&was.3, 0.0, foot), slide(frames, rate, foot));
+            // Running, a foot hardly lands before it leaves.
+            assert!(new.is_some() || from == "koş", "{name} {foot}");
+            let (old, new) = (old.unwrap_or(0.02), new.unwrap_or(0.0));
+            assert!(new < old + 0.01, "{name} {foot}: {new}, not {old}");
+        }
+    }
+    let error = |more: &str| {
+        let src = format!("{src}{more}");
+        let e = animate(&skeleton("mixamorig:"), &src, &Options::default());
+        e.err().unwrap()
+    };
+    assert!(error("dönüş uç, sol").contains("no klip 'uç'"));
+    assert!(error("dönüş öl, sol").contains("on its feet"));
+    assert!(error("dönüş yürü").contains("dönüş bekle yürü koş"));
+    assert!(error("dönüş yürü, sol 400").contains("360"));
+    assert!(error("dönüş bekle, sağ 90").contains("'bekle_sağ_90' already"));
+    let bare = "klip a, döngü\n\"mixamorig:Hips\": döndür y 5, 0..1\ndönüş a, sol";
+    let e = animate(&skeleton("mixamorig:"), bare, &Options::default());
+    let e = e.err().unwrap();
+    assert!(e.contains("figür"), "{e}");
+}
+
+#[test]
 fn clips_come_out_of_fbx_files() {
     // The wave of iskelet.glb, written as .fbx twice: packed, Y up; and as text, Z up. Every bone
     // is turned in its own way at rest.

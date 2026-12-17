@@ -4,7 +4,7 @@
 //! one gives way to the other; the speed changes evenly, and a foot that stands stays where it is
 //! on ground that goes by at that speed.
 
-use super::borrow::{ease, knee, measure, origin, Played, Reach};
+use super::borrow::{ease, knee, measure, origin, Measured, Moves, Played, Reach};
 use super::{about, short, Plan};
 use crate::glb::Glb;
 use crate::lang::Limbs;
@@ -13,25 +13,25 @@ use crate::rig;
 use serde_json::json;
 
 /// What one of the two clips does with the feet of a figure.
-struct Gait {
+pub(super) struct Gait {
     /// One round of all its steps in seconds; none for a clip that does not walk.
-    round: Option<f64>,
-    speed: f64,
+    pub round: Option<f64>,
+    pub speed: f64,
     /// How high each foot is at its lowest.
-    ground: Vec<f64>,
+    pub ground: Vec<f64>,
 }
 
 /// Moments in a round that are looked at to see how the feet go.
 const LOOK: usize = 48;
 
-fn tips(world: &[M4], legs: &[Reach]) -> Vec<V3> {
+pub(super) fn tips(world: &[M4], legs: &[Reach]) -> Vec<V3> {
     legs.iter()
         .map(|l| m_point(&world[l.holds], l.own))
         .collect()
 }
 
 impl Gait {
-    fn of(plan: &Plan, legs: &[Reach], front: V3, high: f64) -> Gait {
+    pub fn of(plan: &Plan, legs: &[Reach], front: V3, high: f64) -> Gait {
         let speed = plan.info["speed"].as_f64().unwrap_or(0.0);
         let long = plan.duration;
         let at = |k: usize| tips(&plan.world_at(long * k as f64 / LOOK as f64), legs);
@@ -263,49 +263,32 @@ pub(crate) fn between(
             goals.push(plant(&feet));
             stand.push(feet.down);
         }
-        // Where a standing foot is out of reach, the body comes down to it, and softly.
-        let need = |k: usize| -> f64 {
-            let w = &worlds[k];
-            let each = m.legs.iter().enumerate().filter(|(i, _)| stand[*i][k]);
-            let each = each.map(|(i, l)| {
-                let top = m_point(&w[l.upper], l.top);
-                let fold = l.lower.map_or(top, |(n, p)| m_point(&w[n], p));
-                let reach = 0.998 * (len(sub(fold, top)) + len(sub(at[k][i], fold)));
-                let d = sub(top, goals[i][k]);
-                let far = d[0].hypot(d[2]);
-                d[1] - (reach * reach - far * far).max(0.0).sqrt()
-            });
-            each.fold(0.0, f64::max).min(0.03 * m.high)
-        };
-        let need: Vec<f64> = (0..=last).map(need).collect();
-        let wide = ((0.2 / long * last as f64).round() as usize).max(1);
-        for k in 1..last {
-            // The most there is near by, less the further off it is; none at the ends.
-            let near = k.saturating_sub(wide)..=(k + wide).min(last);
-            let down = near.map(|j| need[j] * ease(1.0 - k.abs_diff(j) as f64 / (wide + 1) as f64));
-            let ends = ease(k.min(last - k) as f64 / wide as f64);
-            let down = down.fold(0.0, f64::max) * ends;
-            if down > 1e-5 {
-                let low = m_mul(&m_trs([0.0, -down, 0.0], QI, [1.0; 3]), &worlds[k][m.body]);
-                set(nodes, &mut local[k], &worlds[k], m.body, low);
-            }
-            // The ends are the clips' own.
-            for (i, leg) in m.legs.iter().enumerate() {
-                if down > 1e-5 || len(sub(goals[i][k], at[k][i])) > 1e-5 {
-                    reach(nodes, &mut local[k], leg, goals[i][k]);
-                }
+        let goals = goals
+            .into_iter()
+            .map(|g| g.into_iter().map(|p| (p, QI)).collect())
+            .collect::<Vec<_>>();
+        settle(
+            nodes,
+            &mut local,
+            m,
+            (&goals, &stand),
+            &|_| QI,
+            (long, false),
+        );
+        // What is in a hand goes with it, from the way it is held to the other.
+        let things = (a.in_hand(m.body, real), b.in_hand(m.body, real));
+        for (o, hand, x) in things.0 {
+            let Some((_, _, y)) = things.1.iter().find(|t| (t.0, t.1) == (o, hand)) else {
+                continue;
+            };
+            for k in 1..last {
+                let held = blend(&x, y, pairs[k].2);
+                carry(nodes, &mut local[k], o, hand, &held);
             }
         }
     }
 
-    let moves = (0..real).filter_map(|i| {
-        let n = &nodes[i];
-        let all: Vec<(V3, Q)> = local.iter().map(|l| (l[i].0, l[i].1)).collect();
-        let places = all.iter().any(|p| len(sub(p.0, n.t)) > 1e-5);
-        let turns = all.iter().any(|p| q_angle(p.1, n.r) > 0.01);
-        (places || turns).then_some((i, places, all))
-    });
-    let moves: Vec<_> = moves.collect();
+    let moves = moves(nodes, &local);
     let mut info = json!({"loop": false, "speed": 0.0});
     if let Some(m) = bodies.first() {
         info["front"] = json!(m.front.map(short));
@@ -325,8 +308,140 @@ pub(crate) fn between(
     })
 }
 
+/// The nodes that are ever somewhere else than at rest.
+pub(super) fn moves(nodes: &[crate::glb::Node], local: &[Vec<(V3, Q, V3)>]) -> Vec<Moves> {
+    let each = (0..local[0].len()).filter_map(|i| {
+        let n = &nodes[i];
+        let all: Vec<(V3, Q)> = local.iter().map(|l| (l[i].0, l[i].1)).collect();
+        let places = all.iter().any(|p| len(sub(p.0, n.t)) > 1e-5);
+        let turns = all.iter().any(|p| q_angle(p.1, n.r) > 0.01);
+        (places || turns).then_some((i, places, all))
+    });
+    each.collect()
+}
+
+fn blend(a: &M4, b: &M4, w: f64) -> M4 {
+    let (p, q) = (m_decompose(a), m_decompose(b));
+    m_trs(lerp(p.0, q.0, w), q_lerp(p.1, q.1, w), lerp(p.2, q.2, w))
+}
+
+/// Puts a thing where the hand that holds it is.
+pub(super) fn carry(
+    nodes: &[crate::glb::Node],
+    local: &mut [(V3, Q, V3)],
+    thing: usize,
+    hand: usize,
+    held: &M4,
+) {
+    let now = worlds(nodes, local);
+    set(nodes, local, &now, thing, m_mul(&now[hand], held));
+}
+
+impl Plan {
+    /// Things that go with a part of this figure all through: the thing, the part, and how the
+    /// part has it.
+    pub(super) fn in_hand(&self, body: usize, real: usize) -> Vec<(usize, usize, M4)> {
+        let below = |mut i: usize| loop {
+            if i == body {
+                return true;
+            }
+            match self.nodes[i].parent {
+                Some(p) => i = p,
+                None => return false,
+            }
+        };
+        let things: Vec<usize> = self.things().filter(|&o| o < real && !below(o)).collect();
+        if things.is_empty() {
+            return Vec::new();
+        }
+        let look: Vec<Vec<M4>> = (0..=6)
+            .map(|k| self.world_at(self.duration * f64::from(k) / 6.0))
+            .collect();
+        let held = |o: usize, hand: usize| {
+            let one = |w: &Vec<M4>| m_mul(&m_inverse(&w[hand]).unwrap_or(M_ID), &w[o]);
+            let all: Vec<M4> = look.iter().map(one).collect();
+            let off = all.iter().flat_map(|m| m.iter().zip(&all[0]));
+            let off = off.map(|(a, b)| (a - b).abs()).fold(0.0, f64::max);
+            (off, all[0])
+        };
+        let one = |o: usize| {
+            let all = (0..real).filter(|&i| below(i));
+            let best = all.map(|i| (i, held(o, i)));
+            let (hand, (off, m)) = best.min_by(|a, b| a.1 .0.total_cmp(&b.1 .0))?;
+            (off < 0.01).then_some((o, hand, m))
+        };
+        things.into_iter().filter_map(one).collect()
+    }
+}
+
+/// Where a foot is to be, and how it is turned, moment by moment.
+pub(super) type Goals = Vec<(V3, Q)>;
+
+/// Puts the feet where they are to be and turned as they are to be, at each moment: `goals` and
+/// whether it stands then, leg by leg. `faces`: which way the body is turned. `round`: the last moment is the first again; else neither
+/// is touched.
+pub(super) fn settle(
+    nodes: &[crate::glb::Node],
+    local: &mut [Vec<(V3, Q, V3)>],
+    m: &Measured,
+    (goals, stand): (&[Goals], &[Vec<bool>]),
+    faces: &dyn Fn(usize) -> Q,
+    (long, round): (f64, bool),
+) {
+    let last = local.len() - 1;
+    let worlds: Vec<Vec<M4>> = local.iter().map(|l| worlds(nodes, l)).collect();
+    let at: Vec<Vec<V3>> = worlds.iter().map(|w| tips(w, &m.legs)).collect();
+    // Where a standing foot is out of reach, the body comes down to it, and softly.
+    let need = |k: usize| -> f64 {
+        let w = &worlds[k];
+        let each = m.legs.iter().enumerate().filter(|(i, _)| stand[*i][k]);
+        let each = each.map(|(i, l)| {
+            let top = m_point(&w[l.upper], l.top);
+            let fold = l.lower.map_or(top, |(n, p)| m_point(&w[n], p));
+            let reach = 0.998 * (len(sub(fold, top)) + len(sub(at[k][i], fold)));
+            let d = sub(top, goals[i][k].0);
+            let far = d[0].hypot(d[2]);
+            d[1] - (reach * reach - far * far).max(0.0).sqrt()
+        });
+        each.fold(0.0, f64::max).min(0.03 * m.high)
+    };
+    let need: Vec<f64> = (0..=last).map(need).collect();
+    let wide = ((0.2 / long * last as f64).round() as usize).clamp(1, last.max(1));
+    let (from, to) = if round { (0, last) } else { (1, last - 1) };
+    for k in from..=to {
+        // The most there is near by, less the further off it is; none at the ends.
+        let near = 0..=2 * wide;
+        let down = near.map(|j| {
+            let off = j as i64 - wide as i64;
+            let at = k as i64 + off;
+            let n = match round {
+                true => need[at.rem_euclid(last as i64) as usize],
+                false if (0..=last as i64).contains(&at) => need[at as usize],
+                false => 0.0,
+            };
+            n * ease(1.0 - off.unsigned_abs() as f64 / (wide + 1) as f64)
+        });
+        let ends = match round {
+            true => 1.0,
+            false => ease(k.min(last - k) as f64 / wide as f64),
+        };
+        let down = down.fold(0.0, f64::max) * ends;
+        if down > 1e-5 {
+            let low = m_mul(&m_trs([0.0, -down, 0.0], QI, [1.0; 3]), &worlds[k][m.body]);
+            set(nodes, &mut local[k], &worlds[k], m.body, low);
+        }
+        for (i, leg) in m.legs.iter().enumerate() {
+            let (goal, turn) = goals[i][k];
+            if down > 1e-5 || len(sub(goal, at[k][i])) > 1e-5 || q_angle(turn, QI) > 0.01 {
+                let out = q_rot(faces(k), leg.out);
+                reach(nodes, &mut local[k], leg, goal, (turn, out));
+            }
+        }
+    }
+}
+
 /// Everything's place in the scene.
-fn worlds(nodes: &[crate::glb::Node], local: &[(V3, Q, V3)]) -> Vec<M4> {
+pub(super) fn worlds(nodes: &[crate::glb::Node], local: &[(V3, Q, V3)]) -> Vec<M4> {
     super::borrow::worlds(&nodes[..local.len()], &|i| {
         m_trs(local[i].0, local[i].1, local[i].2)
     })
@@ -422,14 +537,27 @@ fn plant(f: &Feet) -> Vec<V3> {
 }
 
 /// Puts a node where `m` is in the scene.
-fn set(nodes: &[crate::glb::Node], local: &mut [(V3, Q, V3)], now: &[M4], i: usize, m: M4) {
+pub(super) fn set(
+    nodes: &[crate::glb::Node],
+    local: &mut [(V3, Q, V3)],
+    now: &[M4],
+    i: usize,
+    m: M4,
+) {
     let up = nodes[i].parent.map_or(M_ID, |p| now[p]);
     let (t, r, _) = m_decompose(&m_mul(&m_inverse(&up).unwrap_or(M_ID), &m));
     (local[i].0, local[i].1) = (t, r);
 }
 
-/// Turns a leg so that its foot is at `goal`, and the foot as it was.
-fn reach(nodes: &[crate::glb::Node], local: &mut [(V3, Q, V3)], leg: &Reach, goal: V3) {
+/// Turns a leg so that its foot is at `goal`, and the foot as it was but for `turn`. `out`: to
+/// where its knee may bend.
+fn reach(
+    nodes: &[crate::glb::Node],
+    local: &mut [(V3, Q, V3)],
+    leg: &Reach,
+    goal: V3,
+    (turn, out): (Q, V3),
+) {
     let now = worlds(nodes, local);
     let on = |i: usize, rest: V3| m_point(&now[i], rest);
     let top = on(leg.upper, leg.top);
@@ -451,10 +579,12 @@ fn reach(nodes: &[crate::glb::Node], local: &mut [(V3, Q, V3)], leg: &Reach, goa
     let long = (len(sub(fold, top)), len(sub(tip, fold)));
     // It folds the way it did, whichever way the whole leg now points.
     let line = norm(sub(tip, top));
-    let bend = add(sub(fold, top), scale(leg.out, 0.05 * long.0));
+    let bend = add(sub(fold, top), scale(out, 0.05 * long.0));
     let bend = norm(sub(bend, scale(line, dot(bend, line))));
     let bend = q_rot(rig::turn_to(line, sub(goal, top)), bend);
-    let at = knee(top, add(top, scale(bend, long.0)), goal, long, leg.out);
+    // The knee goes half way along with the foot.
+    let bend = q_rot(q_lerp(QI, turn, 0.5), bend);
+    let at = knee(top, add(top, scale(bend, long.0)), goal, long, out);
     let a = rig::turn_to(sub(fold, top), sub(at, top));
     let end = add(at, scale(norm(sub(goal, at)), long.1));
     let b = rig::turn_to(sub(tip, fold), sub(end, at));
@@ -468,6 +598,6 @@ fn reach(nodes: &[crate::glb::Node], local: &mut [(V3, Q, V3)], leg: &Reach, goa
     if let Some((f, was)) = foot {
         let next = worlds(nodes, local);
         let kept = m_mul(&m_trs(sub(end, tip), QI, [1.0; 3]), &was);
-        set(nodes, local, &next, f, kept);
+        set(nodes, local, &next, f, turned(end, turn, &kept));
     }
 }

@@ -413,6 +413,16 @@ impl Beast {
         self.legs.iter().map(Leg::high).sum::<f64>() / 4.0
     }
 
+    /// The neck and head, each with where it turns.
+    pub fn upper(&self) -> Vec<(usize, V3)> {
+        let one = |&i: &usize| {
+            let rest = m_inverse(&self.world[i]).unwrap_or(M_ID);
+            let p = self.pivots.get(&i).copied();
+            (i, m_point(&rest, p.unwrap_or(origin(&self.world[i]))))
+        };
+        self.neck.iter().chain(&self.head).map(one).collect()
+    }
+
     /// The legs, to be turned for their feet.
     pub fn reaches(&self) -> Vec<super::Reach> {
         let own = |i: usize, p: V3| {
