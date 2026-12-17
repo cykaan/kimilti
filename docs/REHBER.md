@@ -286,6 +286,28 @@ masa: ölçekle 1 1.15, 3..4, sek, menteşe=alt
   kımıltı kemikleri adlarından bulur (`LeftUpLeg`, `thigh.L`, `calf_l`, `sol_ust_bacak` gibi) ve bütün karakter hareketleri çalışır; dört ayak üstünde duran iskeletlerde dört ayaklı hareketler. Model hangi duruşta yapılmış olursa olsun (kollar iki yana açık da olsa) kollar yana iner, yüzü baktığı yöne gider, basan ayak düz durur ve kaymaz. Dosyaya yalnızca kemiklerin dönüşü yazılır, modelin kendisi ve varsa eski animasyonları değişmez.
 
   `kimilti nodes model.glb` iskeletin tanınıp tanınmadığını söyler. Adlardan anlaşılmıyorsa parçalı figürdeki gibi kendin yazarsın: `figür kalca: bacaklar=.. .., dizler=.. .., kollar=.. .., dirsekler=.. .., kafa=..`. İçinde iki nokta olan adlar tırnağa alınır: `"mixamorig:Head": döndür y 20`. Elle `kemik` ve `deri` ile kurulan iskeletlerde de çalışır. Örnek: `examples/iskelet.kimilti`, `examples/iskelet.gif`.
+- Yüz ve eller: figür ne yapıyorsa yapsın, yanına ayrı satırlarla eklenir.
+
+  ```text
+  figür govde: kafa=kafa, gözler=sol_goz sag_goz, kaşlar=sol_kas sag_kas, ağız=agiz
+
+  klip selam
+  govde: göz-kırp
+  govde: konuş "Merhaba, nasılsın?", 0.5..
+  govde: ifade mutlu, 0.5..2
+  ```
+
+  | Türkçe | English | Ne yapar |
+  | --- | --- | --- |
+  | `göz-kırp` | `blink` | birkaç saniyede bir göz kırpar; `1..1.4` gibi kısa bir aralıkta bir kez, `sol` ya da `sağ` ile tek gözünü |
+  | `konuş "..."` | `talk "..."` | ağız yazıyı ünlü ünlü söyler, `b p m` harflerinde kapanır, noktada ve virgülde durur; baş hafifçe eşlik eder |
+  | `konuş` | `talk` | yazı olmadan, süre bitene kadar konuşur gibi yapar |
+  | `ifade mutlu` | `face happy` | ayrıca `kızgın`/`angry`, `üzgün`/`sad`, `şaşkın`/`surprised`; `gülümse`/`smile` mutlu ile aynıdır |
+  | `el yumruk` | `hand fist` | ayrıca `açık`/`open`, `işaret`/`point`, `kavra`/`grip`, `başparmak`/`thumbs-up`, `gevşek`/`relaxed`; `sol` ya da `sağ` ile tek el |
+
+  Parçalı figürde gözler, kaşlar ve ağız birer parçadır (ağzı kapalı hâlinde ince bir çizgi yap; istersen `çene=` de verilir). Hazır modelde ad yazmak gerekmez: modelin yüz şekilleri (blend shape; ARKit, VRM, Oculus ya da `blink`, `smile` gibi düz adlar) ya da adı `jaw` olan çene kemiği adından bulunur. Modelde bunlar yoksa program hangisinin eksik olduğunu söyler; `kimilti nodes model.glb` baştan gösterir.
+
+  Parmak kemikleri olan modellerde (Mixamo ve benzerleri) parmaklar kendiliğinden oynar: boşken hafif kıvrık durur, yumrukta kapanır, tutulan eşyayı kalınlığına göre kavrar, koşarken yarı kapanır. `el` satırı bunun yerine istediğin şekli verir. Yalnızca yüz ya da el satırı olan bir klip gövdeye dokunmaz; oyun motorunda başka bir klibin üstüne bindirilebilir. Örnek: `examples/yuz.kimilti`, `examples/yuz.gif`.
 - Dört ayaklılar (at, kurt ve başkaları): `figür` satırında ön ve arka bacaklar varsa aynı sözcükler hayvan gibi oynar.
 
   ```text
@@ -335,7 +357,7 @@ masa: ölçekle 1 1.15, 3..4, sek, menteşe=alt
 - Esnek deri: tek parça bir gövde kemiklerle bükülür. `kemik ust_kol (0,0,1.1) (1.35,0,1.1)`, `kemik on_kol (1.35,0,1.1) (2.7,0,1.1) -> ust_kol`, `deri kol: ust_kol on_kol` — ağırlıklar otomatik hesaplanır, kol dirsekten kıvrılır. Örnek: `examples/kol.kpr`, `examples/kol.gif`.
 - Kamera: sculta-tr'nin `camera(...)` ile koyduğu kameralar da hareket ettirilebilir; `kam: bak araba` ile hep bir nesneye (ya da noktaya) bakar. `--camera kam` önizlemeyi o kameranın gözünden çizer. Örnek: `examples/pist_kamera.kpr`, `examples/pist_kamera.gif`.
 - Hareketli GIF önizleme (`--gif`, `--gif-fps`, `--gif-size`): döngüde oynar, telefonda da açılır. Örnekler: `examples/oda.gif`, `examples/pist.gif`.
-- Aynı girdi her zaman aynı baytları verir. Örnek sahne ~17 ms; program ~0,5 MB.
+- Aynı girdi her zaman aynı baytları verir. Örnek sahne ~17 ms; program ~1,9 MB.
 
 Yol örneği: `examples/pist.sculta` + `examples/pist.kpr` (pistte dönen araba, dalgalı rotada uçan kuş). Yol haritası: [ROADMAP.md](../ROADMAP.md).
 

@@ -103,6 +103,8 @@ pub enum Kind {
     Beast(Box<Beast>),
     /// A limb of such a move (made by it, not written directly).
     Limb(Joint),
+    /// What a figure's face or hands do meanwhile: blink, talk, smile, make a fist.
+    Face(Box<crate::face::Face>),
 }
 
 /// A part of a figure that turns. 0 is the left one, 1 the right one.
@@ -142,6 +144,11 @@ pub struct Limbs {
     pub head: Option<String>,
     pub neck: Option<String>,
     pub tail: Option<String>,
+    /// Of a face made of parts: eyes and brows, left then right, the mouth and the jaw.
+    pub eyes: Vec<String>,
+    pub brows: Vec<String>,
+    pub mouth: Option<String>,
+    pub jaw: Option<String>,
     /// On four legs: `arms` and `elbows` are the fore legs.
     pub four: bool,
     /// `otomatik`: find the parts by the names of the bones.
@@ -166,6 +173,10 @@ impl Limbs {
                 .map(|h| (h.clone(), holds_head.to_string())),
         );
         out.extend(self.tail.iter().map(|t| (t.clone(), body.to_string())));
+        let holds_face = self.head.as_deref().unwrap_or(body);
+        let face = self.eyes.iter().chain(&self.brows);
+        let face = face.chain(&self.mouth).chain(&self.jaw);
+        out.extend(face.map(|p| (p.clone(), holds_face.to_string())));
         out
     }
 
@@ -190,6 +201,10 @@ impl Limbs {
             "boyun" | "neck" => self.neck = Some(v.trim_matches('"').to_string()),
             "kuyruk" | "tail" => self.tail = Some(v.trim_matches('"').to_string()),
             "kafa" | "bas" | "head" => self.head = Some(v.trim_matches('"').to_string()),
+            "gozler" | "goz" | "eyes" => self.eyes = pair("gözler", v)?,
+            "kaslar" | "kas" | "brows" => self.brows = pair("kaşlar", v)?,
+            "agiz" | "mouth" => self.mouth = Some(v.trim_matches('"').to_string()),
+            "cene" | "jaw" => self.jaw = Some(v.trim_matches('"').to_string()),
             _ => return Ok(false),
         }
         Ok(true)
@@ -214,6 +229,10 @@ impl Limbs {
         }
         self.neck.clone_from(&from.neck);
         self.tail.clone_from(&from.tail);
+        self.eyes.clone_from(&from.eyes);
+        self.brows.clone_from(&from.brows);
+        self.mouth.clone_from(&from.mouth);
+        self.jaw.clone_from(&from.jaw);
         self.four = from.four;
     }
 }
@@ -531,12 +550,16 @@ fn split_name(s: &str) -> Option<(&str, &str)> {
     quoted.or_else(|| s.split_once(':'))
 }
 
-/// Split at top-level commas (not inside parentheses).
+/// Split at top-level commas (not inside parentheses or quotes).
 fn split_top(s: &str) -> Vec<&str> {
     let mut out = Vec::new();
     let (mut depth, mut start) = (0i32, 0);
+    let pairs = s.matches('"').count().is_multiple_of(2);
+    let mut quoted = false;
     for (i, c) in s.char_indices() {
         match c {
+            '"' if pairs => quoted = !quoted,
+            _ if quoted => {}
             '(' | '[' => depth += 1,
             ')' | ']' => depth -= 1,
             ',' if depth == 0 => {
@@ -933,6 +956,9 @@ fn parse_motion(
                 held: false,
             }))
         }
+        name if crate::face::parse(name, args, parts[0]).is_some() => Kind::Face(Box::new(
+            crate::face::parse(name, args, parts[0]).expect("just checked")?,
+        )),
         other => {
             return Err(format!(
                 "unknown motion '{other}' (use git/move, döndür/rotate, ölçekle/scale, yürü/walk)"
@@ -962,13 +988,17 @@ fn parse_motion(
     }
     let walk = matches!(m.kind, Kind::Walk(_));
     let act = matches!(m.kind, Kind::Act(_));
-    let preset = m.ease != Ease::Linear || walk || act;
+    let face = matches!(m.kind, Kind::Face(_));
+    let preset = m.ease != Ease::Linear || walk || act || face;
     for opt in &parts[1..] {
         if opt.is_empty() {
             continue;
         }
         if let Some((a, b)) = opt.split_once("..") {
             m.start = time_at(a, tempo)?;
+            if b.trim().is_empty() {
+                continue; // `1..`: from there on, for as long as it takes
+            }
             let e = time_at(b, tempo)?;
             if e <= m.start {
                 return Err(format!("time range '{opt}' must end after it starts"));
@@ -1011,6 +1041,16 @@ fn parse_motion(
                 return Err(format!("'{opt}' does not apply to {verb}; it comes back by itself"));
             }
             (k, v) if act && act_option(&mut m.kind, k, v)? => {}
+            ("on" | "front", Some(v)) if face => {
+                if let Kind::Face(f) = &mut m.kind {
+                    f.dir = Some(axis(v.trim_start_matches('+'))?);
+                }
+            }
+            ("sol" | "left", None) if face => face_side(&mut m.kind, 0),
+            ("sag" | "right", None) if face => face_side(&mut m.kind, 1),
+            (_, _) if face => {
+                return Err(format!("'{opt}' does not apply to {verb}; it takes a time (1..3), and sol or sağ"));
+            }
             (k, v) if walk && walk_option(&mut m.kind, k, v, tempo)? => {}
             ("davula" | "davul" | "drums" | "hits", None) => match m.kind {
                 Kind::Walk(_) | Kind::Path(_) | Kind::Look(_) | Kind::Act(_) => {
@@ -1185,6 +1225,12 @@ fn as_beast(kind: &Kind, parts: &Limbs) -> Result<Option<Kind>, String> {
         doing,
         dir,
     }))))
+}
+
+fn face_side(kind: &mut Kind, side: usize) {
+    if let Kind::Face(f) = kind {
+        f.side = Some(side);
+    }
 }
 
 /// Options of a character move; returns false for keys it does not know.
@@ -1912,6 +1958,12 @@ pub(crate) fn join_figures(sc: &mut Script) -> Result<(), String> {
                 }
                 BeastDoing::Go(..) => None,
             },
+            Kind::Face(f) => match &f.doing {
+                crate::face::FaceDoing::Talk(s) if !s.is_empty() => {
+                    Some((false, crate::face::speech(s).last().map_or(0.0, |k| k.0)))
+                }
+                _ => None,
+            },
             _ => None,
         };
         if let (None, Some((false, seconds))) = (m.end, natural) {
@@ -1922,6 +1974,10 @@ pub(crate) fn join_figures(sc: &mut Script) -> Result<(), String> {
         };
         match &mut m.kind {
             Kind::Act(a) => a.limbs.fill(parts),
+            Kind::Face(f) => {
+                f.limbs.fill(parts);
+                f.limbs.called.clone_from(&parts.called);
+            }
             Kind::Walk(w) => {
                 let mut l = w.limbs();
                 l.fill(parts);

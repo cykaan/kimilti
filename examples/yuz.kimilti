@@ -1,0 +1,75 @@
+zemin = box(8, 8, 0.1) | mat("zemin", color=(0.93, 0.86, 0.74)) | move(-1, 0, -0.05)
+govde = box(0.3, 0.5, 0.6) | mat("mor", color=(0.42, 0.3, 0.62)) | move(0, 0, 0.75)
+# Baş ve yüzü: gözler, kaşlar ve ağız ayrı parçalar; ağız kapalıyken ince bir çizgi.
+kafa = box(0.6, 0.72, 0.66) | mat("ten", color=(0.93, 0.72, 0.56)) | move(0, 0, 1.4)
+sac = box(0.66, 0.78, 0.16) | mat("sac", color=(0.2, 0.12, 0.08)) | move(-0.02, 0, 1.78)
+sol_goz = box(0.03, 0.1, 0.15) | mat("goz", color=(0.06, 0.06, 0.09)) | move(0.305, 0.17, 1.45)
+sag_goz = box(0.03, 0.1, 0.15) | mat("goz", color=(0.06, 0.06, 0.09)) | move(0.305, -0.17, 1.45)
+sol_kas = box(0.04, 0.17, 0.035) | mat("sac", color=(0.2, 0.12, 0.08)) | move(0.305, 0.17, 1.59)
+sag_kas = box(0.04, 0.17, 0.035) | mat("sac", color=(0.2, 0.12, 0.08)) | move(0.305, -0.17, 1.59)
+agiz = box(0.03, 0.2, 0.03) | mat("agiz", color=(0.5, 0.1, 0.12)) | move(0.305, 0, 1.23)
+# Parmaklı, tek parça bir el.
+avuc = box(0.11, 0.44, 0.42) | move(0, -1.35, 1.32)
+bilek = tube([(0,-1.35,0.7), (0,-1.35,0.95), (0,-1.35,1.2)], r=0.1)
+p1 = tube([(0,-1.185,1.44), (0,-1.185,1.5), (0,-1.185,1.67), (0,-1.185,1.79), (0,-1.185,1.88)], r=0.047)
+p2 = tube([(0,-1.295,1.46), (0,-1.295,1.52), (0,-1.295,1.71), (0,-1.295,1.84), (0,-1.295,1.94)], r=0.047)
+p3 = tube([(0,-1.405,1.45), (0,-1.405,1.51), (0,-1.405,1.685), (0,-1.405,1.805), (0,-1.405,1.895)], r=0.047)
+p4 = tube([(0,-1.515,1.42), (0,-1.515,1.48), (0,-1.515,1.62), (0,-1.515,1.71), (0,-1.515,1.79)], r=0.047)
+p5 = tube([(0.01,-1.23,1.2), (0.04,-1.08,1.31), (0.05,-0.99,1.43), (0.05,-0.95,1.53)], r=0.052)
+el = avuc | add(bilek) | add(p1) | add(p2) | add(p3) | add(p4) | add(p5) | mat("ten", color=(0.93, 0.72, 0.56))
+del("avuc"); del("bilek"); del("p1"); del("p2"); del("p3"); del("p4"); del("p5")
+camera("yuz", at=(3.2, 0.5, 1.65), target=(0, 0, 1.35), fov=24)
+camera("yakin", at=(3.0, -0.25, 1.75), target=(0, -1.35, 1.4), fov=24)
+
+--- hareket ---
+# Yüz ve eller: göz kırpma, konuşma, ifadeler, parmaklar.
+bağla sac -> kafa
+kemik sag_bilek (0,-1.35,0.7) (0,-1.35,1.14)
+kemik sag_el (0,-1.35,1.14) (0,-1.35,1.47) -> sag_bilek
+kemik sag_isaret1 (0,-1.185,1.5) (0,-1.185,1.67) -> sag_el
+kemik sag_isaret2 (0,-1.185,1.67) (0,-1.185,1.79) -> sag_isaret1
+kemik sag_isaret3 (0,-1.185,1.79) (0,-1.185,1.88) -> sag_isaret2
+kemik sag_orta1 (0,-1.295,1.52) (0,-1.295,1.71) -> sag_el
+kemik sag_orta2 (0,-1.295,1.71) (0,-1.295,1.84) -> sag_orta1
+kemik sag_orta3 (0,-1.295,1.84) (0,-1.295,1.94) -> sag_orta2
+kemik sag_yuzuk1 (0,-1.405,1.51) (0,-1.405,1.685) -> sag_el
+kemik sag_yuzuk2 (0,-1.405,1.685) (0,-1.405,1.805) -> sag_yuzuk1
+kemik sag_yuzuk3 (0,-1.405,1.805) (0,-1.405,1.895) -> sag_yuzuk2
+kemik sag_serce1 (0,-1.515,1.48) (0,-1.515,1.62) -> sag_el
+kemik sag_serce2 (0,-1.515,1.62) (0,-1.515,1.71) -> sag_serce1
+kemik sag_serce3 (0,-1.515,1.71) (0,-1.515,1.79) -> sag_serce2
+kemik sag_basparmak1 (0.01,-1.23,1.2) (0.04,-1.08,1.31) -> sag_el
+kemik sag_basparmak2 (0.04,-1.08,1.31) (0.05,-0.99,1.43) -> sag_basparmak1
+kemik sag_basparmak3 (0.05,-0.99,1.43) (0.05,-0.95,1.53) -> sag_basparmak2
+deri el: sag_bilek sag_el sag_isaret1 sag_isaret2 sag_isaret3 sag_orta1 sag_orta2 sag_orta3 sag_yuzuk1 sag_yuzuk2 sag_yuzuk3 sag_serce1 sag_serce2 sag_serce3 sag_basparmak1 sag_basparmak2 sag_basparmak3
+
+figür govde: kafa=kafa, gözler=sol_goz sag_goz, kaşlar=sol_kas sag_kas, ağız=agiz
+
+klip konuş
+govde: göz-kırp
+govde: konuş "Merhaba, nasılsın? Bugün hava çok güzel."
+
+# Uzun uzun konuşan biri: yazı yok, ağız kendiliğinden oynar ve klip döner.
+klip sohbet, döngü
+süre 6
+govde: konuş
+govde: göz-kırp
+
+klip ifadeler
+süre 5
+govde: ifade mutlu, 0.5..1.5
+govde: ifade kızgın, 1.5..2.5
+govde: ifade üzgün, 2.5..3.5
+govde: ifade şaşkın, 3.5..4.5
+
+klip göz_kırp
+govde: göz-kırp sol, 0.2..0.6
+govde: gülümse, 0..0.8
+
+klip parmaklar
+süre 5
+sag_bilek: el yumruk, 0.5..1.4
+sag_bilek: el işaret, 1.4..2.3
+sag_bilek: el başparmak, 2.3..3.2
+sag_bilek: el kavra, 3.2..4.1
+sag_bilek: el açık, 4.1..5

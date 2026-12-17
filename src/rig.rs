@@ -45,7 +45,7 @@ pub(crate) struct Link {
 }
 
 /// The place of every node at rest.
-fn world(nodes: &[Node]) -> Vec<M4> {
+pub(crate) fn world(nodes: &[Node]) -> Vec<M4> {
     (0..nodes.len())
         .map(|i| {
             let mut m = m_trs(nodes[i].t, nodes[i].r, nodes[i].s);
@@ -64,7 +64,7 @@ fn origin(m: &M4) -> V3 {
 }
 
 /// Shortest turn taking direction `a` to direction `b`.
-fn turn_to(a: V3, b: V3) -> Q {
+pub(crate) fn turn_to(a: V3, b: V3) -> Q {
     let (a, b) = (norm(a), norm(b));
     let axis = cross(a, b);
     if len(axis) < 1e-9 {
@@ -77,7 +77,7 @@ fn turn_to(a: V3, b: V3) -> Q {
 }
 
 /// Which nodes are bones: joints of a skin, or made by `kemik` lines.
-fn joints(glb: &Glb, n: usize) -> Vec<bool> {
+pub(crate) fn joints(glb: &Glb, n: usize) -> Vec<bool> {
     let mut out: Vec<bool> = (0..n)
         .map(|i| glb.json["nodes"][i]["extras"]["kimilti_bone"].as_bool() == Some(true))
         .collect();
@@ -100,7 +100,7 @@ enum Limb {
 }
 
 /// The words of a bone's name, lower case: `mixamorig:LeftUpLeg` -> left, up, leg.
-fn words(name: &str) -> Vec<String> {
+pub(crate) fn words(name: &str) -> Vec<String> {
     let mut out: Vec<String> = Vec::new();
     let mut last = ' ';
     let name = name.rsplit(':').next().unwrap_or(name);
@@ -118,7 +118,7 @@ fn words(name: &str) -> Vec<String> {
 }
 
 /// 0 for left, 1 for right.
-fn side(words: &[String]) -> Option<usize> {
+pub(crate) fn side(words: &[String]) -> Option<usize> {
     let has = |w: &[&str]| words.iter().any(|x| w.contains(&x.as_str()));
     match (
         has(&["left", "l", "sol"]),
@@ -134,7 +134,7 @@ fn side(words: &[String]) -> Option<usize> {
 const HELPERS: &[&str] = &[
     "ik", "pole", "twist", "roll", "ctrl", "control", "mch", "target", "end", "shoulder",
     "clavicle", "collar", "index", "middle", "ring", "pinky", "thumb", "finger", "toe", "toes",
-    "ball", "socket", "holster", "weapon",
+    "ball", "socket", "holster", "weapon", "aim", "adj", "sec",
 ];
 
 /// On which end of an animal a bone says it is: `FrontUpperLeg`, `hind.L.lower`, `sol_arka_ust`.
@@ -691,6 +691,11 @@ pub(crate) fn stand_in(glb: &mut Glb, script: &mut Script, zup: bool) -> Result<
                     (None, Some(l)) => add(place(l), sub(place(l), place(u))),
                     (None, None) => add(place(u), [0.0, -0.1, 0.0]),
                 };
+                // A hand with fingers takes hold in its palm.
+                let tip = match end.filter(|_| hanging) {
+                    Some(_) => palm(&nodes, &w, last).unwrap_or(tip),
+                    None => tip,
+                };
                 let mid = l.map_or(tip, place);
                 let about = |p: V3, q: Q| crate::anim::about(p, &m_trs([0.0; 3], q, [1.0; 3]));
                 // Arms hang down at the sides, a little away from the body.
@@ -896,6 +901,10 @@ pub(crate) fn stand_in(glb: &mut Glb, script: &mut Script, zup: bool) -> Result<
             if !names.contains(&m.node) {
                 continue;
             }
+            if let Kind::Face(f) = &mut m.kind {
+                f.dir = f.dir.or(Some(front));
+                continue; // its face and fingers are its own, with no stand-in
+            }
             m.node.clone_from(&new);
             match &mut m.kind {
                 Kind::Walk(w) => {
@@ -921,6 +930,134 @@ pub(crate) fn stand_in(glb: &mut Glb, script: &mut Script, zup: bool) -> Result<
         }
     }
     Ok(links)
+}
+
+/// Names of the fingers, the index first and the thumb last.
+const FINGERS: [&[&str]; 5] = [
+    &["index", "isaret", "pointer"],
+    &["middle", "mid", "orta"],
+    &["ring", "yuzuk"],
+    &["pinky", "little", "serce"],
+    &["thumb", "basparmak"],
+];
+
+/// A hand of a skeleton with fingers, at rest in the scene.
+#[derive(Debug, Clone)]
+pub(crate) struct Fingers {
+    pub side: usize,
+    /// The bones of each finger from the knuckle on, each with the way it points.
+    pub bones: [Vec<(usize, V3)>; 5],
+    /// Along the hand, out of its palm, and to its index finger's side.
+    pub along: V3,
+    pub palm: V3,
+    pub thumb: V3,
+    /// Where it holds a thing.
+    pub hold: V3,
+}
+
+/// The hands with fingers among the bones below one.
+pub(crate) fn fingers(nodes: &[Node], w: &[M4], under: usize) -> Vec<Fingers> {
+    let below = |mut i: usize| {
+        while let Some(p) = nodes[i].parent {
+            if p == under {
+                return true;
+            }
+            i = p;
+        }
+        false
+    };
+    let place = |i: usize| origin(&w[i]);
+    let mut out = Vec::new();
+    for s in 0..2 {
+        let of = |i: usize| -> Option<usize> {
+            let w: Vec<String> = words(&nodes[i].name)
+                .iter()
+                .map(|w| crate::lang::fold(w))
+                .collect();
+            let not = ["metacarpal", "end", "tip", "toe", "ik", "ctrl", "twist"];
+            if nodes[i].mesh.is_some()
+                || side(&w) != Some(s)
+                || w.iter().any(|x| not.contains(&x.as_str()))
+            {
+                return None;
+            }
+            FINGERS
+                .iter()
+                .position(|n| w.iter().any(|x| n.contains(&x.as_str())))
+        };
+        let mut bones: [Vec<(usize, V3)>; 5] = Default::default();
+        for i in (0..nodes.len()).filter(|&i| below(i)) {
+            let Some(f) = of(i) else { continue };
+            // Only from the first one down, each from the one before.
+            if nodes[i].parent.is_some_and(|p| of(p) == Some(f)) || !bones[f].is_empty() {
+                continue;
+            }
+            let mut at = i;
+            let mut way = None;
+            while bones[f].len() < 3 {
+                let next = (0..nodes.len()).find(|&c| nodes[c].parent == Some(at));
+                let to = next.map(|n| sub(place(n), place(at)));
+                way = to.filter(|d| len(*d) > 1e-9).map(norm).or(way);
+                bones[f].push((at, way.unwrap_or([0.0; 3])));
+                match next.filter(|&n| of(n) == Some(f)) {
+                    Some(n) => at = n,
+                    None => break,
+                }
+            }
+        }
+        let long: Vec<usize> = (0..4).filter(|&f| !bones[f].is_empty()).collect();
+        let (Some(&first), Some(&last)) = (long.first(), long.last()) else {
+            continue;
+        };
+        if first == last {
+            continue;
+        }
+        let knuckle = |f: usize| place(bones[f][0].0);
+        let n = long.len() as f64;
+        let middle = scale(
+            long.iter().fold([0.0; 3], |a, &f| add(a, knuckle(f))),
+            1.0 / n,
+        );
+        let wrist = scale(
+            long.iter().fold([0.0; 3], |a, &f| {
+                add(a, nodes[bones[f][0].0].parent.map_or(middle, place))
+            }),
+            1.0 / n,
+        );
+        let across = sub(knuckle(last), knuckle(first));
+        let mut along = sub(middle, wrist);
+        if len(along) < 0.2 * len(across) {
+            // Fingers that begin at the wrist itself.
+            along = long.iter().fold([0.0; 3], |a, &f| add(a, bones[f][0].1));
+        }
+        let hand = len(along);
+        let along = norm(along);
+        let palm = norm(cross(along, across));
+        let palm = if s == 1 { palm } else { scale(palm, -1.0) };
+        if len(palm) < 0.5 {
+            continue;
+        }
+        let thumb = norm(cross(palm, along));
+        let thumb = scale(thumb, -dot(thumb, across).signum());
+        let hold = add(
+            add(wrist, scale(sub(middle, wrist), 0.8)),
+            scale(palm, 0.3 * hand),
+        );
+        out.push(Fingers {
+            side: s,
+            bones,
+            along,
+            palm,
+            thumb,
+            hold,
+        });
+    }
+    out
+}
+
+/// The middle of the palm of the hand on this forearm, if it has fingers.
+fn palm(nodes: &[Node], w: &[M4], forearm: usize) -> Option<V3> {
+    fingers(nodes, w, forearm).first().map(|f| f.hold)
 }
 
 /// Where a rider would sit on an animal, a little behind its shoulders, and half the width of its

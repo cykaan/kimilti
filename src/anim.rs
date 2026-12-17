@@ -16,6 +16,7 @@ use crate::rig::{Follow, Link};
 use serde_json::json;
 use std::sync::Arc;
 
+mod face;
 mod hold;
 use hold::Hold;
 
@@ -448,6 +449,8 @@ pub struct Plan {
     cords: Vec<hold::Cord>,
     /// Who sits on whose back.
     rides: Vec<hold::Mounted>,
+    /// What faces and fingers do.
+    faces: face::Faces,
 }
 
 /// What the run did, for people and agents.
@@ -639,6 +642,7 @@ fn plan_all(glb: &Glb, script: &Script, zup: bool) -> Result<(Plan, Vec<String>)
         .motions
         .iter()
         .filter(|m| !matches!(m.repeat, Some(None)))
+        .filter(|m| !matches!(&m.kind, Kind::Face(_)) || m.end.is_some())
         .filter(|m| !matches!(&m.kind, Kind::Act(a) if a.held || ACTIONS[a.action].names[0] == "binili"))
     {
         let one = match &m.kind {
@@ -663,6 +667,13 @@ fn plan_all(glb: &Glb, script: &Script, zup: bool) -> Result<(Plan, Vec<String>)
     let duration = match script.duration {
         Some(d) => d,
         None if finite_end > 0.0 => finite_end,
+        None if script
+            .motions
+            .iter()
+            .any(|m| matches!(m.kind, Kind::Face(_))) =>
+        {
+            4.0
+        }
         None if script.motions.iter().all(|m| m.repeat.is_none()) => 1.0,
         None => {
             return Err(
@@ -680,6 +691,8 @@ fn plan_all(glb: &Glb, script: &Script, zup: bool) -> Result<(Plan, Vec<String>)
             Kind::Walk(w) => motions.extend(expand_walk(glb, &nodes, m, w, script, duration, zup)?),
             // In hand already: nothing to do for it.
             Kind::Act(a) if a.held => {}
+            // Beside whatever else the figure does (see `add_faces`).
+            Kind::Face(_) => {}
             Kind::Act(a) => motions.extend(expand_act(glb, &nodes, m, a, script, duration, zup)?),
             Kind::Beast(b) => motions.extend(expand_beast(&nodes, m, b, script, duration, zup)?),
             _ => motions.push(m.clone()),
@@ -818,6 +831,7 @@ fn plan_all(glb: &Glb, script: &Script, zup: bool) -> Result<(Plan, Vec<String>)
                 ..(**a).clone()
             })),
             Kind::Limb(j) => Kind::Limb(*j),
+            Kind::Face(f) => Kind::Face(f.clone()),
             Kind::Beast(b) => {
                 let mut b = b.clone();
                 if let BeastDoing::Act(a) = &mut b.doing {
@@ -883,6 +897,7 @@ fn plan_all(glb: &Glb, script: &Script, zup: bool) -> Result<(Plan, Vec<String>)
                     Kind::Act(a) => Kind::Act(a.clone()),
                     Kind::Beast(b) => Kind::Beast(b.clone()),
                     Kind::Limb(j) => Kind::Limb(*j),
+                    Kind::Face(f) => Kind::Face(f.clone()),
                     Kind::Path(p) => {
                         let mut r = p.clone();
                         r.points.reverse();
@@ -959,6 +974,7 @@ fn plan_all(glb: &Glb, script: &Script, zup: bool) -> Result<(Plan, Vec<String>)
                 | Kind::Step(..)
                 | Kind::Limb(..) => tr.rots.push(seg),
                 Kind::Scale(..) => tr.scales.push(seg),
+                Kind::Face(..) => {}
             }
         }
     }
@@ -1043,6 +1059,7 @@ fn plan_all(glb: &Glb, script: &Script, zup: bool) -> Result<(Plan, Vec<String>)
         shots: Vec::new(),
         cords: Vec::new(),
         rides: Vec::new(),
+        faces: face::Faces::default(),
     };
     plan.add_rides(glb, script, zup, &mut warnings)?;
     plan.add_holds(glb, script, zup, &mut warnings)?;
@@ -2677,6 +2694,14 @@ impl Plan {
 
     /// Local transform of node `ni` at time `t` (rest transform for unanimated nodes).
     pub fn local_at(&self, ni: usize, t: f64) -> (V3, Q, V3) {
+        match self.faces.of(ni) {
+            Some(f) => self.faces.local(f, t, self.moved_at(ni, t)),
+            None => self.moved_at(ni, t),
+        }
+    }
+
+    /// The same without what its face and fingers do.
+    fn moved_at(&self, ni: usize, t: f64) -> (V3, Q, V3) {
         let n = &self.nodes[ni];
         if let Some(l) = self.links.iter().find(|l| l.bone == ni) {
             return self.linked(l, t);
@@ -2914,7 +2939,7 @@ impl Plan {
         // A skeleton's stand-in is not in the file; its bones are, moving when its body does.
         let real = glb.json["nodes"].as_array().map_or(0, Vec::len);
         let own = self.tracks.iter().filter(|(i, _)| *i < real);
-        let own = own.map(|(i, tr)| (*i, self.sample_times(tr), true));
+        let own = own.map(|(i, tr)| (*i, self.keep_up(*i, self.sample_times(tr)), true));
         let bones = self.links.iter().map(|l| {
             let all = self.tracks.iter();
             let body = all.clone().find(|(i, _)| *i == l.body);
@@ -2922,7 +2947,16 @@ impl Plan {
             let ts = any.map_or_else(|| vec![0.0, self.duration], |(_, tr)| self.sample_times(tr));
             (l.bone, ts, l.carried())
         });
-        for (ni, ts, whole) in own.chain(bones) {
+        let all: Vec<(usize, Vec<f64>, bool)> = own.chain(bones).collect();
+        let more = self.faces.nodes.iter();
+        let more = more.filter(|f| !all.iter().any(|a| a.0 == f.node));
+        let more: Vec<_> = more
+            .map(|f| (f.node, self.faces.times(f).to_vec(), f.moves()))
+            .collect();
+        let beside = all.len();
+        // Fingers of a hand move as one, and share their times.
+        let mut shared: Option<(Vec<f64>, usize)> = None;
+        for (k, (ni, ts, whole)) in all.into_iter().chain(more).enumerate() {
             // glTF lets only plain places and turns be animated, not a matrix.
             let node = &mut glb.json["nodes"][ni];
             if node.get("matrix").is_some() {
@@ -2933,8 +2967,14 @@ impl Plan {
                 node["scale"] = json!(n.s);
             }
             let input: Vec<f32> = ts.iter().map(|&t| t as f32).collect();
-            let in_acc = glb.push_floats(&input, "SCALAR", true);
-            let mut sv = Vec::new();
+            let in_acc = match &shared {
+                Some((times, acc)) if k > beside && *times == ts => *acc,
+                _ => glb.push_floats(&input, "SCALAR", true),
+            };
+            if k >= beside {
+                shared = Some((ts.clone(), in_acc));
+            }
+            let mut sizes: Vec<V3> = Vec::with_capacity(ts.len());
             let mut places: Vec<V3> = Vec::with_capacity(ts.len());
             let mut turns: Vec<Q> = Vec::with_capacity(ts.len());
             let mut prev: Q = QI;
@@ -2948,11 +2988,13 @@ impl Plan {
                 prev = r;
                 places.push(tt);
                 turns.push(r);
-                sv.extend(s.iter().map(|&v| v as f32));
+                sizes.push(s);
             }
             // A tenth of a degree, and less than a millimetre.
             uneven(&ts, &mut turns, 0.1, q_angle, q_lerp);
             uneven(&ts, &mut places, 0.0007, |a, b| len(sub(a, b)), lerp);
+            uneven(&ts, &mut sizes, 0.004, |a, b| len(sub(a, b)), lerp);
+            let sv: Vec<f32> = sizes.iter().flatten().map(|&v| v as f32).collect();
             let tv: Vec<f32> = places.iter().flatten().map(|&v| v as f32).collect();
             let rv: Vec<f32> = turns.iter().flatten().map(|&v| v as f32).collect();
             keys += ts.len();
@@ -2972,6 +3014,23 @@ impl Plan {
                     json!({"sampler": samplers.len() - 1, "target": {"node": ni, "path": path}}),
                 );
             }
+        }
+        for m in &self.faces.morphs {
+            let ts = self.faces.mouth_times(m);
+            let input: Vec<f32> = ts.iter().map(|&t| t as f32).collect();
+            let in_acc = glb.push_floats(&input, "SCALAR", true);
+            let mut all: Vec<Vec<f64>> = ts.iter().map(|&t| self.faces.weights(m, t)).collect();
+            for k in 0..all[0].len() {
+                let mut one: Vec<f64> = all.iter().map(|w| w[k]).collect();
+                let mid = |a: f64, b: f64, x: f64| a + (b - a) * x;
+                uneven(ts, &mut one, 0.004, |a, b| (a - b).abs(), mid);
+                all.iter_mut().zip(one).for_each(|(w, v)| w[k] = v);
+            }
+            let all: Vec<f32> = all.iter().flatten().map(|w| *w as f32).collect();
+            let out_acc = glb.push_floats(&all, "SCALAR", false);
+            samplers.push(json!({"input": in_acc, "output": out_acc, "interpolation": "LINEAR"}));
+            channels.push(json!({"sampler": samplers.len() - 1, "target": {"node": m.node, "path": "weights"}}));
+            keys += ts.len();
         }
         if channels.is_empty() {
             return 0; // nothing moves (e.g. only bağla lines): glTF forbids an empty animation

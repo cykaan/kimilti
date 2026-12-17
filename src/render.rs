@@ -89,6 +89,9 @@ impl Fb {
 
 type Tri = ([V3; 3], [f64; 4]);
 
+/// One of a mesh's shapes: which, and how far it takes each point of each primitive.
+type Shape = (usize, Vec<Vec<V3>>);
+
 /// The scene's meshes and a fixed camera direction, ready to draw any moment of the animation.
 struct Stage<'a> {
     plan: &'a Plan,
@@ -101,6 +104,8 @@ struct Stage<'a> {
     cam: Option<(usize, f64, f64)>,
     /// Skinned nodes: joint nodes and inverse bind matrices.
     skins: HashMap<usize, (Vec<usize>, Vec<M4>)>,
+    /// Nodes whose mesh changes shape: each shape that is of use, with where it takes the points.
+    shapes: HashMap<usize, Vec<Shape>>,
 }
 
 /// Where the preview looks from.
@@ -196,6 +201,12 @@ impl<'a> Stage<'a> {
                 skins.insert(ni, sk);
             }
         }
+        let mut shapes = HashMap::new();
+        for (ni, used) in plan.shaped() {
+            let mesh = plan.nodes[ni].mesh.expect("has shapes");
+            let all = used.into_iter().map(|k| Ok((k, glb.morph(mesh, k)?)));
+            shapes.insert(ni, all.collect::<Result<Vec<_>, String>>()?);
+        }
         Ok(Stage {
             plan,
             prims,
@@ -205,6 +216,7 @@ impl<'a> Stage<'a> {
             light,
             cam,
             skins,
+            shapes,
         })
     }
 
@@ -224,10 +236,23 @@ impl<'a> Stage<'a> {
                     .map(|(&j, b)| m_mul(&world[j], b))
                     .collect()
             });
-            for p in ps {
+            let shapes = self.shapes.get(&ni).zip(self.plan.weights_at(ni, t));
+            for (pi, p) in ps.iter().enumerate() {
+                let moved = shapes.as_ref().map(|(all, weights)| {
+                    let mut pos = p.pos.clone();
+                    for (k, by) in all.iter() {
+                        let w = weights[*k];
+                        if w > 0.0 {
+                            for (v, d) in pos.iter_mut().zip(&by[pi]) {
+                                *v = add(*v, scale(*d, w));
+                            }
+                        }
+                    }
+                    pos
+                });
+                let pos = moved.as_ref().unwrap_or(&p.pos);
                 let pts: Vec<V3> = match (&joint_m, &p.skin) {
-                    (Some(jm), Some(sk)) => p
-                        .pos
+                    (Some(jm), Some(sk)) => pos
                         .iter()
                         .zip(sk)
                         .map(|(&v, (j, w))| {
@@ -242,7 +267,7 @@ impl<'a> Stage<'a> {
                             o
                         })
                         .collect(),
-                    _ => p.pos.iter().map(|&v| m_point(&world[ni], v)).collect(),
+                    _ => pos.iter().map(|&v| m_point(&world[ni], v)).collect(),
                 };
                 for tri in &p.idx {
                     list.push((
