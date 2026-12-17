@@ -12,6 +12,8 @@ pub struct Face {
     pub doing: FaceDoing,
     /// Only the left (0) or right (1) eye or hand.
     pub side: Option<usize>,
+    /// Talks with its hands as well.
+    pub hands: bool,
     pub limbs: Limbs,
     /// The figure's own front; `None` = +X.
     pub dir: Option<V3>,
@@ -24,15 +26,51 @@ pub enum FaceDoing {
     Talk(String),
     Mood(usize),
     Hand(&'static Shape),
+    Watch(Watch),
+}
+
+/// What eyes and head turn to.
+#[derive(Debug, Clone, PartialEq)]
+pub enum Watch {
+    /// A part of the scene, or another figure (its head).
+    Thing(String),
+    Point(V3),
+    /// To its left and up, in degrees.
+    Way(f64, f64),
+    /// One side, then the other.
+    Around,
 }
 
 /// The faces it can make, by their (folded) names.
-pub const MOODS: [&[&str]; 4] = [
+pub const MOODS: [&[&str]; 6] = [
     &["mutlu", "happy", "gulumse", "smile", "sevincli"],
     &["kizgin", "angry", "ofkeli"],
     &["uzgun", "sad"],
     &["saskin", "surprised", "sasir"],
+    &["aci", "pain", "hurt"],
+    &["uyku", "asleep", "uyuyor"],
 ];
+pub const PAIN: usize = 4;
+pub const ASLEEP: usize = 5;
+
+/// What a move of `act::ACTIONS` does to the face by itself: which mood, from when to when of
+/// the move, and how much.
+pub fn felt_in(action: &str) -> &'static [(usize, f64, f64, f64)] {
+    match action {
+        "sarsil" => &[(PAIN, 0.0, 0.85, 1.0)],
+        "sendele" => &[(PAIN, 0.0, 0.55, 1.0)],
+        // Its eyes stay shut where it lies.
+        "ol" => &[(PAIN, 0.0, 0.45, 1.0), (ASLEEP, 0.35, 9.0, 1.0)],
+        "vur" | "tekme" | "savur" | "sapla" | "ittir" | "yere-ser" | "firlat" => {
+            &[(1, 0.05, 0.8, 0.8)]
+        }
+        "savun" | "kalkanla-savun" | "kilicla-savun" => &[(1, 0.05, 0.95, 0.5)],
+        "siyril" => &[(3, 0.0, 0.7, 0.7)],
+        "kutla" => &[(0, 0.02, 0.98, 1.0)],
+        "selamla" | "el-sik" | "cak" => &[(0, 0.05, 0.95, 0.8)],
+        _ => &[],
+    }
+}
 
 /// How far each joint of the index to the little finger is bent, in degrees, and which way the
 /// three bones of the thumb point: along the hand, to the palm, to the index finger's side.
@@ -166,6 +204,7 @@ pub fn parse(verb: &str, args: &[String], whole: &str) -> Option<Result<Face, St
         Ok(Face {
             doing,
             side,
+            hands: false,
             limbs: Limbs::default(),
             dir: None,
         })
@@ -204,9 +243,38 @@ pub fn parse(verb: &str, args: &[String], whole: &str) -> Option<Result<Face, St
             match mood {
                 Some(m) => face(FaceDoing::Mood(m), None),
                 None => Err(format!(
-                    "{verb} takes one of mutlu/happy, kızgın/angry, üzgün/sad, şaşkın/surprised"
+                    "{verb} takes one of mutlu/happy, kızgın/angry, üzgün/sad, şaşkın/surprised, acı/pain, uyku/asleep"
                 )),
             }
+        }
+        "izle" | "watch" | "gozle" => {
+            let way = |w: &str| {
+                Some(match fold(w).as_str() {
+                    "sol" | "left" => (55.0, 0.0),
+                    "sag" | "right" => (-55.0, 0.0),
+                    "yukari" | "up" => (0.0, 32.0),
+                    "asagi" | "down" => (0.0, -32.0),
+                    _ => return None,
+                })
+            };
+            let at = match args {
+                [w] if matches!(fold(w).as_str(), "etraf" | "around" | "cevre") => Watch::Around,
+                [w] if way(w).is_some() => {
+                    let (a, b) = way(w).expect("just checked");
+                    Watch::Way(a, b)
+                }
+                [w] if w.starts_with(['(', '[']) => match crate::lang::vec3(w) {
+                    Ok(p) => Watch::Point(p),
+                    Err(e) => return Some(Err(e)),
+                },
+                [w] => Watch::Thing(w.trim_matches('"').to_string()),
+                _ => {
+                    return Some(Err(format!(
+                        "{verb} takes what to look at: a part or a figure, a point, sol/left, sağ/right, yukarı/up, aşağı/down or etraf/around"
+                    )))
+                }
+            };
+            face(FaceDoing::Watch(at), None)
         }
         "el" | "hand" => {
             let mut hand = None;

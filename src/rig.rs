@@ -7,6 +7,7 @@
 //! hanging down whatever pose the model was made in. The stand-in plays the moves, and every bone
 //! then turns as its part did. `figür adam: otomatik` finds the bones by their usual names.
 
+use crate::face::{FaceDoing, Watch};
 use crate::glb::{Glb, Node};
 use crate::lang::{BeastDoing, Kind, Limbs, LookAt, Script};
 use crate::math::*;
@@ -533,6 +534,13 @@ pub(crate) fn resolve(glb: &Glb, script: &mut Script) -> Result<(), String> {
             }
             if m.node == name {
                 m.node.clone_from(&body);
+            }
+            if let Kind::Face(f) = &mut m.kind {
+                if let FaceDoing::Watch(Watch::Thing(n)) = &mut f.doing {
+                    if *n == name {
+                        n.clone_from(&body);
+                    }
+                }
             }
             if let Kind::Act(a) = &mut m.kind {
                 if a.object.as_ref() == Some(&name) {

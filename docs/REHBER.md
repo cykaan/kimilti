@@ -302,10 +302,20 @@ masa: ölçekle 1 1.15, 3..4, sek, menteşe=alt
   | `göz-kırp` | `blink` | birkaç saniyede bir göz kırpar; `1..1.4` gibi kısa bir aralıkta bir kez, `sol` ya da `sağ` ile tek gözünü |
   | `konuş "..."` | `talk "..."` | ağız yazıyı ünlü ünlü söyler, `b p m` harflerinde kapanır, noktada ve virgülde durur; baş hafifçe eşlik eder |
   | `konuş` | `talk` | yazı olmadan, süre bitene kadar konuşur gibi yapar |
-  | `ifade mutlu` | `face happy` | ayrıca `kızgın`/`angry`, `üzgün`/`sad`, `şaşkın`/`surprised`; `gülümse`/`smile` mutlu ile aynıdır |
+  | `ifade mutlu` | `face happy` | ayrıca `kızgın`/`angry`, `üzgün`/`sad`, `şaşkın`/`surprised`, `acı`/`pain`, `uyku`/`asleep`; `gülümse`/`smile` mutlu ile aynıdır |
+  | `konuş "...", elleriyle` | `talk "...", with-hands` | konuşurken kollar da oynar; `anlat`/`explain` yalnız kolları oynatır |
+  | `izle kus` | `watch kus` | önce gözler, sonra baş döner ve onu izler; bir parça, başka bir figür ya da `(x,y,z)` noktası |
+  | `izle etraf` | `watch around` | bir yana, sonra öbür yana bakar; ayrıca `sol`, `sağ`, `yukarı`, `aşağı` |
+  | `evet`, `hayır`, `omuz-silk` | `yes`, `no`, `shrug` | baş sallar, başını iki yana çevirir, omuz silker |
   | `el yumruk` | `hand fist` | ayrıca `açık`/`open`, `işaret`/`point`, `kavra`/`grip`, `başparmak`/`thumbs-up`, `gevşek`/`relaxed`; `sol` ya da `sağ` ile tek el |
 
   Parçalı figürde gözler, kaşlar ve ağız birer parçadır (ağzı kapalı hâlinde ince bir çizgi yap; istersen `çene=` de verilir). Hazır modelde ad yazmak gerekmez: modelin yüz şekilleri (blend shape; ARKit, VRM, Oculus ya da `blink`, `smile` gibi düz adlar) ya da adı `jaw` olan çene kemiği adından bulunur. Modelde bunlar yoksa program hangisinin eksik olduğunu söyler; `kimilti nodes model.glb` baştan gösterir.
+
+  Baş bir boynun döndüğü kadar döner; arkada kalana bakmaz. `izle` yürürken ya da başka bir hareket sürerken de çalışır. Modelde göz kemikleri (`LeftEye` gibi) varsa gözler de döner, yoksa yalnız baş döner.
+
+  Yüzü olan figür yaptığına kendiliğinden katılır: vurulunca acıyla buruşur, vururken kaşını çatar, kaçınırken şaşırır, kutlarken güler, `öl`'den sonra gözü kapalı kalır. `ifade` satırı yazarsan o geçerli olur.
+
+  Figür +x'e bakmıyorsa yönünü bir kez figür satırında söyle: `figür eda: ..., yön=-x`. Örnek: `examples/bakis.kimilti`, `examples/bakis.gif`.
 
   Parmak kemikleri olan modellerde (Mixamo ve benzerleri) parmaklar kendiliğinden oynar: boşken hafif kıvrık durur, yumrukta kapanır, tutulan eşyayı kalınlığına göre kavrar, koşarken yarı kapanır. `el` satırı bunun yerine istediğin şekli verir. Yalnızca yüz ya da el satırı olan bir klip gövdeye dokunmaz; oyun motorunda başka bir klibin üstüne bindirilebilir. Örnek: `examples/yuz.kimilti`, `examples/yuz.gif`.
 - Dört ayaklılar (at, kurt ve başkaları): `figür` satırında ön ve arka bacaklar varsa aynı sözcükler hayvan gibi oynar.

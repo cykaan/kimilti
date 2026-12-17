@@ -1079,6 +1079,116 @@ pub const ACTIONS: &[Action] = &[
         ..STILL
     },
     Action {
+        // Hands that go along with what is said.
+        names: &["anlat", "explain", "gesture"],
+        seconds: 3.2,
+        again: Some((0.2, 0.8)),
+        keys: &[
+            (
+                0.2,
+                &[
+                    (LEAN, 3.0),
+                    (r(SWING), 24.0),
+                    (r(SIDE), 8.0),
+                    (r(OUT), -8.0),
+                    (r(ELBOW), 82.0),
+                    (l(SWING), 8.0),
+                    (l(ELBOW), 28.0),
+                ],
+            ),
+            (0.29, &[(r(ELBOW), 60.0), (NOD, 6.0)]),
+            (0.37, &[(r(ELBOW), 84.0), (NOD, 0.0), (r(OUT), 4.0)]),
+            (
+                0.5,
+                &[
+                    (TURN, 5.0),
+                    (r(OUT), 36.0),
+                    (r(ELBOW), 74.0),
+                    (l(SWING), 24.0),
+                    (l(SIDE), 8.0),
+                    (l(OUT), 30.0),
+                    (l(ELBOW), 78.0),
+                ],
+            ),
+            (0.59, &[(r(ELBOW), 58.0), (l(ELBOW), 62.0), (NOD, 7.0)]),
+            (
+                0.67,
+                &[
+                    (TURN, -3.0),
+                    (r(ELBOW), 80.0),
+                    (r(OUT), 12.0),
+                    (l(ELBOW), 80.0),
+                    (l(OUT), 6.0),
+                    (NOD, 0.0),
+                ],
+            ),
+            (
+                0.8,
+                &[
+                    (TURN, 0.0),
+                    (r(OUT), -8.0),
+                    (r(ELBOW), 82.0),
+                    (l(SWING), 8.0),
+                    (l(SIDE), 0.0),
+                    (l(OUT), 0.0),
+                    (l(ELBOW), 28.0),
+                ],
+            ),
+            (1.0, &[]),
+        ],
+        ..STILL
+    },
+    Action {
+        names: &["evet", "yes", "nod"],
+        seconds: 1.0,
+        keys: &[
+            (0.2, &[(NOD, 15.0)]),
+            (0.42, &[(NOD, -3.0)]),
+            (0.62, &[(NOD, 13.0)]),
+            (1.0, &[]),
+        ],
+        ..STILL
+    },
+    Action {
+        names: &["hayir", "no", "shake-head"],
+        seconds: 1.2,
+        keys: &[
+            (0.17, &[(LOOK, 28.0)]),
+            (0.4, &[(LOOK, -28.0)]),
+            (0.63, &[(LOOK, 23.0)]),
+            (0.83, &[(LOOK, -8.0)]),
+            (1.0, &[]),
+        ],
+        ..STILL
+    },
+    Action {
+        // Who knows?
+        names: &["omuz-silk", "shrug"],
+        seconds: 1.4,
+        held: Some((0.4, 0.6)),
+        keys: &[
+            (
+                0.3,
+                &[
+                    (LEAN, -3.0),
+                    (NOD, -5.0),
+                    (LOOK, 6.0),
+                    (r(SWING), 16.0),
+                    (r(SIDE), 20.0),
+                    (r(OUT), 42.0),
+                    (r(ELBOW), 92.0),
+                    (l(SWING), 16.0),
+                    (l(SIDE), 20.0),
+                    (l(OUT), 42.0),
+                    (l(ELBOW), 92.0),
+                ],
+            ),
+            (0.62, &[(r(ELBOW), 86.0), (l(ELBOW), 86.0)]),
+            (1.0, &[]),
+        ],
+        ..STILL
+    },
+    Action {
         names: &["al", "pickup", "pick-up", "grab"],
         seconds: 1.5,
         keys: &[
