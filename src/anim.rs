@@ -444,6 +444,8 @@ pub struct Plan {
     hits: Vec<serde_json::Value>,
     /// Things figures have in their hands.
     holds: Vec<Hold>,
+    shots: Vec<hold::Shot>,
+    cords: Vec<hold::Cord>,
 }
 
 /// What the run did, for people and agents.
@@ -619,6 +621,8 @@ fn plan_all(glb: &Glb, script: &Script, zup: bool) -> Result<(Plan, Vec<String>)
     let mut warnings = Vec::new();
     let faced = face_partners(glb, &nodes, script, zup)?;
     let script = faced.as_ref().unwrap_or(script);
+    let armed = arm_guards(glb, &nodes, script)?;
+    let script = armed.as_ref().unwrap_or(script);
     let paced = pace_climbs(glb, &nodes, script, zup)?;
     let script = paced.as_ref().unwrap_or(script);
     let paced = pace_beasts(glb, &nodes, script, zup)?;
@@ -1034,6 +1038,8 @@ fn plan_all(glb: &Glb, script: &Script, zup: bool) -> Result<(Plan, Vec<String>)
         info: json!({"loop": script.looped, "speed": 0.0}),
         holds: Vec::new(),
         hits: Vec::new(),
+        shots: Vec::new(),
+        cords: Vec::new(),
     };
     plan.add_holds(glb, script, zup, &mut warnings)?;
     if script.duration.is_none() {
@@ -1327,47 +1333,131 @@ fn add_gaits(
     Ok(())
 }
 
-/// The other figure of a move faces the one it does it with, unless the script has it facing
-/// some way already.
+/// `savun` with a shield goes behind it, with a blade holds that up.
+fn arm_guards(glb: &Glb, nodes: &[Node], script: &Script) -> Result<Option<Script>, String> {
+    let mut out: Option<Script> = None;
+    for (i, m) in script.motions.iter().enumerate() {
+        if !matches!(&m.kind, Kind::Act(a) if ACTIONS[a.action].names[0] == "savun") {
+            continue;
+        }
+        // What it has in hand by then.
+        let mut has: Vec<(f64, &Act)> = Vec::new();
+        let mut own: Vec<(f64, &Act)> = script
+            .motions
+            .iter()
+            .filter(|o| o.node == m.node)
+            .filter_map(|o| match &o.kind {
+                Kind::Act(a) if a.object.is_some() => {
+                    Some((if a.held { f64::MIN } else { o.start }, &**a))
+                }
+                _ => None,
+            })
+            .filter(|(start, _)| *start < m.start.max(1e-9))
+            .collect();
+        own.sort_by(|a, b| a.0.total_cmp(&b.0));
+        for (t, a) in own {
+            match ACTIONS[a.action].names[0] {
+                "tut" => has.push((t, a)),
+                "birak" | "firlat" => has.retain(|h| h.1.object != a.object),
+                _ => {}
+            }
+        }
+        let shield = has.iter().find(|h| h.1.shield).map(|h| h.1);
+        let mut blade = None;
+        for (_, a) in has.iter().filter(|h| !h.1.upright) {
+            if hold::is_blade(glb, nodes, a)? {
+                blade = Some(*a);
+            }
+        }
+        let (name, with) = match (shield, blade) {
+            (Some(s), _) => ("kalkanla-savun", !s.left),
+            (_, Some(b)) => ("kilicla-savun", b.left),
+            _ => continue,
+        };
+        let mo = &mut out.get_or_insert_with(|| script.clone()).motions[i];
+        if let Kind::Act(a) = &mut mo.kind {
+            a.action = crate::act::find(name).expect("in the table");
+            a.left = with;
+        }
+    }
+    Ok(out)
+}
+
+/// Figures that do something to each other face each other, unless the script has them facing some
+/// way already.
 fn face_partners(
     glb: &Glb,
     nodes: &[Node],
     script: &Script,
     zup: bool,
 ) -> Result<Option<Script>, String> {
+    // Who a motion is done with, and the line to blame.
+    let with = |m: &Motion| -> Option<(String, usize)> {
+        let Kind::Act(a) = &m.kind else { return None };
+        if m.line >= PARTNER {
+            let line = m.line - PARTNER;
+            let first = script.motions.iter().find(|o| o.line == line)?;
+            return Some((first.node.clone(), line));
+        }
+        a.names.as_ref()?;
+        Some((a.target()?.clone(), m.line))
+    };
+    let place = |name: &str| -> Result<V3, String> {
+        let i = find_node(nodes, name)?;
+        let up = nodes[i].parent.map_or(M_ID, |p| rest_world(nodes, p));
+        let (lo, hi) = node_bounds(glb, nodes, i).unwrap_or((nodes[i].t, nodes[i].t));
+        Ok(m_point(&up, scale(add(lo, hi), 0.5)))
+    };
     let mut out: Option<Script> = None;
-    for (i, m) in script.motions.iter().enumerate() {
-        let Kind::Act(a) = &m.kind else { continue };
-        if m.line < PARTNER || a.dir.is_some() {
+    let mut seen: Vec<&str> = Vec::new();
+    for m in &script.motions {
+        if seen.contains(&m.node.as_str()) {
             continue;
         }
-        // Going on from something else: that says which way it is made, if it was not a move of
-        // the same kind.
-        let own = |o: &&Motion| o.node == m.node && o.line < PARTNER;
-        let mut own = script.motions.iter().filter(own);
-        if m.chain && own.any(|o| matches!(o.kind, Kind::Act(_) | Kind::Walk(_))) {
+        seen.push(&m.node);
+        let mut own: Vec<&Motion> = script.motions.iter().filter(|o| o.node == m.node).collect();
+        own.sort_by(|a, b| a.start.total_cmp(&b.start));
+        if !own.iter().any(|o| with(o).is_some()) {
             continue;
         }
-        let Some(first) = script.motions.iter().find(|o| o.line + PARTNER == m.line) else {
-            continue;
+        let told = own.iter().find_map(|o| match &o.kind {
+            Kind::Act(a) => a.dir,
+            Kind::Walk(w) => w.dir,
+            _ => None,
+        });
+        // The first thing it does says which way it is made, unless it only has something in hand.
+        let first = own.iter().find(|o| match &o.kind {
+            Kind::Act(a) => !a.held,
+            Kind::Walk(_) => true,
+            _ => false,
+        });
+        let dir = match (told, first.and_then(|o| with(o))) {
+            (Some(d), _) => d,
+            (None, Some((other, line))) => {
+                let at = |e: String| format!("line {line}: {e}");
+                let d = sub(place(&other).map_err(at)?, place(&m.node).map_err(at)?);
+                // Along one of the axes, as figures are made.
+                let d = if d[0].abs() > d[2].abs() {
+                    [d[0].signum(), 0.0, 0.0]
+                } else {
+                    [0.0, 0.0, d[2].signum()]
+                };
+                if zup {
+                    [d[0], -d[2], d[1]]
+                } else {
+                    d
+                }
+            }
+            (None, None) => continue,
         };
-        let at = |e: String| format!("line {}: {e}", first.line);
-        let place = |name: &str| -> Result<V3, String> {
-            let i = find_node(nodes, name)?;
-            let up = nodes[i].parent.map_or(M_ID, |p| rest_world(nodes, p));
-            let (lo, hi) = node_bounds(glb, nodes, i).unwrap_or((nodes[i].t, nodes[i].t));
-            Ok(m_point(&up, scale(add(lo, hi), 0.5)))
-        };
-        let d = sub(place(&first.node).map_err(at)?, place(&m.node).map_err(at)?);
-        // Along one of the axes, as figures are made.
-        let d = if d[0].abs() > d[2].abs() {
-            [d[0].signum(), 0.0, 0.0]
-        } else {
-            [0.0, 0.0, d[2].signum()]
-        };
-        let mut a = a.clone();
-        a.dir = Some(if zup { [d[0], -d[2], d[1]] } else { d });
-        out.get_or_insert_with(|| script.clone()).motions[i].kind = Kind::Act(a);
+        let sc = out.get_or_insert_with(|| script.clone());
+        for o in sc.motions.iter_mut().filter(|o| o.node == m.node) {
+            match &mut o.kind {
+                Kind::Act(a) => a.dir = a.dir.or(Some(dir)),
+                Kind::Walk(w) => w.dir = w.dir.or(Some(dir)),
+                _ => {}
+            }
+        }
     }
     Ok(out)
 }
@@ -2230,6 +2320,7 @@ fn performer(
         pole: None,
         aside: None,
         kick: (1.0, 1.0),
+        lunge: 1.0,
         span: ACTIONS[a.action].seconds,
         strides: a.strides,
         times: a.times,

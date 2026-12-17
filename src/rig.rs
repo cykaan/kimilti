@@ -379,6 +379,9 @@ pub(crate) fn resolve(glb: &Glb, script: &mut Script) -> Result<(), String> {
                 if a.object.as_ref() == Some(&name) {
                     a.object = Some(body.clone());
                 }
+                if a.at.as_ref() == Some(&name) {
+                    a.at = Some(body.clone());
+                }
             }
         }
         script.figures[k] = (line, body, limbs);
@@ -685,6 +688,9 @@ pub(crate) fn stand_in(glb: &mut Glb, script: &mut Script, zup: bool) -> Result<
             if let Kind::Act(a) = &mut m.kind {
                 if a.object.as_ref().is_some_and(|o| names.contains(o)) {
                     a.object = Some(new.clone());
+                }
+                if a.at.as_ref().is_some_and(|o| names.contains(o)) {
+                    a.at = Some(new.clone());
                 }
             }
             if !names.contains(&m.node) {
