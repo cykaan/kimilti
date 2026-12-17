@@ -1,0 +1,72 @@
+zemin = box(30, 14, 0.1) | mat("zemin", color=(0.78, 0.78, 0.74)) | move(1, 0, -0.05)
+govde = box(0.26, 0.42, 0.66) | mat("yesil", color=(0.2, 0.55, 0.35)) | move(0, 0, 1.2)
+kafa = sphere(0.18) | mat("ten", color=(0.85, 0.68, 0.55)) | move(0, 0, 1.74)
+sol_uyluk = box(0.17, 0.17, 0.45) | mat("koyu", color=(0.2, 0.22, 0.26)) | move(0, 0.12, 0.645)
+sag_uyluk = box(0.17, 0.17, 0.45) | mat("koyu", color=(0.2, 0.22, 0.26)) | move(0, -0.12, 0.645)
+sol_baldir = box(0.15, 0.15, 0.42) | mat("gri", color=(0.6, 0.62, 0.66)) | move(0, 0.12, 0.21)
+sag_baldir = box(0.15, 0.15, 0.42) | mat("gri", color=(0.6, 0.62, 0.66)) | move(0, -0.12, 0.21)
+sol_kol = box(0.12, 0.12, 0.33) | mat("yesil", color=(0.2, 0.55, 0.35)) | move(0, 0.28, 1.365)
+sag_kol = box(0.12, 0.12, 0.33) | mat("yesil", color=(0.2, 0.55, 0.35)) | move(0, -0.28, 1.365)
+sol_on_kol = box(0.1, 0.1, 0.32) | mat("ten", color=(0.85, 0.68, 0.55)) | move(0, 0.28, 1.04)
+sag_on_kol = box(0.1, 0.1, 0.32) | mat("ten", color=(0.85, 0.68, 0.55)) | move(0, -0.28, 1.04)
+at_govde = box(1.6, 0.5, 0.6) | mat("at", color=(0.5, 0.3, 0.17)) | move(0, -0.62, 1.25)
+at_boyun = box(0.85, 0.24, 0.34) | add(box(0.8, 0.08, 0.12), at=(0, 0, 0.22)) | rotate(0, -52, 0) | mat("at", color=(0.5, 0.3, 0.17)) | move(0.98, -0.62, 1.72)
+at_kafa = box(0.6, 0.22, 0.24) | rotate(0, 28, 0) | add(box(0.06, 0.06, 0.14), at=(-0.2, 0.07, 0.24)) | add(box(0.06, 0.06, 0.14), at=(-0.2, -0.07, 0.24)) | mat("koyu", color=(0.22, 0.14, 0.1)) | move(1.42, -0.62, 2.02)
+at_kuyruk = box(0.14, 0.12, 0.8) | mat("koyu", color=(0.22, 0.14, 0.1)) | rotate(0, 12, 0) | move(-0.92, -0.62, 1.12)
+at_sol_on_ust = box(0.2, 0.16, 0.52) | mat("at", color=(0.5, 0.3, 0.17)) | move(0.62, -0.45, 0.78)
+at_sol_on_alt = box(0.13, 0.12, 0.52) | mat("koyu", color=(0.22, 0.14, 0.1)) | move(0.62, -0.45, 0.26)
+at_sol_arka_ust = box(0.2, 0.16, 0.52) | mat("at", color=(0.5, 0.3, 0.17)) | move(-0.62, -0.45, 0.78)
+at_sol_arka_alt = box(0.13, 0.12, 0.52) | mat("koyu", color=(0.22, 0.14, 0.1)) | move(-0.62, -0.45, 0.26)
+at_sag_on_ust = box(0.2, 0.16, 0.52) | mat("at", color=(0.5, 0.3, 0.17)) | move(0.62, -0.79, 0.78)
+at_sag_on_alt = box(0.13, 0.12, 0.52) | mat("koyu", color=(0.22, 0.14, 0.1)) | move(0.62, -0.79, 0.26)
+at_sag_arka_ust = box(0.2, 0.16, 0.52) | mat("at", color=(0.5, 0.3, 0.17)) | move(-0.62, -0.79, 0.78)
+at_sag_arka_alt = box(0.13, 0.12, 0.52) | mat("koyu", color=(0.22, 0.14, 0.1)) | move(-0.62, -0.79, 0.26)
+govde2 = box(0.26, 0.42, 0.66) | mat("yesil", color=(0.25, 0.35, 0.65)) | move(4.3, -1.6, 1.2)
+kafa2 = sphere(0.18) | mat("ten", color=(0.85, 0.68, 0.55)) | move(4.3, -1.6, 1.74)
+sol_uyluk2 = box(0.17, 0.17, 0.45) | mat("koyu", color=(0.2, 0.22, 0.26)) | move(4.3, -1.72, 0.645)
+sag_uyluk2 = box(0.17, 0.17, 0.45) | mat("koyu", color=(0.2, 0.22, 0.26)) | move(4.3, -1.48, 0.645)
+sol_baldir2 = box(0.15, 0.15, 0.42) | mat("gri", color=(0.6, 0.62, 0.66)) | move(4.3, -1.72, 0.21)
+sag_baldir2 = box(0.15, 0.15, 0.42) | mat("gri", color=(0.6, 0.62, 0.66)) | move(4.3, -1.48, 0.21)
+sol_kol2 = box(0.12, 0.12, 0.33) | mat("yesil", color=(0.25, 0.35, 0.65)) | move(4.3, -1.88, 1.365)
+sag_kol2 = box(0.12, 0.12, 0.33) | mat("yesil", color=(0.25, 0.35, 0.65)) | move(4.3, -1.32, 1.365)
+sol_on_kol2 = box(0.1, 0.1, 0.32) | mat("ten", color=(0.85, 0.68, 0.55)) | move(4.3, -1.88, 1.04)
+sag_on_kol2 = box(0.1, 0.1, 0.32) | mat("ten", color=(0.85, 0.68, 0.55)) | move(4.3, -1.32, 1.04)
+kilic = box(0.04, 0.06, 0.9) | mat("celik", color=(0.8, 0.8, 0.85)) | move(0.05, -0.28, 0.45)
+camera("soldan", at=(2.6, 5.4, 2.4), target=(0, -0.4, 1.35), fov=36)
+camera("sagdan", at=(3.6, -8.4, 2.8), target=(2.9, -0.8, 1.25), fov=40)
+
+--- hareket ---
+# Ata biner, iner; dörtnala giderken kılıç savurur; attan düşer.
+figür govde: bacaklar=sol_uyluk sag_uyluk, dizler=sol_baldir sag_baldir, kollar=sol_kol sag_kol, dirsekler=sol_on_kol sag_on_kol, kafa=kafa
+figür govde2: bacaklar=sol_uyluk2 sag_uyluk2, dizler=sol_baldir2 sag_baldir2, kollar=sol_kol2 sag_kol2, dirsekler=sol_on_kol2 sag_on_kol2, kafa=kafa2
+figür at_govde: ön-bacaklar=at_sol_on_ust at_sag_on_ust, ön-dizler=at_sol_on_alt at_sag_on_alt, arka-bacaklar=at_sol_arka_ust at_sag_arka_ust, arka-dizler=at_sol_arka_alt at_sag_arka_alt, boyun=at_boyun, kafa=at_kafa, kuyruk=at_kuyruk
+
+klip bin_in
+at_govde: bekle, 0..6
+govde: tut kilic, elde
+govde: bin at_govde, 0.2..2.6
+govde: in at_govde, 3.4..5.4
+
+klip akın
+at_govde: koş (9,0,0), 0.2..1.9
+govde: bin at_govde, üstünde
+govde: tut kilic, elde
+govde: savur govde2, öl, 0.5..1.4
+
+klip düş
+at_govde: şahlan, 0.2..2
+govde: bin at_govde, üstünde
+govde: tut kilic, elde
+govde: öl, 0.8..2.2
+govde: doğrul, 2.8..4.8, devam
+
+# Oyun için: yerinde sürüş.
+klip sür_yürü, döngü
+at_govde: yürü
+govde: bin at_govde, üstünde
+govde: tut kilic, elde
+
+klip sür_koş, döngü
+at_govde: koş
+govde: bin at_govde, üstünde
+govde: tut kilic, elde

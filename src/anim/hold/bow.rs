@@ -83,6 +83,11 @@ impl Plan {
             if node == bow || self.holds.iter().any(|h| h.object == node) {
                 return Err(format!("'{name}' cannot be the string: it is held itself"));
             }
+            if self.is_figure(node) {
+                return Err(format!(
+                    "'{name}' cannot be the string: it is a figure or a part of one"
+                ));
+            }
             let s = size(glb, &self.nodes, node).ok_or(format!("'{name}' has no shape"))?;
             let m = rest_world(&self.nodes, node);
             let (p, q) = tips(&s);
@@ -134,6 +139,15 @@ impl Plan {
         long[k] = len(sub(mid, end)) / len(sub(rest, end)).max(1e-9);
         let m = m_mul(&m, &m_trs([0.0; 3], QI, long));
         Some(laid(&m, (c.fixed, c.middle), end, sub(mid, end)))
+    }
+
+    /// A body that does something in this clip, or one of its limbs.
+    fn is_figure(&self, i: usize) -> bool {
+        let of = |tr: &Track| {
+            let mut all = tr.moves.iter().chain(&tr.rots).chain(&tr.over);
+            all.any(|s| s.performer.is_some() || s.body.is_some())
+        };
+        self.tracks.iter().any(|(k, tr)| *k == i && of(tr))
     }
 
     /// Where a thing is, held or not.
@@ -221,6 +235,11 @@ impl Plan {
                 "'{name}' is in a hand already; ok-at takes it from the quiver by itself"
             ));
         }
+        if self.is_figure(arrow) {
+            return Err(format!(
+                "'{name}' is a figure or a part of one, not an arrow"
+            ));
+        }
         let draws = 1 - holds;
         if a.left != (holds == 1) {
             // The other way round for a bow in the right hand.
@@ -240,7 +259,10 @@ impl Plan {
         let unit = len(m_dir(&home, [0.0, 1.0, 0.0]));
         let leg = who.leg * unit;
         let up = [0.0, 1.0, 0.0];
-        let now = m_mul(&self.swept(body, m.start), &home);
+        // From a saddle: as it is when the arrow goes.
+        let looses = part(LOOSES);
+        let rides = self.seated(body, looses);
+        let now = m_mul(&rides.unwrap_or_else(|| self.swept(body, m.start)), &home);
         let ahead = norm(m_dir(&now, who.front));
         let side = norm(m_dir(&now, who.side()));
         let shoulder = |k: usize| m_point(&now, who.arms[k].shoulder);
@@ -254,7 +276,7 @@ impl Plan {
             scale(add(shoulder(0), shoulder(1)), 0.5),
             scale(up, 0.1 * leg),
         );
-        let (looses, there) = (part(LOOSES), part(LOOSES) + ARROW);
+        let there = looses + ARROW;
         let misses = match other.map(|o| &o.kind) {
             Some(Kind::Act(b)) => strike::DODGES.contains(&ACTIONS[b.action].names[0]),
             _ => a.at.is_some() && other.is_none(),
@@ -287,7 +309,8 @@ impl Plan {
             },
         };
         let way = norm(sub(aim, chest));
-        if dot(norm([way[0], 0.0, way[2]]), ahead) < 0.7 {
+        let turns = self.turn_to_it(m.line, (body, norm(m_dir(&home, who.front))), way, looses);
+        if !turns && dot(norm([way[0], 0.0, way[2]]), ahead) < 0.7 {
             let at = a.at.as_deref().unwrap_or("where it shoots");
             let (by, on) = a
                 .names
@@ -332,7 +355,9 @@ impl Plan {
         let chin = add(sub(out, scale(way, deep)), scale(side, 0.03 * leg * right));
         let string = sub(out, scale(way, brace));
         let taken = if quiver {
-            m_point(&self.swept(body, part(REACHES)), nock)
+            let at = m_point(&self.swept(body, part(REACHES)), nock);
+            let with = self.carried(body, part(REACHES), looses);
+            with.map_or(at, |w| m_point(&w, at))
         } else {
             add(shoulder(draws), scale(up, 0.1 * leg))
         };
@@ -371,6 +396,7 @@ impl Plan {
             self.holds.push(Hold {
                 meet: Some(Meet {
                     path,
+                    then: rides.map(|_| looses),
                     ..Meet::new((body, body), on, off)
                 }),
                 ..Hold::empty(body, who.clone(), hands, on)

@@ -10,10 +10,12 @@ use super::*;
 
 mod bow;
 mod meet;
+mod ride;
 mod strike;
 mod swing;
 pub(super) use bow::{Cord, Shot};
 use meet::Meet;
+pub(super) use ride::Mounted;
 use swing::Swing;
 
 /// From a figure's hand coming for a thing to the thing being let go of.
@@ -434,7 +436,9 @@ impl Plan {
     fn goal(&self, h: &Hold, hand: &Hand, t: f64) -> V3 {
         if let Some(m) = &h.meet {
             if !m.path.is_empty() {
-                return bow::along(&m.path, t);
+                let at = bow::along(&m.path, t);
+                let with = m.then.and_then(|x| self.carried(h.body, x, t));
+                return with.map_or(at, |w| m_point(&w, at));
             }
             return match m.struck {
                 Some((who, until)) => m_point(&self.swept(who, t.min(until)), hand.grip),

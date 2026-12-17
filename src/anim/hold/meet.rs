@@ -20,6 +20,8 @@ pub(super) struct Meet {
     pub(super) struck: Option<(usize, f64)>,
     /// Goes from place to place in the scene instead.
     pub(super) path: Vec<(f64, V3)>,
+    /// Told for that moment, and taken along by the animal under the figure.
+    pub(super) then: Option<f64>,
 }
 
 impl Meet {
@@ -32,6 +34,7 @@ impl Meet {
             off,
             struck: None,
             path: Vec::new(),
+            then: None,
         }
     }
 
@@ -109,6 +112,7 @@ impl Plan {
             off: (part(0.8), part(0.97)),
             struck: None,
             path: Vec::new(),
+            then: None,
         };
         let apart = |p: &Plan, over: f64, t: f64| {
             let [a, b] = ends.map(|(i, s)| m_point(&p.swept(i, t), s));

@@ -446,6 +446,8 @@ pub struct Plan {
     holds: Vec<Hold>,
     shots: Vec<hold::Shot>,
     cords: Vec<hold::Cord>,
+    /// Who sits on whose back.
+    rides: Vec<hold::Mounted>,
 }
 
 /// What the run did, for people and agents.
@@ -637,7 +639,7 @@ fn plan_all(glb: &Glb, script: &Script, zup: bool) -> Result<(Plan, Vec<String>)
         .motions
         .iter()
         .filter(|m| !matches!(m.repeat, Some(None)))
-        .filter(|m| !matches!(&m.kind, Kind::Act(a) if a.held))
+        .filter(|m| !matches!(&m.kind, Kind::Act(a) if a.held || ACTIONS[a.action].names[0] == "binili"))
     {
         let one = match &m.kind {
             Kind::Walk(w) => w.stride,
@@ -661,7 +663,7 @@ fn plan_all(glb: &Glb, script: &Script, zup: bool) -> Result<(Plan, Vec<String>)
     let duration = match script.duration {
         Some(d) => d,
         None if finite_end > 0.0 => finite_end,
-        None if script.motions.is_empty() => 1.0,
+        None if script.motions.iter().all(|m| m.repeat.is_none()) => 1.0,
         None => {
             return Err(
                 "tekrar/repeat without a count needs a length: add a line like  süre 4".into(),
@@ -1040,7 +1042,9 @@ fn plan_all(glb: &Glb, script: &Script, zup: bool) -> Result<(Plan, Vec<String>)
         hits: Vec::new(),
         shots: Vec::new(),
         cords: Vec::new(),
+        rides: Vec::new(),
     };
+    plan.add_rides(glb, script, zup, &mut warnings)?;
     plan.add_holds(glb, script, zup, &mut warnings)?;
     if script.duration.is_none() {
         plan.duration = plan.duration.max(plan.landed());
@@ -1485,7 +1489,12 @@ fn layer_acts(nodes: &[Node], script: &Script, duration: f64) -> Option<Script> 
             None => one,
         }
     };
-    let upper = |m: &Motion| matches!(&m.kind, Kind::Act(a) if ACTIONS[a.action].upper_body());
+    let riding = |m: &Motion| crate::lang::riding(&script.motions, &m.node, m.start);
+    let upper = |m: &Motion| {
+        let Kind::Act(a) = &m.kind else { return false };
+        let action = &ACTIONS[a.action];
+        !action.rides() && action.upper_body() || action.from_a_saddle() && riding(m).is_some()
+    };
     let mut out: Option<Script> = None;
     for (i, m) in script.motions.iter().enumerate().filter(|(_, m)| upper(m)) {
         let body = find_node(nodes, &m.node).ok();
@@ -1496,7 +1505,9 @@ fn layer_acts(nodes: &[Node], script: &Script, duration: f64) -> Option<Script> 
                 && o.start <= m.start + 1e-9
                 && end(o) > m.start + 1e-9
         });
-        let Some(under) = under else { continue };
+        let Some(under) = riding(m).or(under) else {
+            continue;
+        };
         let parts = match &under.kind {
             Kind::Walk(w) => w.limbs(),
             Kind::Act(a) => a.limbs.clone(),
@@ -2321,6 +2332,8 @@ fn performer(
         aside: None,
         kick: (1.0, 1.0),
         lunge: 1.0,
+        twist: 0.0,
+        ride: None,
         span: ACTIONS[a.action].seconds,
         strides: a.strides,
         times: a.times,
@@ -2526,7 +2539,7 @@ impl Plan {
         zup: bool,
     ) -> Result<Option<Vec<(&'static str, serde_json::Value)>>, String> {
         let figure = |m: &&Motion| match &m.kind {
-            Kind::Act(a) => !a.over && !a.held,
+            Kind::Act(a) => !a.over && !a.held && !ACTIONS[a.action].rides(),
             Kind::Walk(w) => !w.legs.is_empty() || w.dir.is_some(),
             Kind::Beast(_) => true,
             _ => false,
@@ -2687,6 +2700,13 @@ impl Plan {
                 a = m_mul(&a, &about(p, &m_trs([0.0; 3], r, [1.0; 3])));
             }
             a = m_mul(&m_trs(seg.base, QI, [1.0; 3]), &a);
+            let ride = self
+                .rides
+                .iter()
+                .find(|r| r.body == ni && r.line == seg.line);
+            if let (Some(r), Some(p)) = (ride, &seg.performer) {
+                a = self.ridden(r, p, u, t);
+            }
         }
         // A move of the upper body played over the rest, while it lasts.
         let over = active(&tr.over, t).filter(|(s, _)| s.start <= t && t <= s.end);

@@ -16,6 +16,7 @@ pub mod glb;
 pub mod lang;
 pub mod math;
 pub mod render;
+pub mod ride;
 mod rig;
 pub mod wall;
 
@@ -499,6 +500,10 @@ game character (one word each; each has its own length, a..b or a length changes
        tut|hold BOW, yay|bow[, kiriş|string=UPPER LOWER], elde   on the left arm, with its string in two halves
   tut|hold SHIELD, kalkan|shield[, elde]   on the left arm; savun goes behind it
   tut|hold THING, dik|upright   stays as it stands whatever the arm does (a torch, a flag)
+  bin|mount-up HORSE   up onto a four-legged figure, from right beside the middle of its back
+       , üstünde|mounted: sits there from the beginning. It goes where HORSE goes; write that one's
+       moves on its own lines. From the saddle: savur, sapla, ok-at, vur, savun, upper body moves;
+       öl falls off. in|let-go HORSE   gets off; go on with , devam
   sendele|stagger [0.8]   a few steps back, off balance   sıyrıl|evade   leans back out of the way
   kay|slide [(dx,dy,dz)]   down on one hip, feet first, and up again; best after koş
   it|push [distance]   çek|pull [distance]   sinsi|sneak [distance]

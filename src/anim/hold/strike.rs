@@ -138,7 +138,8 @@ impl Plan {
                 scale(up, lo + high * (hi - lo)),
             )
         };
-        if !misses && !self.looks(body, ahead, scale(d, -1.0), hit) {
+        let rides = self.turn_to_it(m.line, (body, ahead), scale(d, -1.0), hit);
+        if !misses && !rides && !self.looks(body, ahead, scale(d, -1.0), hit) {
             warnings.push(format!(
                     "line {}: '{}' does not face '{}'; turn it with a walk, or say which way it is made with yön=/dir=",
                     m.line, by, on_whom
@@ -211,7 +212,11 @@ impl Plan {
             let at = m_point(&there, goal);
             // Level for a thrust; for a cut it comes down from a little above.
             let level = norm([at[0] - from[0], 0.0, at[2] - from[2]]);
-            let lies = if name == "sapla" {
+            let down = at[1] - from[1];
+            let lies = if rides || down < -0.5 * leg {
+                // Down at someone on foot.
+                norm(sub(at, from))
+            } else if name == "sapla" {
                 level
             } else {
                 norm(add(level, scale(up, 0.45)))
@@ -339,6 +344,28 @@ impl Plan {
             ));
         }
         Ok(())
+    }
+
+    /// In a saddle the upper body turns to whoever it is for; says whether it can.
+    pub(super) fn turn_to_it(
+        &mut self,
+        line: usize,
+        (body, front): (usize, V3),
+        d: V3,
+        t: f64,
+    ) -> bool {
+        let Some(m) = self.seated(body, t) else {
+            return false;
+        };
+        let now = m_dir(&m, front);
+        let angle = |v: V3| (-v[2]).atan2(v[0]).to_degrees();
+        let by = angle(d) - angle(now);
+        let by = by - 360.0 * (by / 360.0).round();
+        if let Some(mut p) = self.cast(line) {
+            p.twist = by.clamp(-70.0, 90.0);
+            self.recast(line, &p);
+        }
+        (-110.0..=130.0).contains(&by)
     }
 
     /// The blade a figure has in one hand at that moment.

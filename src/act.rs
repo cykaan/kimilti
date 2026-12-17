@@ -12,6 +12,7 @@ use crate::anim::about;
 use crate::climb::Leg;
 use crate::lang::Joint;
 use crate::math::*;
+use crate::ride::Phase;
 
 // What a key pose can set. Lengths are in leg lengths, angles in degrees; whatever a key does
 // not mention stays as it was in the key before. Written for a right-handed figure.
@@ -121,6 +122,20 @@ const STILL: Action = Action {
     slides: false,
     keys: &[],
 };
+
+/// Hands at the reins.
+const RIDES: &[Key] = &[(
+    1.0,
+    &[
+        (LEAN, 3.0),
+        (r(SWING), 26.0),
+        (r(OUT), -14.0),
+        (r(ELBOW), 58.0),
+        (l(SWING), 26.0),
+        (l(OUT), -14.0),
+        (l(ELBOW), 58.0),
+    ],
+)];
 
 pub const ACTIONS: &[Action] = &[
     Action {
@@ -335,6 +350,30 @@ pub const ACTIONS: &[Action] = &[
                 ],
             ),
             (0.75, &[]),
+            (1.0, &[]),
+        ],
+        ..STILL
+    },
+    Action {
+        // Up onto the back of a four-legged figure (see `crate::ride`).
+        names: &["bin", "mount-up", "get-on"],
+        seconds: 2.4,
+        keys: RIDES,
+        ..STILL
+    },
+    Action {
+        // Sits there.
+        names: &["binili", "riding"],
+        seconds: 0.05,
+        keys: &[(0.0, RIDES[0].1), (1.0, &[])],
+        ..STILL
+    },
+    Action {
+        names: &["attan-in", "get-off", "dismount"],
+        seconds: 2.0,
+        keys: &[
+            (0.0, RIDES[0].1),
+            (0.3, &[(r(ELBOW), 20.0), (l(ELBOW), 20.0)]),
             (1.0, &[]),
         ],
         ..STILL
@@ -1906,16 +1945,26 @@ pub fn find(name: &str) -> Option<usize> {
 impl Action {
     /// Stays as it ended (lying on the ground) instead of coming back to standing.
     pub fn stays(&self) -> bool {
-        matches!(self.names[0], "ol" | "otur" | "asil")
+        matches!(self.names[0], "ol" | "otur" | "asil") || self.rides()
     }
 
-    /// Leaves the legs alone, so it can be done while walking or jumping.
+    /// Sits on an animal's back, or gets there.
+    pub fn rides(&self) -> bool {
+        matches!(self.names[0], "bin" | "binili")
+    }
+
+    /// Can be done from a saddle.
+    pub fn from_a_saddle(&self) -> bool {
+        self.upper_body() && !self.rides() || matches!(self.names[0], "sapla" | "ok-at")
+    }
+
     /// How long it takes to do its thing `times` times, in seconds.
     pub fn lasts(&self, times: u32) -> f64 {
         let (from, to) = self.again.unwrap_or_default();
         self.seconds * (1.0 + f64::from(times - 1) * (to - from))
     }
 
+    /// Leaves the legs alone, so it can be done while walking or jumping.
     pub fn upper_body(&self) -> bool {
         let legs = [LOOSE, R_FOOT, R_FOOT + 1, L_FOOT, L_FOOT + 1];
         let used = |&(c, v): &(usize, f64)| v != 0.0 && (legs.contains(&c) || c == DROP && v > 0.3);
@@ -2068,6 +2117,10 @@ pub(crate) struct Performer {
     pub kick: (f64, f64),
     /// How much of its way ahead it goes.
     pub lunge: f64,
+    /// How far its upper body turns to whoever it is for, done from a saddle.
+    pub twist: f64,
+    /// Getting on or off the back of an animal, or sitting there.
+    pub ride: Option<Box<crate::ride::Ride>>,
 }
 
 /// A step away from its spot and back to it: where to, and the parts of the move it takes.
@@ -2147,7 +2200,8 @@ impl Performer {
     /// The body's lean and turn alone, for a move done over a walk: the hips stay where the
     /// walk has them.
     pub fn upper(&self, u: f64) -> M4 {
-        let p = ACTIONS[self.action].pose(self.held(u), self.left);
+        let mut p = ACTIONS[self.action].pose(self.held(u), self.left);
+        p[TURN] += self.twist * self.hold(u);
         about(self.hips, &m_trs([0.0; 3], self.bend(&p), [1.0; 3]))
     }
 
@@ -2394,6 +2448,9 @@ impl Performer {
         if let Some((w, let_go)) = &self.wall {
             return self.over(w, *let_go, u, p);
         }
+        if let Some(r) = self.ride.as_ref().filter(|r| r.phase != Phase::Fall) {
+            return self.astride(r, u, p);
+        }
         let turn = self.bend(&p);
         let lift = action.flight(u).1 * self.height;
         // Without knees a figure cannot go down.
@@ -2540,7 +2597,53 @@ impl Performer {
             let rest = upper.max(self.floor - lowest(&pose, true));
             pose.body = at((y * (1.0 - loose) + rest * loose).max(upper));
         }
+        if let Some(r) = &self.ride {
+            // Out of the saddle, and down beside it.
+            let sat = self.astride(r, 1.0, [0.0; N]);
+            let w = r.astride(u);
+            for (leg, (hip, knee)) in pose.legs.iter_mut().zip(sat.legs) {
+                *leg = (q_lerp(leg.0, hip, w), leg.1 + (knee - leg.1) * w);
+            }
+            // The hands let go of the reins.
+            for &(c, v) in RIDES[0].1.iter().filter(|k| k.0 >= R_ARM) {
+                pose.p[c] += (v - pose.p[c]) * w;
+            }
+            let off = self.place(r.falls(u), r.side);
+            pose.body = m_mul(&m_trs(off, QI, [1.0; 3]), &pose.body);
+        }
         pose
+    }
+
+    /// A place told ahead, up and out to the side it gets on from, in leg lengths.
+    pub(crate) fn place(&self, [x, y, z]: [f64; 3], left: f64) -> V3 {
+        let side = scale(self.side(), -left * z * self.leg);
+        let ahead = scale(self.front, x * self.leg);
+        add(add(ahead, side), [0.0, y * self.leg, 0.0])
+    }
+
+    /// Getting onto a back and off it, the legs on either side of it in between.
+    fn astride(&self, r: &crate::ride::Ride, u: f64, mut p: [f64; N]) -> Pose {
+        p[LEAN] += r.lean(u);
+        let up = [0.0, 1.0, 0.0];
+        let turn = q_mul(q_axis_angle(up, r.turn(u)), self.bend(&p));
+        let body = m_mul(
+            &m_trs(self.place(r.hips(u), r.side), QI, [1.0; 3]),
+            &about(self.hips, &m_trs([0.0; 3], turn, [1.0; 3])),
+        );
+        let inv = m_inverse(&body).unwrap_or(M_ID);
+        let there = |at: [f64; 3]| m_point(&inv, add(self.hips, self.place(at, r.side)));
+        let near = |k: usize| (k == 0) == (r.side > 0.0);
+        let legs = self.legs.iter().enumerate();
+        let legs = legs.map(|(k, leg)| leg.reach(self.front, there(r.foot(u, near(k)))));
+        Pose {
+            legs: legs.collect(),
+            reach: (0..self.arms.len())
+                .map(|k| self.arm_to(&self.arms[k], there(r.hands(near(k)))))
+                .collect(),
+            grip: r.grip(u),
+            body,
+            p,
+        }
     }
 
     /// Getting over a wall: the hips, feet and hands where `w` has them.

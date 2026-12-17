@@ -1467,7 +1467,10 @@ fn every_move_is_smooth_stays_above_the_floor_and_comes_back() {
     for a in kimilti::act::ACTIONS.iter().filter(|a| {
         !a.reaches
             && !a.walls
-            && !["el-sik", "cak", "kaldir", "sendele", "ok-at"].contains(&a.names[0])
+            && ![
+                "el-sik", "cak", "kaldir", "sendele", "ok-at", "bin", "binili", "attan-in",
+            ]
+            .contains(&a.names[0])
     }) {
         let verb = a.names[0];
         let n = 400;
@@ -2276,7 +2279,10 @@ fn skeletons_play_the_moves() {
     for a in kimilti::act::ACTIONS.iter().filter(|a| {
         !a.reaches
             && !a.walls
-            && !["el-sik", "cak", "kaldir", "sendele", "ok-at"].contains(&a.names[0])
+            && ![
+                "el-sik", "cak", "kaldir", "sendele", "ok-at", "bin", "binili", "attan-in",
+            ]
+            .contains(&a.names[0])
     }) {
         let at = play(a.names[0], 120);
         for i in 0..=120 {
@@ -3729,6 +3735,123 @@ fn a_blade_lands_where_it_is_aimed_and_stops_there() {
     }
 }
 
+/// A figure of boxes with an animal of boxes on its right.
+fn stable() -> (Vec<u8>, String) {
+    let mut g = Glb::parse(&figure()).unwrap();
+    for (name, size, at) in [
+        ("at", [5.0, 1.0, 1.0], [0.5, 4.5, 2.8]),
+        ("a1", [0.4, 2.0, 0.4], [2.5, 3.0, 2.5]),
+        ("a2", [0.4, 2.0, 0.4], [2.5, 3.0, 3.1]),
+        ("a3", [0.4, 2.0, 0.4], [2.5, 1.0, 2.5]),
+        ("a4", [0.4, 2.0, 0.4], [2.5, 1.0, 3.1]),
+        ("a5", [0.4, 2.0, 0.4], [-1.5, 3.0, 2.5]),
+        ("a6", [0.4, 2.0, 0.4], [-1.5, 3.0, 3.1]),
+        ("a7", [0.4, 2.0, 0.4], [-1.5, 1.0, 2.5]),
+        ("a8", [0.4, 2.0, 0.4], [-1.5, 1.0, 3.1]),
+    ] {
+        let at: V3 = std::array::from_fn(|k| at[k] - 0.5 * size[k]);
+        let nodes = g.json["nodes"].as_array_mut().unwrap();
+        nodes.push(json!({"name": name, "mesh": 0, "scale": size, "translation": at}));
+        let i = nodes.len() - 1;
+        g.json["scenes"][0]["nodes"]
+            .as_array_mut()
+            .unwrap()
+            .push(i.into());
+    }
+    let figures = format!(
+        "{FIGURE}figür at: ön-bacaklar=a1 a2, ön-dizler=a3 a4, arka-bacaklar=a5 a6, arka-dizler=a7 a8\n"
+    );
+    (g.to_bytes(), figures)
+}
+
+#[test]
+fn rides_gets_on_and_off_and_falls() {
+    let (glb, figures) = stable();
+    let n = 300;
+    let src = format!(
+        "{figures}klip bin\nat: bekle, 0..6\ngovde: bin at, 0..2.4\ngovde: in at, 3..5\n\
+         klip git\nat: koş (30,0,0), 0..3\ngovde: bin at, üstünde\ngovde: selamla, 1..2\n\
+         klip dus\nat: bekle\ngovde: bin at, üstünde\ngovde: öl, 0.2..1.6\ngovde: doğrul, 2..4, devam\n\
+         klip sonra\nat: yürü (6,0,0), 0..2\nat: bekle, 2..6, devam\ngovde: bin at, üstünde\n\
+         govde: in at, 2.2..4.2\ngovde: yürü (3,0,0), 4.2..6, devam"
+    );
+    for (name, _, names, frames) in clips(&glb, &src, n) {
+        let k = |s: &str| names.iter().position(|x| x == s).unwrap();
+        let mid = |i: usize, s: &str| m_point(&frames[i][k(s)], [0.5; 3]);
+        // From the middle of the animal's back to the rider's hips.
+        let sits = |i: usize| {
+            let back = m_point(&frames[i][k("at_sekil")], [0.5, 1.0, 0.5]);
+            sub(m_point(&frames[i][k("govde")], [0.5, 0.0, 0.5]), back)
+        };
+        let seated = |i: usize| {
+            let d = sits(i);
+            d[0].abs() < 1.0 && (0.0..0.5).contains(&d[1]) && d[2].abs() < 0.25
+        };
+        // No limb comes off, and nothing jumps.
+        for i in 1..=n {
+            for s in ["govde", "kafa", "su", "rb", "ro"] {
+                let way = len(sub(mid(i, s), mid(i - 1, s)));
+                let horse = len(sub(mid(i, "at"), mid(i - 1, "at")));
+                assert!(way < horse + 0.45, "{name}: {s} {i}: {way}");
+                let turn = |i: usize| m_decompose(&frames[i][k(s)]).1;
+                let by = q_angle(turn(i - 1), turn(i));
+                assert!(by < 30.0, "{name}: {s} {i}: {by}");
+            }
+        }
+        match name.as_str() {
+            "bin" => {
+                assert!(!seated(0) && seated(n * 27 / 60) && !seated(n));
+                // Down on the ground where it stands, as high as it was.
+                assert!((mid(n, "govde")[1] - mid(0, "govde")[1]).abs() < 0.02);
+                assert!(sits(n)[2] < -0.8);
+            }
+            "git" => {
+                assert!((0..=n).all(seated), "{:?}", sits(n / 2));
+                assert!(mid(n, "govde")[0] > 29.0);
+            }
+            "dus" => {
+                assert!(seated(0));
+                let lies = mid(n * 18 / 40, "kafa");
+                assert!(lies[1] < 1.5, "{lies:?}");
+                assert!((mid(n, "kafa")[1] - 3.5).abs() < 0.05);
+            }
+            _ => {
+                let (off, end) = (mid(n * 43 / 60, "govde"), mid(n, "govde"));
+                assert!(
+                    off[0] > 5.5 && (end[1] - 2.5).abs() < 0.05,
+                    "{off:?} {end:?}"
+                );
+                assert!((end[0] - off[0] - 3.0).abs() < 0.2, "{off:?} {end:?}");
+            }
+        }
+    }
+    let opts = Options::default();
+    let tell = |s: &str| animate(&glb, &format!("{figures}{s}"), &opts);
+    let tr = "at: bekle\ngovde: bin at\ngovde: in at, 3..5";
+    let en = "at: idle\ngovde: mount-up at\ngovde: let-go at, 3..5";
+    assert!(tell(tr).unwrap().glb == tell(en).unwrap().glb);
+    for (s, e) in [
+        ("govde: bin at", "does something in this clip"),
+        ("at: bekle\ngovde: bin kafa", "four-legged figure"),
+        ("at: bekle\ngovde: in at", "does not sit on"),
+        (
+            "at: bekle\ngovde: bin at, üstünde\ngovde: yürü (1,0,0)",
+            "sits on 'at'",
+        ),
+        (
+            "at: bekle\ngovde: bin at, üstünde\ngovde: atla",
+            "get off first",
+        ),
+        (
+            "at: bekle\ngovde: git (0,0,-9), 0..1\ngovde: bin at, 1..3, devam",
+            "right beside it",
+        ),
+    ] {
+        let got = tell(s).err().unwrap();
+        assert!(got.contains(e), "{s}: {got}");
+    }
+}
+
 #[test]
 fn both_face_each_other_whoever_begins() {
     let (glb, figures) = armed(3.6);
@@ -3802,6 +3925,9 @@ fn draws_a_bow_and_shoots() {
     for (s, e) in [
         ("govde: ok-at ok (12,2,0)", "needs a bow"),
         ("govde: ok-at", "name of a thing"),
+        ("govde: tut yay, yay, elde\ngovde: ok-at govde (6,1,0)", "not an arrow"),
+        ("govde: tut yay, yay, elde\ngovde: ok-at rk (6,1,0)", "not an arrow"),
+        ("govde: tut yay, kiriş=ust so, elde\ngovde: selamla", "part of one"),
         ("govde: tut yay, yay, elde\ngovde: ok-at yay (6,1,0)", "bow itself"),
         (
             "govde: tut yay, yay, elde\ngovde: tut ok, elde\ngovde: ok-at ok (6,1,0)",
