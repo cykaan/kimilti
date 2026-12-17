@@ -79,6 +79,9 @@ Measured on 14 December 2026, release build, one 2.3 GHz cloud CPU core:
   table, `tut kilic` then `savur` swings a sword, `fırlat top (3,0,0)` throws a ball that lands there.
 - **Doors, chests, levers.** `aç kapi` (`open`) turns a door on its hinge with the hand on the
   handle, `aç kapak` lifts a lid, `aç salter` pulls a lever; `kapat` (`close`) closes them again.
+- **Walls.** `aş duvar` (`vault`) goes over a low wall with both hands on it, `çık kasa` (`climb-onto`)
+  climbs up onto a crate, whatever their height and thickness. `aç kapi, çekerek` pulls a door open,
+  `aç cekmece` a drawer.
 - **Facts for the engine.** Each animation carries `extras.kimilti`: whether it loops, how fast its
   feet go (m/s), which way it faces, how long a step takes, how high it sits.
 - **Characters you already have.** One piece with a skeleton, from Mixamo or anywhere else:
@@ -106,6 +109,8 @@ Measured on 14 December 2026, release build, one 2.3 GHz cloud CPU core:
 ![Taking a crate to a table, swinging a sword, throwing a ball](examples/tasima.gif)
 
 ![Through a door and shut behind, a chest opened and closed, a lever pulled](examples/kapi.gif)
+
+![Over a low wall, up onto a crate and down again, a drawer, a door pulled open](examples/duvar.gif)
 
 ![Strafes, shoots, climbs a ladder and walks along the top of the wall](examples/macera_tirman.gif)
 

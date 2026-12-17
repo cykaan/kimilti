@@ -271,6 +271,11 @@ pub struct Act {
     /// figure's left.
     pub angle: Option<f64>,
     pub hinge: Option<bool>,
+    /// Told to pull it (or to push it), and that it slides rather than turns.
+    pub pull: Option<bool>,
+    pub drawer: bool,
+    /// What it gets over, measured when its place is known.
+    pub(crate) wall: Option<crate::wall::Wall>,
     /// Has it in hand from the beginning of the clip (`tut kutu, elde`): no move of its own.
     pub held: bool,
 }
@@ -777,7 +782,7 @@ fn parse_motion(
             };
             // A thing to do it with: `tut kutu`, `fırlat top (3,0,0)`.
             let takes = match crate::act::ACTIONS[action].names[0] {
-                "tut" | "birak" | "ac" | "kapat" if !beasts_only => Some(false),
+                "tut" | "birak" | "ac" | "kapat" | "as" | "cik" if !beasts_only => Some(false),
                 "firlat" if !beasts_only => Some(true),
                 _ => None,
             };
@@ -793,7 +798,7 @@ fn parse_motion(
             let turns = !beasts_only && crate::act::ACTIONS[action].names[0] == "ac";
             let (angle, args) = match args {
                 [d] if turns => match num(d) {
-                    Ok(d) if (1.0..=180.0).contains(&d) => (Some(d), &args[1..]),
+                    Ok(d) if d > 0.0 && d <= 180.0 => (Some(d), &args[1..]),
                     _ => {
                         return Err(format!(
                             "{verb} takes an optional angle (1 to 180): {verb} kapi 70"
@@ -857,6 +862,9 @@ fn parse_motion(
                 grip: None,
                 angle,
                 hinge: None,
+                pull: None,
+                drawer: false,
+                wall: None,
                 held: false,
             }))
         }
@@ -1162,6 +1170,13 @@ fn act_option(kind: &mut Kind, key: &str, val: Option<&str>) -> Result<bool, Str
                 _ => return Err(format!("menteşe/hinge is sol/left or sağ/right, not '{v}'")),
             });
         }
+        ("cekerek" | "pull" | "pulling", None) if ["ac", "kapat"].contains(&verb) => {
+            a.pull = Some(true);
+        }
+        ("iterek" | "push" | "pushing", None) if ["ac", "kapat"].contains(&verb) => {
+            a.pull = Some(false);
+        }
+        ("cekmece" | "drawer", None) if ["ac", "kapat"].contains(&verb) => a.drawer = true,
         ("kabza" | "grip", Some(v)) if a.object.is_some() => {
             a.grip = Some(vec3(v)?);
             a.both = Some(false);

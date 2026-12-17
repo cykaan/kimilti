@@ -1464,7 +1464,10 @@ const PARTS: [&str; 10] = [
 
 #[test]
 fn every_move_is_smooth_stays_above_the_floor_and_comes_back() {
-    for a in kimilti::act::ACTIONS.iter().filter(|a| !a.reaches) {
+    for a in kimilti::act::ACTIONS
+        .iter()
+        .filter(|a| !a.reaches && !a.walls)
+    {
         let verb = a.names[0];
         let n = 400;
         let p = Played::new(&format!("govde: {verb}"), n);
@@ -2269,7 +2272,10 @@ fn skeletons_play_the_moves() {
     };
     let o = [0.0; 3];
     let length = |a: V3, b: V3| len(sub(a, b));
-    for a in kimilti::act::ACTIONS.iter().filter(|a| !a.reaches) {
+    for a in kimilti::act::ACTIONS
+        .iter()
+        .filter(|a| !a.reaches && !a.walls)
+    {
         let at = play(a.names[0], 120);
         for i in 0..=120 {
             // Bones keep their lengths.
@@ -3079,6 +3085,135 @@ fn opens_and_closes_doors_lids_and_levers() {
             Ok(_) => panic!("{src} is accepted"),
         }
     }
+}
+
+#[test]
+fn gets_over_walls_and_up_onto_them() {
+    let n = 300;
+    for (near, thick, high) in [
+        (1.2, 0.5, 2.0),
+        (0.8, 0.3, 1.2),
+        (1.5, 1.4, 0.8),
+        (1.0, 0.6, 2.3),
+    ] {
+        let things = with(&[("duvar", [0.5 + near, 0.0, -2.0], [thick, high, 5.0])]);
+        for verb in ["aş", "çık"] {
+            let p = Played::of(&things, &format!("{FIGURE}govde: {verb} duvar"), n);
+            let on = if verb == "çık" { high } else { 0.0 };
+            let what = format!("{verb} {near} {thick} {high}");
+            // Ends standing as it stood, behind the wall or on top of it.
+            let d = sub(p.at(n, "govde", MID), p.at(0, "govde", MID));
+            assert!(
+                (d[1] - on).abs() < 1e-3 && d[2].abs() < 1e-6,
+                "{what}: {d:?}"
+            );
+            let foot = p.at(n, "sb", SOLE);
+            if verb == "aş" {
+                assert!(foot[0] > 0.5 + near + thick + 0.4, "{what}: {foot:?}");
+            } else {
+                assert!(
+                    foot[0] > 0.5 + near && foot[0] < 0.5 + near + thick,
+                    "{what}: {foot:?}"
+                );
+            }
+            let mut held = 0;
+            for i in 0..=n {
+                // Neither the feet nor the knees go through it, nor through the ground.
+                for (part, q) in [
+                    ("sb", SOLE),
+                    ("rb", SOLE),
+                    ("sb", [0.5, 1.0, 0.5]),
+                    ("rb", [0.5, 1.0, 0.5]),
+                ] {
+                    let f = p.at(i, part, q);
+                    let inside = f[0] > 0.5 + near + 0.02 && f[0] < 0.5 + near + thick - 0.02;
+                    assert!(
+                        !inside || f[1] > high - if q == SOLE { 0.03 } else { 0.1 },
+                        "{what} #{i}: {part} in it {f:?}"
+                    );
+                    assert!(f[1] > -0.03, "{what} #{i}: {part} underground {f:?}");
+                }
+                for part in ["govde", "sb", "rb", "so"] {
+                    if i > 0 {
+                        let step = len(sub(p.at(i, part, MID), p.at(i - 1, part, MID)));
+                        assert!(step < 0.14, "{what} #{i}: {part} jumps {step}");
+                    }
+                }
+                let hand = p.at(i, "ro", SOLE);
+                held += usize::from((hand[1] - high).abs() < 0.12 && hand[0] > 0.5 + near);
+            }
+            if high >= 1.2 {
+                assert!(held > 20, "{what}: hands on it for {held} of {n}");
+            }
+        }
+    }
+    // From wherever it has walked to, the way it faces; on top it walks on.
+    let things = with(&[("duvar", [-1.0, 0.0, 4.5], [4.0, 1.5, 3.0])]);
+    let src = format!(
+        "{FIGURE}govde: yürü (0,0,2.5), 0..2\ngovde: çık duvar, 2..4, devam\n\
+         govde: yürü (0,0,1), 4..5, devam"
+    );
+    let p = Played::of(&things, &src, 50);
+    let foot = p.at(50, "sb", SOLE);
+    assert!(
+        (foot[1] - 1.5).abs() < 0.05 && foot[2] > 5.5 && foot[2] < 7.5,
+        "{foot:?}"
+    );
+    let opts = Options::default();
+    let glb = |things: &[u8], s: &str| animate(things, &format!("{FIGURE}govde: {s}"), &opts);
+    let wall = |near: f64, thick: f64, high: f64| {
+        with(&[("duvar", [0.5 + near, 0.0, -2.0], [thick, high, 5.0])])
+    };
+    let things = wall(1.2, 0.5, 2.0);
+    for (tr, en) in [
+        ("aş duvar", "vault duvar"),
+        ("çık duvar, sol", "climb-onto duvar, left"),
+    ] {
+        assert!(glb(&things, tr).unwrap().glb == glb(&things, en).unwrap().glb);
+    }
+    for (things, src, want) in [
+        (wall(1.2, 0.5, 4.0), "aş duvar", "high"),
+        (wall(1.2, 3.0, 1.0), "aş duvar", "thick"),
+        (wall(4.0, 0.5, 1.0), "çık duvar", "in front of the figure"),
+        (wall(-4.0, 0.5, 1.0), "çık duvar", "not in front"),
+        (wall(1.2, 0.5, 1.0), "aş", "name of a thing"),
+    ] {
+        match glb(&things, src) {
+            Err(e) => assert!(e.contains(want), "{src}: {e}"),
+            Ok(_) => panic!("{src} is accepted"),
+        }
+    }
+}
+
+#[test]
+fn pulls_doors_and_drawers_towards_itself() {
+    let things = with(&[
+        ("kapi", [1.4, 0.0, -2.1], [0.1, 4.6, 2.0]),
+        ("on", [1.4, 0.0, -0.5], [0.1, 4.6, 2.0]),
+        ("cekmece", [1.5, 1.2, 0.0], [1.0, 0.4, 1.0]),
+    ]);
+    let opts = Options::default();
+    let warnings = |s: &str| {
+        let out = animate(&things, &format!("{FIGURE}govde: {s}"), &opts);
+        out.unwrap().report.warnings
+    };
+    // The figure stands beside the handle, so the hinge is on the other side.
+    let p = Played::of(&things, &format!("{FIGURE}govde: aç kapi, çekerek"), 20);
+    let edge = p.at(20, "kapi", [1.0, 0.0, 1.0]);
+    assert!(close(edge, [-0.55, 0.0, -2.05]), "{edge:?}");
+    assert!(warnings("aç kapi, çekerek").is_empty());
+    let back = Played::of(&things, &format!("{FIGURE}govde: kapat kapi, iterek"), 20);
+    assert!(close(back.at(0, "kapi", [1.0, 0.0, 1.0]), edge));
+    assert!(close(back.at(20, "kapi", MID), p.at(0, "kapi", MID)));
+    // One right in front of it would come through it.
+    let hit = warnings("aç on, çekerek");
+    assert!(hit.iter().any(|w| w.contains("goes through")), "{hit:?}");
+    // A drawer, known by its name or told: it slides.
+    let p = Played::of(&things, &format!("{FIGURE}govde: aç cekmece 0.6"), 20);
+    let d = sub(p.at(20, "cekmece", MID), p.at(0, "cekmece", MID));
+    assert!(close(d, [-0.6, 0.0, 0.0]), "{d:?}");
+    let far = animate(&things, &format!("{FIGURE}govde: aç cekmece 30"), &opts);
+    assert!(far.is_err_and(|e| e.contains("deep")));
 }
 
 #[test]

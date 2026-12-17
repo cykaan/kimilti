@@ -931,7 +931,7 @@ pub fn plan(glb: &Glb, script: &Script, zup: bool) -> Result<(Plan, Vec<String>)
             }
         }
     }
-    for (_, tr) in &mut tracks {
+    for (ni, tr) in &mut tracks {
         for v in [&mut tr.moves, &mut tr.rots, &mut tr.scales, &mut tr.over] {
             v.sort_by(|a, b| a.start.total_cmp(&b.start));
         }
@@ -945,6 +945,7 @@ pub fn plan(glb: &Glb, script: &Script, zup: bool) -> Result<(Plan, Vec<String>)
                     seg.turn = facing;
                 }
             }
+            face_wall(glb, &nodes, *ni, seg, zup).map_err(|e| format!("line {}: {e}", seg.line))?;
             last = seg.end_offset();
             facing = seg.end_facing();
         }
@@ -1837,6 +1838,81 @@ fn seat_height(a: &Act, leg: f64) -> f64 {
     })
 }
 
+/// Measures the wall a move gets over (`aş duvar`, `çık duvar`) from where the figure stands when
+/// it starts, and sends it there.
+fn face_wall(
+    glb: &Glb,
+    nodes: &[Node],
+    body: usize,
+    seg: &mut Seg,
+    zup: bool,
+) -> Result<(), String> {
+    let Kind::Act(a) = &mut seg.kind else {
+        return Ok(());
+    };
+    let action = &ACTIONS[a.action];
+    if !action.walls {
+        return Ok(());
+    }
+    let name = a.object.as_deref().unwrap_or_default();
+    let who = performer(glb, nodes, body, a, zup)?;
+    if who.legs.is_empty() {
+        return Err("it needs legs to get over something; name them with bacaklar=/legs=".into());
+    }
+    let i = find_node(nodes, name)?;
+    // The scene as the figure sees it, standing where it was made.
+    let home = nodes[body].parent.map_or(M_ID, |p| rest_world(nodes, p));
+    let stands = match seg.turn {
+        Some((r, c)) => about(c, &m_trs([0.0; 3], r, [1.0; 3])),
+        None => M_ID,
+    };
+    let stands = m_mul(&home, &m_mul(&m_trs(seg.base, QI, [1.0; 3]), &stands));
+    let seen = m_mul(&m_inverse(&stands).unwrap_or(M_ID), &rest_world(nodes, i));
+    let shape = m_inverse(&local_matrix(&nodes[i])).and_then(|b| own_bounds(glb, nodes, i, &b));
+    let (lo, hi) = shape.ok_or(format!("'{name}' has no shape to get over"))?;
+    let (low, high) = box_through(&seen, (lo, hi));
+    // Straight ahead from the hips, half way up it: where that goes in and comes out.
+    let back = m_inverse(&seen).unwrap_or(M_ID);
+    let from = m_point(&back, [who.hips[0], 0.5 * (low[1] + high[1]), who.hips[2]]);
+    let way = m_dir(&back, who.front);
+    let (mut near, mut far) = (f64::NEG_INFINITY, f64::INFINITY);
+    for k in 0..3 {
+        if way[k].abs() < 1e-12 {
+            if from[k] < lo[k] || from[k] > hi[k] {
+                far = f64::NEG_INFINITY;
+            }
+            continue;
+        }
+        let (p, q) = ((lo[k] - from[k]) / way[k], (hi[k] - from[k]) / way[k]);
+        (near, far) = (near.max(p.min(q)), far.min(p.max(q)));
+    }
+    if far <= near || far < 0.0 {
+        return Err(format!(
+            "'{name}' is not in front of the figure where it starts"
+        ));
+    }
+    let wall = crate::wall::Wall {
+        near: near / who.leg,
+        far: far / who.leg,
+        top: (high[1] - who.floor) / who.leg,
+        onto: action.names[0] == "cik",
+    };
+    let unit = who.leg * len(m_dir(&home, [0.0, 1.0, 0.0]));
+    wall.check(unit).map_err(|e| format!("'{name}': {e}"))?;
+    let (x, y) = wall.end();
+    let to = scale(add(scale(who.front, x), [0.0, y, 0.0]), who.leg);
+    a.wall = Some(wall);
+    a.to = Some(to);
+    // As the figure faces, without turning.
+    a.distance = Some(len(to));
+    seg.curve = Some(Arc::new(Curve::new(&Path {
+        points: vec![[0.0; 3], to],
+        closed: false,
+        face: None,
+    })));
+    Ok(())
+}
+
 /// A figure measured at rest, in the frame of its body's parent.
 fn performer(
     glb: &Glb,
@@ -1960,6 +2036,7 @@ fn performer(
         } else {
             0.0
         },
+        wall: None,
         span: ACTIONS[a.action].seconds,
         strides: a.strides,
         times: a.times,
@@ -1969,6 +2046,7 @@ fn performer(
             0.0
         },
     };
+    who.wall = a.wall.map(|w| (w, who.leaves_wall(&w)));
     hold::bend(glb, nodes, a, &frame(body), &mut who)?;
     Ok(who)
 }

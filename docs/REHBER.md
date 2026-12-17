@@ -90,6 +90,8 @@ masa: ölçekle 1 1.15, 3..4, sek, menteşe=alt
   | `bırak kutu` | `put-down kutu` | elindekini önüne koyar | 1.5 s |
   | `aç kapi` | `open kapi` | kapıyı, sandık kapağını ya da kolu tutup açar | 1.6 s |
   | `kapat kapi` | `close kapi` | açık olanı kapatır | 1.6 s |
+  | `aş duvar` | `vault duvar` | önündeki alçak duvarın üstünden ellerine basıp atlar | 1.4 s |
+  | `çık duvar` | `climb-onto duvar` | önündeki duvara, kasaya tırmanır, üstünde durur | 1.8 s |
   | `fırlat top (4,0,0)` | `throw top (4,0,0)` | elindekini fırlatır, nesne oraya düşer | 0.9 s + uçuş |
   | `it` | `push` | ağır bir şeye yaslanıp ite ite yürür | adımı 1.1 s, döngü |
   | `çek` | `pull` | ağır bir şeyi geri geri çeker | adımı 1.2 s, döngü |
@@ -143,6 +145,20 @@ masa: ölçekle 1 1.15, 3..4, sek, menteşe=alt
   ```
 
   Kendi klibinde tek başına yazılan `kapat kapak` nesneyi açık sayarak başlar. Öteye açılmış bir kapıya figür durduğu yerden yetişemez; kapatmak için kapının ucuna yürüt, yoksa program uyarır. Örnek: `examples/kapi.kimilti`, `examples/kapi.gif`.
+
+  Kapıyı kendine çekmek: `aç kapi, çekerek`. Kapı figüre doğru döndüğü için figür kapının ortasında değil, kolun yanında dursun; menteşe kendiliğinden öbür yanda olur. Kapı figürün içinden geçecekse program uyarır. Böyle açılmış kapıyı kapatmak `kapat kapi, iterek`; ama açık kapı figürden bir kol boyu uzakta kalır, önce ucuna yürüt. Bir kolu öteye itmek de `aç salter, iterek`.
+
+  Çekmece: adında `cekmece` (ya da `drawer`) geçen nesne döner değil, figüre doğru kayar: `aç cekmece`, `aç cekmece 0.3` (metre), `kapat cekmece`. Başka adlı nesne için `aç alt_goz, çekmece` yaz. Figür yaklaşık 65 cm önünde dursun ki çekmeceye yer kalsın.
+
+  Duvar: `aş duvar` üstünden geçip arkasında, `çık duvar` üstüne çıkıp orada durur. Yükseklik, kalınlık ve uzaklık nesneden ölçülür; figür duvarın yaklaşık yarım bacak boyu (insanda 45 cm) önünde, ona dönük dursun. İnsan boyundaki bir figür en çok 1 m kadar bir duvarı aşar, 1.3 m kadar bir yere çıkar; olmuyorsa program nedenini söyler. Ardından `devam` ile sürdür; aşağı atlamak için `atla`ya eksi yükseklik ver:
+
+  ```text
+  govde: çık kasa, 0..1.8
+  govde: yürü (0.9,0,0), 1.8..3, devam
+  govde: atla (0.9,0,-0.9), 3..4.1, devam
+  ```
+
+  Örnek: `examples/duvar.kimilti`, `examples/duvar.gif`.
 
   `nişan-al`, `ateş`, `kucakla`, `iç`, `otur`, `savun` ve `çömel` daha uzun bir aralık alınca ağır çekime girmez, duruşu o kadar uzun tutar: `nişan-al, 0..5`. `ateş, 0..3` üç saniye boyunca nişan alıp sonunda ateş eder.
 

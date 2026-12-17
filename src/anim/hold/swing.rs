@@ -40,6 +40,8 @@ struct Hinge {
     face: V3,
     /// The handle is on the figure's left.
     left: bool,
+    /// A drawer: slides this way, and the angles are lengths.
+    slide: Option<V3>,
 }
 
 impl Swing {
@@ -58,6 +60,9 @@ impl Swing {
 
 impl Hinge {
     fn turned(&self, shut: &M4, deg: f64) -> M4 {
+        if let Some(way) = self.slide {
+            return m_mul(&m_trs(scale(way, deg), QI, [1.0; 3]), shut);
+        }
         let turn = m_trs([0.0; 3], q_axis_angle(self.axis, deg), [1.0; 3]);
         m_mul(&about(self.at, &turn), shut)
     }
@@ -71,6 +76,9 @@ impl Hinge {
         front: V3,
         leg: f64,
     ) -> Result<Hinge, String> {
+        // Towards the figure when it pulls to open, or pushes to close.
+        let opens = ACTIONS[a.action].names[0] == "ac";
+        let comes = a.pull.map(|p| p == opens);
         let up = [0.0, 1.0, 0.0];
         let side = cross(front, up);
         let (_, q, _) = m_decompose(shut);
@@ -87,6 +95,26 @@ impl Hinge {
         let mid = m_point(shut, size.mid);
         let [x, y, z] = size.order();
         let flat = size.real[y] > 2.5 * size.real[z];
+        if drawer(a) {
+            let deep = (0..3)
+                .max_by(|&a, &b| {
+                    let on = |k: usize| dot(edge(k), front).abs();
+                    on(a).total_cmp(&on(b))
+                })
+                .expect("three");
+            let way = like(deep, scale(front, -1.0));
+            let half = scale(way, size.real[deep]);
+            return Ok(Hinge {
+                at: mid,
+                axis: up,
+                wide: 1.5 * size.real[deep],
+                handle: add(mid, half),
+                along: None,
+                face: [0.0; 3],
+                left: a.left,
+                slide: Some(way),
+            });
+        }
         if !flat && size.long() {
             // A rod: by its free end.
             let long = size.real[x];
@@ -97,6 +125,7 @@ impl Hinge {
             } else {
                 scale(up, -1.0)
             };
+            let to = scale(to, if comes == Some(false) { -1.0 } else { 1.0 });
             let axis = cross(d, to);
             if len(axis) < 1e-6 {
                 return Err("the lever points at the figure's feet; it cannot be pulled".into());
@@ -109,6 +138,7 @@ impl Hinge {
                 along: None,
                 face: [0.0; 3],
                 left: a.left,
+                slide: None,
             });
         }
         if flat && edge(z)[1].abs() < 0.7 {
@@ -119,7 +149,9 @@ impl Hinge {
                 y
             };
             let tall = if w == x { y } else { x };
-            let left = a.hinge.unwrap_or(!a.left);
+            // One that comes towards the figure has its hinge on the side the figure is not.
+            let clear = comes == Some(true) && dot(sub(feet, mid), side) < 0.0;
+            let left = a.hinge.unwrap_or(!a.left && !clear);
             let d = like(w, scale(side, if left { 1.0 } else { -1.0 }));
             let away = like(z, front);
             let high = size.real[tall] * edge(tall)[1].abs();
@@ -128,12 +160,17 @@ impl Hinge {
             handle[1] = y;
             return Ok(Hinge {
                 at: sub(mid, scale(d, size.real[w])),
-                axis: norm(cross(d, away)),
+                axis: norm(if comes == Some(true) {
+                    cross(away, d)
+                } else {
+                    cross(d, away)
+                }),
                 wide: 90.0,
                 handle,
                 along: None,
                 face: scale(away, size.real[z]),
                 left: !left,
+                slide: None,
             });
         }
         // A lid: the near edge comes up.
@@ -159,8 +196,15 @@ impl Hinge {
                 .then(|| scale(like(broad, side), size.real[broad])),
             face: [0.0; 3],
             left: a.left,
+            slide: None,
         })
     }
+}
+
+/// Told so, or by its name.
+pub(super) fn drawer(a: &Act) -> bool {
+    let name = crate::lang::fold(a.object.as_deref().unwrap_or_default());
+    a.drawer || name.contains("cekmece") || name.contains("drawer")
 }
 
 /// Where the hand of a figure at rest would go.
@@ -182,10 +226,10 @@ impl Plan {
         &mut self,
         glb: &Glb,
         a: &Act,
-        body: usize,
-        (object, size): (usize, &Size),
+        (body, object, size): (usize, usize, &Size),
         (start, end): (f64, f64),
         zup: bool,
+        (line, warnings): (usize, &mut Vec<String>),
     ) -> Result<(), String> {
         if a.limbs.arms.is_empty() {
             return Err("to open something it needs arms; name them with kollar=/arms=".into());
@@ -221,6 +265,12 @@ impl Plan {
         } else {
             0.0
         };
+        if hinge.slide.is_some() && to.max(from) > 1.35 * hinge.wide {
+            return Err(format!(
+                "a drawer opens by metres, and this one is only {:.2} deep",
+                4.0 / 3.0 * hinge.wide
+            ));
+        }
         if (to - from).abs() < 1e-6 {
             let how = if opens { "open" } else { "shut" };
             return Err(format!("it is already {how}"));
@@ -255,7 +305,7 @@ impl Plan {
                 let side = cross(front, [0.0, 1.0, 0.0]);
                 let aside = dot(sub(seen(handle), feet), side);
                 let left = a.left
-                    || if opens {
+                    || if opens && a.pull != Some(true) {
                         hinge.left
                     } else {
                         aside < -0.05 * leg
@@ -321,6 +371,32 @@ impl Plan {
             .last()
             .unwrap_or(grab);
         swing.let_go = (last, (last + 0.25 * (end - start)).min(end));
+        // It must not come through the figure.
+        let belly = who.shape.iter().filter(|p| p.0.is_none());
+        let thick = belly
+            .map(|p| dot(sub(p.1, who.hips), who.front))
+            .fold(0.0, f64::max)
+            * leg
+            / who.leg;
+        let hits = (0..=n).any(|i| {
+            let t = start + (end - start) * f64::from(i) / f64::from(n);
+            let m = swing.at(t);
+            let hips = m_point(&m_mul(&self.swept(body, t), &home), who.hips);
+            let Some(back) = m_inverse(&m) else {
+                return false;
+            };
+            let p = m_point(&back, hips);
+            let near = std::array::from_fn(|k| {
+                p[k].clamp(size.mid[k] - size.half[k], size.mid[k] + size.half[k])
+            });
+            len(sub(m_point(&m, near), hips)) < 0.9 * thick
+        });
+        if hits {
+            warnings.push(format!(
+                "line {line}: '{}' goes through the figure as it moves; have it stand further back, or beside a door that comes towards it",
+                a.object.as_deref().unwrap_or_default()
+            ));
+        }
         self.holds.push(Hold {
             body,
             object,
