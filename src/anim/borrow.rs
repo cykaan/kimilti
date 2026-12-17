@@ -12,11 +12,20 @@ use crate::rig;
 use serde_json::json;
 use std::collections::HashMap;
 
+mod beast;
+use beast::Beast;
+
 /// A file with clips to borrow.
 struct Source {
     nodes: Vec<Node>,
     clips: Vec<Clip>,
-    body: Body,
+    kin: Kin,
+}
+
+/// Whose clips they are.
+enum Kin {
+    Two(Body),
+    Four(Beast),
 }
 
 struct Clip {
@@ -217,7 +226,10 @@ impl Source {
             let all = crate::fbx::read(bytes)?.into_iter().map(Source::of);
             let all: Vec<_> = all.collect();
             let best = |a: &Result<Source, String>| match a {
-                Ok(s) => s.body.upright(),
+                Ok(Source {
+                    kin: Kin::Two(b), ..
+                }) => b.upright(),
+                Ok(_) => f64::MIN,
                 Err(_) => f64::NEG_INFINITY,
             };
             let all = all.into_iter().rev(); // between equals, as it is saved
@@ -238,11 +250,11 @@ impl Source {
             return Err("has no animation in it".into());
         }
         let (body, limbs) = rig::find_lender(&glb, &nodes)?;
-        if limbs.four {
-            return Err("is an animal's; only clips of two-legged figures can be borrowed".into());
-        }
-        let body = Body::measure(&glb, &nodes, &body, &limbs)?;
-        Ok(Source { nodes, clips, body })
+        let kin = match limbs.four {
+            true => Kin::Four(Beast::measure(&glb, &nodes, &body, &limbs)?),
+            false => Kin::Two(Body::measure(&glb, &nodes, &body, &limbs)?),
+        };
+        Ok(Source { nodes, clips, kin })
     }
 
     fn choose(&self, p: &Play) -> Result<usize, String> {
@@ -368,38 +380,86 @@ fn back(q: Q) -> Q {
     [-q[0], -q[1], -q[2], q[3]]
 }
 
+fn parents_first(nodes: &[Node]) -> Vec<usize> {
+    let deep = |mut i: usize| {
+        let mut n = 0;
+        while let Some(p) = nodes[i].parent {
+            (i, n) = (p, n + 1);
+        }
+        n
+    };
+    let mut order: Vec<usize> = (0..nodes.len()).collect();
+    order.sort_by_key(|&i| (deep(i), i));
+    order
+}
+
+/// The nodes between one and another that it hangs from, from the top; none if it does not.
+fn way_to(nodes: &[Node], from: usize, top: usize) -> Vec<usize> {
+    let mut out = Vec::new();
+    let mut i = from;
+    while let Some(p) = nodes[i].parent.filter(|&p| p != top) {
+        out.push(p);
+        i = p;
+    }
+    out.reverse();
+    if nodes[i].parent == Some(top) {
+        out
+    } else {
+        Vec::new()
+    }
+}
+
+/// Where a bone or part turns, in the scene.
+fn pivot(glb: &Glb, nodes: &[Node], world: &[M4], bones: bool, i: usize) -> Result<V3, String> {
+    if bones {
+        return Ok(origin(&world[i]));
+    }
+    let (lo, hi) = node_bounds(glb, nodes, i)
+        .ok_or_else(|| format!("'{}' has no shape to measure", nodes[i].name))?;
+    let mid = scale(add(lo, hi), 0.5);
+    let at = joint(glb, nodes, i).unwrap_or([mid[0], hi[1], mid[2]]);
+    Ok(m_point(&nodes[i].parent.map_or(M_ID, |p| world[p]), at))
+}
+
+/// The end of a part that is furthest from where it turns.
+fn far_end(glb: &Glb, nodes: &[Node], world: &[M4], i: usize, from: V3) -> V3 {
+    let Some((lo, hi)) = node_bounds(glb, nodes, i) else {
+        return from;
+    };
+    let frame = nodes[i].parent.map_or(M_ID, |p| world[p]);
+    let mid = scale(add(lo, hi), 0.5);
+    let ends = (0..6).map(|k| {
+        let mut p = mid;
+        p[k / 2] = if k % 2 == 0 { lo[k / 2] } else { hi[k / 2] };
+        m_point(&frame, p)
+    });
+    ends.max_by(|a, b| len(sub(*a, from)).total_cmp(&len(sub(*b, from))))
+        .unwrap_or(from)
+}
+
+/// The corners of the box around a part.
+fn corners(glb: &Glb, nodes: &[Node], world: &[M4], i: usize) -> Vec<V3> {
+    let Some((lo, hi)) = node_bounds(glb, nodes, i) else {
+        return Vec::new();
+    };
+    let frame = nodes[i].parent.map_or(M_ID, |p| world[p]);
+    let corner = |k: usize| {
+        let of = |c: usize| if k >> c & 1 == 0 { lo[c] } else { hi[c] };
+        m_point(&frame, [of(0), of(1), of(2)])
+    };
+    (0..8).map(corner).collect()
+}
+
 impl Body {
     fn measure(glb: &Glb, nodes: &[Node], body: &str, limbs: &Limbs) -> Result<Body, String> {
         let world = rig::world(nodes);
         let find = |n: &String| find_node(nodes, n);
         let hips = find_node(nodes, body)?;
-        let frame = |i: usize| nodes[i].parent.map_or(M_ID, |p| world[p]);
         let bones = nodes[find(&limbs.legs[0])?].mesh.is_none()
             && node_bounds(glb, nodes, find(&limbs.legs[0])?).is_none();
         // A part's joint, and its far end.
-        let top = |i: usize| -> Result<V3, String> {
-            if bones {
-                return Ok(origin(&world[i]));
-            }
-            let (lo, hi) = node_bounds(glb, nodes, i)
-                .ok_or_else(|| format!("'{}' has no shape to measure", nodes[i].name))?;
-            let mid = scale(add(lo, hi), 0.5);
-            let at = joint(glb, nodes, i).unwrap_or([mid[0], hi[1], mid[2]]);
-            Ok(m_point(&frame(i), at))
-        };
-        let far = |i: usize, from: V3| -> V3 {
-            let Some((lo, hi)) = node_bounds(glb, nodes, i) else {
-                return from;
-            };
-            let mid = scale(add(lo, hi), 0.5);
-            let ends = (0..6).map(|k| {
-                let mut p = mid;
-                p[k / 2] = if k % 2 == 0 { lo[k / 2] } else { hi[k / 2] };
-                m_point(&frame(i), p)
-            });
-            ends.max_by(|a, b| len(sub(*a, from)).total_cmp(&len(sub(*b, from))))
-                .unwrap_or(from)
-        };
+        let top = |i: usize| pivot(glb, nodes, &world, bones, i);
+        let far = |i: usize, from: V3| far_end(glb, nodes, &world, i, from);
         let limb = |upper: &String, lower: Option<&String>, leg: bool| -> Result<Limb, String> {
             let upper = find(upper)?;
             let lower = lower.map(find).transpose()?;
@@ -429,12 +489,8 @@ impl Body {
                 },
                 None => far(last, fold.unwrap_or(from)),
             };
-            if let Some((lo, hi)) = node_bounds(glb, nodes, last).filter(|_| !bones && leg) {
-                let corner = |k: usize| {
-                    let of = |c: usize| if k >> c & 1 == 0 { lo[c] } else { hi[c] };
-                    m_point(&frame(last), [of(0), of(1), of(2)])
-                };
-                l.sole = (0..8).map(corner).collect();
+            if !bones && leg {
+                l.sole = corners(glb, nodes, &world, last);
             }
             l.mid = fold.unwrap_or(scale(add(from, l.tip), 0.5));
             Ok(l)
@@ -447,20 +503,7 @@ impl Body {
         let legs = all(&limbs.legs, &limbs.knees, true)?;
         let arms = all(&limbs.arms, &limbs.elbows, false)?;
         // From a node up to the hips, without either.
-        let way = |from: usize| -> Vec<usize> {
-            let mut out = Vec::new();
-            let mut i = from;
-            while let Some(p) = nodes[i].parent.filter(|&p| p != hips) {
-                out.push(p);
-                i = p;
-            }
-            out.reverse();
-            if nodes[i].parent == Some(hips) {
-                out
-            } else {
-                Vec::new()
-            }
-        };
+        let way = |from: usize| way_to(nodes, from, hips);
         let head = limbs.head.as_ref().map(find).transpose()?;
         let mut spine = match head {
             Some(h) => way(h),
@@ -547,6 +590,16 @@ impl Body {
 
     fn rest(&self, i: usize) -> Q {
         turn(&self.world[i])
+    }
+
+    /// The feet, as `ground_speed` wants them.
+    fn feet(&self) -> Vec<(usize, V3, f64, f64)> {
+        let one = |l: &Limb| {
+            let i = l.end.unwrap_or(l.last());
+            let own = m_inverse(&self.world[i]).unwrap_or(M_ID);
+            (i, m_point(&own, l.tip), l.tip[1], l.long())
+        };
+        self.legs.iter().map(one).collect()
     }
 }
 
@@ -667,7 +720,8 @@ fn pair_up(from: &Body, to: &Body, c: Q) -> Vec<Drive> {
 /// Where the knee goes for the ankle to be at `to`, bent the way it was.
 fn knee(hip: V3, was: V3, to: V3, (a, b): (f64, f64), ahead: V3) -> V3 {
     let way = sub(to, hip);
-    let far = len(way).clamp((a - b).abs() + 1e-6, a + b - 1e-9);
+    let far = len(way).max((a - b).abs() + 1e-6).min(a + b - 1e-9);
+    let far = far.max(1e-12);
     let way = norm(way);
     let x = (a * a - b * b + far * far) / (2.0 * far);
     let y = (a * a - x * x).max(0.0).sqrt();
@@ -697,12 +751,28 @@ impl Plan {
             let Some((_, body, limbs)) = figures.iter().find(|f| f.1 == m.node) else {
                 continue;
             };
-            if limbs.four {
-                return Err(at("oyna/play is for two-legged figures".into()));
-            }
-            let to = Body::measure(glb, &self.nodes, body, limbs)
-                .map_err(|e| at(format!("'{}' {e}", m.node)))?;
             let source = &lent.0[&p.file];
+            let wrong = |e: String| at(format!("'{}' {e}", m.node));
+            let to = match (limbs.four, &source.kin) {
+                (false, Kin::Two(_)) => {
+                    Kin::Two(Body::measure(glb, &self.nodes, body, limbs).map_err(wrong)?)
+                }
+                (true, Kin::Four(_)) => {
+                    Kin::Four(Beast::measure(glb, &self.nodes, body, limbs).map_err(wrong)?)
+                }
+                (true, _) => {
+                    return Err(at(format!(
+                        "'{}' is of a two-legged figure; one on four legs needs an animal's clip",
+                        p.file
+                    )))
+                }
+                (false, _) => {
+                    return Err(at(format!(
+                        "'{}' is an animal's; a two-legged figure cannot play it",
+                        p.file
+                    )))
+                }
+            };
             let end = m.end.unwrap_or(self.duration);
             let one = (end - m.start).max(1e-3);
             let plays = match m.repeat {
@@ -728,7 +798,12 @@ impl Plan {
                 (k, x - k)
             };
             let name = limbs.called.clone().unwrap_or_else(|| m.node.clone());
-            let (played, way) = source.play(p, &to, &self.nodes, (&times, &when));
+            let moments: (&[f64], &dyn Fn(f64) -> (f64, f64)) = (&times, &when);
+            let (played, way) = match (&source.kin, &to) {
+                (Kin::Two(a), Kin::Two(b)) => source.play(p, (a, b), &self.nodes, moments),
+                (Kin::Four(a), Kin::Four(b)) => source.play_beast(p, (a, b), &self.nodes, moments),
+                _ => unreachable!("told apart above"),
+            };
             let mut played = Played {
                 name,
                 plays: plays as usize,
@@ -737,28 +812,32 @@ impl Plan {
             if script.looped {
                 played.meet(m.start + one * plays, p.place);
             }
-            self.info["front"] = json!(to.front.map(short));
+            let (front, high) = match &to {
+                Kin::Two(b) => (b.front, b.legs[0].long()),
+                Kin::Four(b) => (b.front, b.high()),
+            };
+            self.info["front"] = json!(front.map(short));
             if p.place {
                 // Recorded on the spot already, only its feet tell.
-                let speed = match way > 0.1 * to.legs[0].long() {
+                let speed = match way > 0.1 * high {
                     true => way / one,
                     false => {
-                        let feet = to.legs.iter().map(|l| {
-                            let i = l.end.unwrap_or(l.last());
-                            let own = m_inverse(&to.world[i]).unwrap_or(M_ID);
-                            (i, m_point(&own, l.tip), l.tip[1], l.long())
-                        });
-                        let feet: Vec<_> = feet.collect();
+                        let feet = match &to {
+                            Kin::Two(b) => b.feet(),
+                            Kin::Four(b) => b.feet(),
+                        };
                         self.played.push(played);
-                        let speed = self.ground_speed(&feet, to.front, m.start, one);
+                        let speed = self.ground_speed(&feet, front, m.start, one);
                         played = self.played.pop().expect("just pushed");
                         speed
                     }
                 };
                 self.info["speed"] = json!(short(speed));
             }
-            if !to.hands.is_empty() && source.body.hands.is_empty() {
-                self.finger_nodes(to.hips, None);
+            if let (Kin::Two(a), Kin::Two(b)) = (&source.kin, &to) {
+                if a.hands.is_empty() && !b.hands.is_empty() {
+                    self.finger_nodes(b.hips, None);
+                }
             }
             self.played.push(played);
         }
@@ -805,11 +884,10 @@ impl Source {
     fn play(
         &self,
         p: &Play,
-        to: &Body,
+        (from, to): (&Body, &Body),
         nodes: &[Node],
         (times, when): (&[f64], &dyn Fn(f64) -> (f64, f64)),
     ) -> (Played, f64) {
-        let from = &self.body;
         let clip = &self.clips[p.which];
         let (start, stop) = p.cut.unwrap_or((0.0, clip.long));
         let turned = from.front[2].atan2(from.front[0]) - to.front[2].atan2(to.front[0]);
@@ -855,15 +933,7 @@ impl Source {
             .iter()
             .map(|m| m_inverse(m).unwrap_or(M_ID))
             .collect();
-        let mut order: Vec<usize> = (0..nodes.len()).collect();
-        let deep = |mut i: usize| {
-            let mut n = 0;
-            while let Some(p) = nodes[i].parent {
-                (i, n) = (p, n + 1);
-            }
-            n
-        };
-        order.sort_by_key(|&i| (deep(i), i));
+        let order = parents_first(nodes);
         let apart: HashMap<usize, usize> = to
             .legs
             .iter()

@@ -310,7 +310,21 @@ masa: ölçekle 1 1.15, 3..4, sek, menteşe=alt
 
   Gövde bacak boyu kadar yol alır, ayaklar kaynaktaki gibi yere basar ve ek olarak kaymaz. İki modelde de parmak kemiği varsa parmaklar da oynar. Yüz, el ve `sarkan` satırları aynı klibe eklenebilir; figürün öteki hareketlerini ayrı klibe yaz. Parçalı figürlerde de çalışır. `klip ..., döngü` içinde başı ile sonu tutmayan animasyonun son anları başına bağlanır.
 
-  Mixamo'dan indirdiğin `.fbx` doğrudan çalışır: animasyonu seç, Download'a bas, biçim FBX; "Without Skin" yeter, dosya küçük olur. Model de `.fbx` olabilir (aşağıya bak). 2011'den eski (7.1 öncesi) `.fbx` okunmaz. Yalnız iki ayaklı figürler içindir. Animasyonun kullanım hakkına dikkat et: başkasının animasyonu taşınınca senin olmaz. Örnek: `examples/aktar.kimilti`, `examples/aktar.gif`.
+  Mixamo'dan indirdiğin `.fbx` doğrudan çalışır: animasyonu seç, Download'a bas, biçim FBX; "Without Skin" yeter, dosya küçük olur. Model de `.fbx` olabilir (aşağıya bak). 2011'den eski (7.1 öncesi) `.fbx` okunmaz. Animasyonun kullanım hakkına dikkat et: başkasının animasyonu taşınınca senin olmaz. Örnek: `examples/aktar.kimilti`, `examples/aktar.gif`.
+
+  Dört ayaklılarda da aynı satır çalışır; animasyon da dört ayaklı bir hayvanın olmalı (insanınkini hayvan, hayvanınkini insan oynayamaz):
+
+  ```text
+  figür at: otomatik
+
+  klip koş, döngü
+  at: oyna "geyik.glb" "Gallop", yerinde
+
+  klip ulu
+  at: oyna "kurt.glb" "ulu"
+  ```
+
+  Bacaktaki kemik sayısı, boyun ve gövde boyu ayrı olabilir: bacaklar katlandıkları yere göre eşleşir, kuyruk ve çene de oynar. Otlarken burun yere iner, yan yatan hayvan zemine gömülmez. Parçalı hayvanlar hem oynar hem verir: `examples/kurt.glb` içindeki 11 klip kendi hayvanına hazırdır. Örnek: `examples/suru.kimilti`, `examples/suru.gif`.
 - Model olarak `.fbx`: Mixamo'dan inen karakter `.glb` yerine doğrudan verilir; çıkan dosya kemikleri, kaplamaları ve animasyonlarıyla tam bir `.glb` olur.
 
   ```text
@@ -421,7 +435,7 @@ masa: ölçekle 1 1.15, 3..4, sek, menteşe=alt
 - Esnek deri: tek parça bir gövde kemiklerle bükülür. `kemik ust_kol (0,0,1.1) (1.35,0,1.1)`, `kemik on_kol (1.35,0,1.1) (2.7,0,1.1) -> ust_kol`, `deri kol: ust_kol on_kol` — ağırlıklar otomatik hesaplanır, kol dirsekten kıvrılır. Örnek: `examples/kol.kpr`, `examples/kol.gif`.
 - Kamera: sculta-tr'nin `camera(...)` ile koyduğu kameralar da hareket ettirilebilir; `kam: bak araba` ile hep bir nesneye (ya da noktaya) bakar. `--camera kam` önizlemeyi o kameranın gözünden çizer. Örnek: `examples/pist_kamera.kpr`, `examples/pist_kamera.gif`.
 - Hareketli GIF önizleme (`--gif`, `--gif-fps`, `--gif-size`): döngüde oynar, telefonda da açılır. Hem GIF hem PNG modeli kendi renkleriyle gösterir: kaplama resimleri (PNG, JPEG), nokta renkleri, saydamlık. WebP ve KTX2 kaplamalar önizlemede görünmez, program bunu uyarıyla söyler; `.glb` içinde yerlerinde dururlar. Örnekler: `examples/oda.gif`, `examples/pist.gif`.
-- Aynı girdi her zaman aynı baytları verir. Örnek sahne ~17 ms; program ~2,7 MB.
+- Aynı girdi her zaman aynı baytları verir. Örnek sahne ~17 ms; program ~2,8 MB.
 
 Yol örneği: `examples/pist.sculta` + `examples/pist.kpr` (pistte dönen araba, dalgalı rotada uçan kuş). Yol haritası: [ROADMAP.md](../ROADMAP.md).
 

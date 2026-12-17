@@ -165,6 +165,11 @@ const FEET: &[&str] = &[
     "foot", "ankle", "ayak", "paw", "hoof", "pati", "toynak", "hand", "wrist",
 ];
 
+/// A foot, paw or hoof by its name.
+pub(crate) fn is_foot(name: &str) -> bool {
+    words(name).iter().any(|w| FEET.contains(&w.as_str()))
+}
+
 fn limb(words: &[String]) -> Option<Limb> {
     let has = |w: &[&str]| {
         words
@@ -250,7 +255,15 @@ pub(crate) fn find_lender(glb: &Glb, nodes: &[Node]) -> Result<(String, Limbs), 
     let all = skeletons(nodes, &bone);
     let big = |g: &&Vec<bool>| g.iter().filter(|b| **b).count() > 5;
     let many = all.iter().filter(big).count();
-    find_among(glb, nodes, bone, (0, many.max(1)))
+    find_among(glb, nodes, bone, (0, many.max(1))).or_else(|e| {
+        // One made of parts, as figures are here: its parts are named as bones are.
+        let shape = |n: &Node| n.name.ends_with("_sekil");
+        let parts = nodes.iter().map(|n| !shape(n)).collect();
+        match find_among(glb, nodes, parts, (0, 1)) {
+            Ok((body, limbs)) if limbs.four => Ok((body, limbs)),
+            _ => Err(e),
+        }
+    })
 }
 
 fn find_among(

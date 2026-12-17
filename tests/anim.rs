@@ -5179,6 +5179,74 @@ fn bodies_of_parts_borrow_clips_and_stay_on_the_floor() {
 }
 
 #[test]
+fn animals_borrow_clips_whatever_bones_they_are_made_of() {
+    // A horse with feet walks off, then rears; others of the same size but other bones, some with
+    // a joint more in the hind leg and feet kept apart, do the same.
+    let words = "süre 3\nfigür at: otomatik\nat: yürü (0,0,1.5), 0..2\nat: şahlan, 2..3";
+    let own = animate(&animal("rigify"), words, &Options::default()).unwrap();
+    let opts = Options {
+        files: vec![
+            ("at.glb".into(), own.glb.clone()),
+            (
+                "kurt.glb".into(),
+                include_bytes!("../examples/kurt.glb").to_vec(),
+            ),
+            (
+                "insan.glb".into(),
+                include_bytes!("../examples/iskelet.glb").to_vec(),
+            ),
+        ],
+        ..Options::default()
+    };
+    let n = 90;
+    let (names, want) = replay(&own.glb, n);
+    let at = |names: &[String], m: &[M4], bone: &str| {
+        let k = names.iter().position(|x| x == bone).unwrap();
+        m_point(&m[k], [0.0; 3])
+    };
+    let play = |how: &str, what: &str| {
+        let words = format!("figür at: otomatik\nat: oyna {what}");
+        animate(&animal(how), &words, &opts)
+    };
+    for (how, hind, fore) in [
+        ("rigify", "foot.L", "front_foot.R"),
+        ("three", "IKBackLeg.L", "IKFrontLeg.R"),
+        ("biped", "Bip01 L Foot", "Bip01 R Hand"),
+        ("words", "LeftHindHoof", "RightFrontHoof"),
+        ("türkçe", "sol_arka_ayak", "sag_on_ayak"),
+    ] {
+        let out = play(how, "\"at.glb\"").unwrap();
+        assert!(out.report.warnings.is_empty(), "{:?}", out.report.warnings);
+        assert_eq!(out.glb, play(how, "\"at.glb\"").unwrap().glb);
+        let (mine, got) = replay(&out.glb, n);
+        for k in 0..=n {
+            for (a, b) in [(hind, "foot.L"), (fore, "front_foot.R"), ("Head", "Head")] {
+                let off = sub(at(&mine, &got[k], a), at(&names, &want[k], b));
+                assert!(len(off) < 0.06, "{how} {a} {k}: {off:?}");
+            }
+        }
+    }
+    // One made of parts lends as well; a wolf's howl lifts the head of a horse.
+    let (names, got) = replay(&play("three", "\"kurt.glb\" ulu").unwrap().glb, n);
+    let high = |k: usize| at(&names, &got[k], "Head")[1];
+    assert!((0..=n).all(|k| high(k) > 1.7), "{}", high(n / 2));
+    let low = (0..=n).map(|k| at(&names, &got[k], "IKFrontLeg.L")[1]);
+    assert!(low.fold(0.0, f64::max) < 0.2);
+    // Grazing, its head goes down, and not into the ground.
+    let (names, got) = replay(&play("words", "\"kurt.glb\" ye").unwrap().glb, n);
+    let low = (0..=n).map(|k| at(&names, &got[k], "Head")[1]);
+    let low = low.fold(f64::MAX, f64::min);
+    assert!((0.05..0.9).contains(&low), "{low}");
+    // Two legs and four do not mix.
+    let error = play("words", "\"insan.glb\" vur").err().unwrap();
+    assert!(error.contains("two-legged"), "{error}");
+    let man = include_bytes!("../examples/iskelet.glb");
+    let words = "figür a: otomatik\na: oyna \"kurt.glb\" ulu";
+    let error = animate(man, words, &opts).err().unwrap();
+    assert!(error.contains("animal"), "{error}");
+}
+
+#[test]
 fn clips_come_out_of_fbx_files() {
     // The wave of iskelet.glb, written as .fbx twice: packed, Y up; and as text, Z up. Every bone
     // is turned in its own way at rest.
