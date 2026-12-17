@@ -117,7 +117,8 @@ fn usual(name: &str) -> Option<f64> {
             "sac",
             "bangs",
             "fringe",
-            "kahkul",
+            "kakul",
+            "kâkul",
             "braid",
             "orgu",
             "pony",
@@ -196,6 +197,11 @@ impl Plan {
                 };
                 let stiff = d.stiff.or(usual(name)).unwrap_or(0.15);
                 let made = self.rod(glb, &world, &bones, &flesh, i, stiff);
+                if made.is_none() && !d.parts.is_empty() {
+                    return Err(at(format!(
+                        "'{name}' has no shape and no length, so nothing of it can swing"
+                    )));
+                }
                 rods.extend(made.map(|r| Rod { wind, ..r }));
             }
         }
@@ -783,6 +789,7 @@ mod tests {
             "pelerin2",
             "tail0",
             "BackHair.R",
+            "Kâkül_01",
         ] {
             assert!(usual(n).is_some(), "{n}");
         }

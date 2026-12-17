@@ -4857,6 +4857,18 @@ fn what_hangs_swings_and_comes_to_rest() {
         let e = animate(&glb, src, &opts).err().unwrap();
         assert!(e.contains(want) && e.starts_with("line 1"), "{src}: {e}");
     }
+    // A part there is nothing of cannot swing, and says so.
+    let mut g = Glb::parse(&glb).unwrap();
+    let nodes = g.json["nodes"].as_array_mut().unwrap();
+    nodes.push(json!({"name": "bos"}));
+    let (n, pole) = (
+        nodes.len() - 1,
+        nodes.iter().position(|n| n["name"] == "direk"),
+    );
+    nodes[pole.unwrap()]["children"] = json!([n]);
+    let src = "sarkan bos\ndirek: salla";
+    let e = animate(&g.to_bytes(), src, &opts).err().unwrap();
+    assert!(e.contains("no length") && e.starts_with("line 1"), "{e}");
     // A skeleton's hair is found by its name; only its turns are written.
     let mut bones = body_bones("mixamorig:");
     let mut up = bones.iter().position(|b| b.0.ends_with("Head"));
