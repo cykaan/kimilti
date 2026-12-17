@@ -4976,3 +4976,71 @@ fn what_hangs_swings_and_comes_to_rest() {
         behind(0)
     );
 }
+
+#[test]
+fn packed_models_open() {
+    // Made with the official encoder: every second view holds what the one before unpacks to.
+    let file = include_bytes!("data/meshopt.glb");
+    let g = Glb::parse(file).unwrap();
+    assert!(g.json["extensionsUsed"].is_null() && g.json["extensionsRequired"].is_null());
+    let views = g.json["bufferViews"].as_array().unwrap();
+    let held = |v: &Value| {
+        assert!(v["extensions"].is_null() && v["buffer"] == 0);
+        let from = v["byteOffset"].as_u64().unwrap() as usize;
+        &g.bin[from..from + v["byteLength"].as_u64().unwrap() as usize]
+    };
+    assert_eq!(views.len(), 36);
+    for (k, pair) in views.chunks(2).enumerate() {
+        let (got, want) = (held(&pair[0]), held(&pair[1]));
+        assert_eq!(got.len(), want.len());
+        // Those that are rounded may be off by the last bit.
+        let off = got.iter().zip(want).filter(|(a, b)| a != b).count();
+        assert!(
+            off <= if (8..14).contains(&k) { 2 } else { 0 },
+            "{k}: {off}"
+        );
+    }
+    // Broken data is refused or comes out wrong, but never stops the program.
+    for k in (20..file.len()).step_by(97) {
+        let mut bad = file.to_vec();
+        bad[k] ^= 0xFF;
+        let _ = Glb::parse(&bad);
+    }
+    // Draco is told apart, unless the plain numbers are there too.
+    let mut g = Glb::parse(&cubes(&[("kutu", [0.0; 3])], false)).unwrap();
+    g.json["meshes"][0]["primitives"][0]["extensions"] = json!({"KHR_draco_mesh_compression": {}});
+    assert!(Glb::parse(&g.to_bytes()).is_ok());
+    for a in g.json["accessors"].as_array_mut().unwrap() {
+        a.as_object_mut().unwrap().remove("bufferView");
+    }
+    let told = Glb::parse(&g.to_bytes()).err().unwrap();
+    assert!(told.contains("Draco"), "{told}");
+}
+
+#[test]
+fn packed_models_move_like_plain_ones() {
+    let file = include_bytes!("data/oda_paketli.glb");
+    let script = "süre 2\npervane: döndür z 0 360, 0..2, menteşe=merkez";
+    let out = animate(file, script, &Options::default()).unwrap();
+    assert!(out.report.warnings.iter().any(|w| w.contains("packed")));
+    let g = Glb::parse(&out.glb).unwrap();
+    assert!(g.json["extensionsRequired"].is_null());
+    for p in g.json["accessors"].as_array().unwrap() {
+        assert!(p["normalized"].is_null() && p["type"] != "VEC3" || p["componentType"] == 5126);
+    }
+    // The fan turns about its own middle, though its mesh is in a node under it.
+    let i = g.json["nodes"].as_array().unwrap().iter();
+    let i = i.clone().position(|n| n["name"] == "pervane").unwrap();
+    let middle = |t: f64| {
+        let s = parse(script).unwrap();
+        let g = Glb::parse(file).unwrap();
+        let (p, _) = plan(&g, &s, g.from_forma()).unwrap();
+        let all = p.world_at(t);
+        let n = g.nodes().unwrap();
+        let c = n.iter().position(|n| n.parent == Some(i)).unwrap();
+        let (lo, hi) = g.mesh_bounds(n[c].mesh.unwrap()).unwrap();
+        m_point(&all[c], scale(add(lo, hi), 0.5))
+    };
+    let (a, b) = (middle(0.0), middle(0.7));
+    assert!(len(sub(a, b)) < 0.01, "{a:?} {b:?}");
+}

@@ -354,7 +354,7 @@ masa: ölçekle 1 1.15, 3..4, sek, menteşe=alt
   adam: bin at, üstünde
   ```
 
-  Sıkıştırılmış (meshopt, draco) modeller önce sıkıştırmasız kaydedilmeli; program bunu söyler. Örnek: `examples/binek.kimilti`, `examples/binek.gif`.
+  Meshopt ile sıkıştırılmış modeller (gltfpack, gltf-transform) kendiliğinden açılır. Yazılan `.glb` sıkıştırmasızdır, bu yüzden daha büyüktür ama her motor okur; istersen sonra yeniden sıkıştır: `npx @gltf-transform/cli meshopt in.glb out.glb`. Draco ile sıkıştırılmış olanlar önce sıkıştırmasız kaydedilmeli; program bunu söyler. Örnek: `examples/binek.kimilti`, `examples/binek.gif`.
 
   Yürüyüşler: `yürü` (ayaklar sırayla), `tırıs`/`trot` (çapraz bacaklar birlikte), `koş` (dörtnal; bir an dört ayak da havada). Mesafe ya da `yol` yazılırsa hayvan oraya gider; durarak başlar, durarak biter. Yazılmazsa yerinde bir adım döngüsü olur, oyun motoru için kusursuz döner. Her ayak bastığı yerde kaymadan durur; sırt rampaya ve merdivene göre eğilir (`basamak=` burada da geçerli).
 

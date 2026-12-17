@@ -550,6 +550,10 @@ fn own_bounds(glb: &Glb, nodes: &[Node], i: usize, parent: &M4) -> Option<(V3, V
         // `kipir_shape`: files written before the rename to kımıltı.
         let shape = ex["kimilti_shape"].as_bool() == Some(true)
             || ex["kipir_shape"].as_bool() == Some(true);
+        // Packers put a node's mesh in a nameless node of its own, to keep its size there.
+        let raw = &glb.json["nodes"][c];
+        let moved = nodes[i].mesh.is_none() && cn.mesh.is_some();
+        let shape = shape || moved && raw["name"].is_null() && raw["skin"].is_null();
         if cn.parent == Some(i) && shape {
             if let Some(b) = own_bounds(glb, nodes, c, &m) {
                 acc = Some(match acc {
