@@ -1225,6 +1225,12 @@ fn parse_motion(
                     f.hands = true;
                 }
             }
+            ("hazir" | "ready", None) if stance(&mut m.kind).is_some() => {
+                stance(&mut m.kind).expect("just seen").ready = true;
+            }
+            ("kabza" | "grip", Some(v)) if stance(&mut m.kind).is_some() => {
+                stance(&mut m.kind).expect("just seen").grip = Some(vec3(v)?);
+            }
             ("sol" | "left", None) if face => face_side(&mut m.kind, 0),
             ("sag" | "right", None) if face => face_side(&mut m.kind, 1),
             (_, _) if face => {
@@ -1404,6 +1410,16 @@ fn as_beast(kind: &Kind, parts: &Limbs) -> Result<Option<Kind>, String> {
         doing,
         dir,
     }))))
+}
+
+fn stance(kind: &mut Kind) -> Option<&mut crate::face::Stance> {
+    match kind {
+        Kind::Face(f) => match &mut f.doing {
+            crate::face::FaceDoing::Stance(s) => Some(s),
+            _ => None,
+        },
+        _ => None,
+    }
 }
 
 fn face_side(kind: &mut Kind, side: usize) {

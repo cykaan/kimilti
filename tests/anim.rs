@@ -5551,6 +5551,97 @@ fn clips_go_every_way_facing_ahead() {
 }
 
 #[test]
+fn a_weapon_stays_up_whatever_the_rest_does() {
+    let scene = include_bytes!("../examples/silahli.glb");
+    let head = "figür adam: otomatik\n";
+    let src = format!(
+        "{head}klip dur, döngü\nadam: bekle\nadam: duruş tüfek tufek\n\
+         klip koş, döngü\nadam: koş\nadam: duruş tüfek tufek\n\
+         klip in, döngü\nadam: bekle\nadam: stance rifle tufek, ready\n\
+         klip sol, döngü\nadam: yürü\nadam: duruş tabanca silah, sol\n\
+         klip kalkan, döngü\nadam: yürü\nadam: duruş kılıç-kalkan kilic kalkan\n\
+         klip at\nadam: duruş tüfek tufek\nadam: ateş, 0.2..1.1\n\
+         yön koş, sol\ndönüş dur, sol\ngeçiş dur -> koş\ngeçiş in -> dur\n"
+    );
+    let n = 40;
+    let all = clips(scene, &src, n);
+    let of = |name: &str| {
+        let c = all.iter().find(|c| c.0.trim_end_matches("_loop") == name);
+        c.unwrap_or_else(|| panic!("{name}"))
+    };
+    let k = |b: &str| of("dur").2.iter().position(|x| x == b).unwrap();
+    // Made pointing to +X, like the figure.
+    let points = |m: &[M4], thing: &str, way: V3| norm(m_dir(&m[k(thing)], way));
+    let ahead = [1.0, 0.0, 0.0];
+    // Where each stands in the scene, its nodes being at the origin.
+    let place = |thing: &str| match thing {
+        "kalkan" => [0.3, 0.3, -0.9],
+        _ => [0.0, 0.2, -0.9],
+    };
+    for name in ["dur", "koş", "koş_yan_sol", "dur_koş", "sol"] {
+        let thing = if name == "sol" { "silah" } else { "tufek" };
+        for (i, m) in of(name).3.iter().enumerate() {
+            let off = len(sub(points(m, thing, ahead), ahead));
+            assert!(off < 0.02, "{name} {i}: {off}");
+        }
+    }
+    // Turned on the spot it ends to the left, lowered it points down.
+    let end = points(&of("dur_sol").3[n], "tufek", ahead);
+    assert!(len(sub(end, [0.0, 0.0, -1.0])) < 0.03, "{end:?}");
+    assert!(points(&of("in").3[0], "tufek", ahead)[1] < -0.3);
+    assert!(points(&of("in_dur").3[n], "tufek", ahead)[1].abs() < 0.02);
+    // Both hands keep their place on it.
+    for name in ["koş", "koş_yan_sol"] {
+        let frames = &of(name).3;
+        for side in ["sol", "sag"] {
+            let on = |m: &[M4]| {
+                let back = m_inverse(&m[k("tufek")]).unwrap();
+                let l = m_mul(&back, &m[k(&format!("{side}_alt_kol"))]);
+                // The skeleton's arms end 0.25 along from the elbow.
+                m_point(&l, [0.0, 0.25, 0.0])
+            };
+            let first = on(&frames[0]);
+            for m in frames {
+                assert!(len(sub(on(m), first)) < 0.02, "{name} {side}");
+            }
+        }
+    }
+    // Left-handed the other arm has it; the shield is before the left one.
+    let near = |name: &str, thing: &str, side: &str| {
+        let m = &of(name).3[0];
+        let elbow = m_point(&m[k(&format!("{side}_alt_kol"))], [0.0; 3]);
+        let rest = place(thing);
+        len(sub(m_point(&m[k(thing)], rest), elbow))
+    };
+    assert!(near("kalkan", "kalkan", "sol") < near("kalkan", "kalkan", "sag"));
+    assert!(near("kalkan", "kilic", "sag") < near("kalkan", "kilic", "sol"));
+    // It kicks up as it fires, and is back after that.
+    let high = |i: usize| points(&of("at").3[i], "tufek", ahead)[1];
+    let most = (0..=n).map(high).fold(0.0, f64::max);
+    assert!(
+        (0.05..0.2).contains(&most) && high(0).abs() < 0.01 && high(n).abs() < 0.01,
+        "{most}"
+    );
+
+    let error = |line: &str| {
+        let src = format!("{head}klip a\nadam: bekle, 0..2\n{line}");
+        animate(scene, &src, &Options::default()).err().unwrap()
+    };
+    assert!(error("adam: duruş mızrak").contains("tüfek/rifle"));
+    assert!(error("adam: duruş yumruk silah").contains("tüfek/rifle"));
+    assert!(error("adam: duruş tüfek yok").contains("yok"));
+    assert!(error("adam: duruş tüfek tufek\nadam: duruş yumruk").contains("two duruş"));
+    assert!(error("adam: tut kilic, elde\nadam: duruş kılıç kilic").contains("held already"));
+    let wolf = include_bytes!("../examples/kurt.glb");
+    let four =
+        "figür govde: ön-bacaklar=sol_on_ust sag_on_ust, arka-bacaklar=sol_arka_ust sag_arka_ust";
+    let four = format!("{four}\ngovde: duruş yumruk");
+    let e = animate(wolf, &four, &Options::default());
+    let e = e.err().unwrap();
+    assert!(e.contains("two arms"), "{e}");
+}
+
+#[test]
 fn clips_come_out_of_fbx_files() {
     // The wave of iskelet.glb, written as .fbx twice: packed, Y up; and as text, Z up. Every bone
     // is turned in its own way at rest.

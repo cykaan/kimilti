@@ -562,6 +562,12 @@ impl Plan {
             if end <= m.start {
                 continue; // after the animation ends
             }
+            if let FaceDoing::Stance(s) = &f.doing {
+                let ends = (m.start, end);
+                self.add_stance(glb, (m, f, s), body, ends, zup)
+                    .map_err(at)?;
+                continue;
+            }
             if let FaceDoing::Hand(shape) = f.doing {
                 self.finger_nodes(body, None);
                 let mut none = true;
@@ -631,7 +637,7 @@ impl Plan {
                     head.moods.iter_mut().for_each(|s| s.0.meets(&span));
                     head.moods.push((span, *k));
                 }
-                FaceDoing::Hand(_) | FaceDoing::Watch(_) => {}
+                FaceDoing::Hand(_) | FaceDoing::Watch(_) | FaceDoing::Stance(_) => {}
             }
         }
         self.feel(glb, zup)?;
@@ -1189,7 +1195,7 @@ impl Plan {
                     "surprised, eyeWide",
                 ][k],
             ),
-            FaceDoing::Hand(_) | FaceDoing::Watch(_) => return Ok(()),
+            FaceDoing::Hand(_) | FaceDoing::Watch(_) | FaceDoing::Stance(_) => return Ok(()),
         };
         if ok {
             return Ok(());
@@ -1244,4 +1250,23 @@ fn is_jaw(n: &Node) -> bool {
     let has = |w: &str| ["jaw", "cene", "çene", "mandible"].contains(&w);
     // `jaw.L` and the like are helpers of a face rig, not the jaw itself.
     words.iter().any(|w| has(w)) && rig::side(&words).is_none() && n.mesh.is_none()
+}
+
+impl Plan {
+    /// Closes the fingers of a hand in some way for a while, if it has any.
+    pub(super) fn close_hand(
+        &mut self,
+        body: usize,
+        side: usize,
+        (from, to): (f64, f64),
+        how: &Shape,
+    ) {
+        self.finger_nodes(body, None);
+        let span = Span::new(from, to, 0.22, self.duration);
+        let hands = self.faces.hands.iter_mut();
+        for h in hands.filter(|h| h.body == body && h.fingers.side == side) {
+            h.spans.iter_mut().for_each(|s| s.0.meets(&span));
+            h.spans.push((span, how.clone()));
+        }
+    }
 }

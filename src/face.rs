@@ -27,7 +27,30 @@ pub enum FaceDoing {
     Mood(usize),
     Hand(&'static Shape),
     Watch(Watch),
+    /// How it carries its weapon (`duruş`).
+    Stance(Stance),
 }
+
+/// A weapon kept in hand while the rest of the figure does what it does.
+#[derive(Debug, Clone, PartialEq)]
+pub struct Stance {
+    /// Which one, in `STANCES`.
+    pub kind: usize,
+    /// Lowered, not yet aimed or raised.
+    pub ready: bool,
+    /// The weapon, and for `kılıç-kalkan` the shield.
+    pub things: Vec<String>,
+    /// Where the weapon is held, as it stands in the scene (file axes).
+    pub grip: Option<V3>,
+}
+
+pub const STANCES: [&[&str]; 5] = [
+    &["tabanca", "pistol"],
+    &["tufek", "rifle"],
+    &["kilic", "sword"],
+    &["kilic-kalkan", "sword-shield"],
+    &["yumruk", "fists"],
+];
 
 /// What eyes and head turn to.
 #[derive(Debug, Clone, PartialEq)]
@@ -139,7 +162,7 @@ pub const HALF: Shape = Shape {
     curl: [[38.0, 58.0, 32.0]; 4],
     thumb: THUMB_ROUND,
 };
-const TRIGGER: Shape = Shape {
+pub const TRIGGER: Shape = Shape {
     names: &[],
     curl: [
         [12.0, 40.0, 22.0],
@@ -275,6 +298,30 @@ pub fn parse(verb: &str, args: &[String], whole: &str) -> Option<Result<Face, St
                 }
             };
             face(FaceDoing::Watch(at), None)
+        }
+        "durus" | "stance" => {
+            let kind = args.first().map(|a| fold(a));
+            let kind = STANCES
+                .iter()
+                .position(|s| kind.as_ref().is_some_and(|k| s.contains(&k.as_str())));
+            let things: Vec<String> = args
+                .iter()
+                .skip(1)
+                .map(|a| a.trim_matches('"').into())
+                .collect();
+            let most = [1, 1, 1, 2, 0];
+            match kind {
+                Some(k) if things.len() <= most[k] => face(
+                    FaceDoing::Stance(Stance {
+                        kind: k,
+                        ready: false,
+                        things,
+                        grip: None,
+                    }),
+                    None,
+                ),
+                _ => Err(format!("{verb} takes tabanca/pistol, tüfek/rifle, kılıç/sword, kılıç-kalkan/sword-shield or yumruk/fists, and what is in its hands: {verb} tabanca silah, {verb} kılıç-kalkan kilic kalkan")),
+            }
         }
         "el" | "hand" => {
             let mut hand = None;

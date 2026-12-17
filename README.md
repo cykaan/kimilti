@@ -48,7 +48,7 @@ Measured on 14 December 2026, release build, one 2.3 GHz cloud CPU core:
 | --- | --- |
 | The room above: door, fan, ball, table ([`oda.kpr`](examples/oda.kpr)) | animated in **4 ms**, a 51 KB `.glb` |
 | Same, with the looping GIF preview | **450 ms**, an 84 KB GIF in true colours that opens on any phone |
-| The whole program | **3.0 MB**, one file, nothing else to install |
+| The whole program | **3.1 MB**, one file, nothing else to install |
 | Same input twice | the same bytes, every time |
 
 ## What it moves
@@ -120,6 +120,9 @@ Measured on 14 December 2026, release build, one 2.3 GHz cloud CPU core:
   Feet do not slide; how fast to turn it is written in the clip.
 - **Every way.** `yön yürü koş, hepsi` (`direction walk run, all`) adds the same steps sideways,
   backwards and across, with the chest and the head still facing ahead: for aiming and sword fights.
+- **Weapons in hand.** `adam: duruş tüfek tufek` (`stance rifle`) keeps a weapon up while the rest goes
+  on: pistol, rifle, sword, sword and shield, or fists, aimed or lowered (`hazır`). The barrel stays on
+  its mark while the body sways, both hands on it, also sideways, turning, and in borrowed clips.
 - **Horses and wolves.** Name fore and hind legs in the `figür` line and the same words move a
   beast: `yürü`, `tırıs`, `koş` (walk, trot, gallop), `saldır`, `şahlan`, `ye`, `ulu`, `öl` (bite,
   rear, eat, howl, die). Hooves stay where they land, on ramps and stairs too.
@@ -172,6 +175,8 @@ Measured on 14 December 2026, release build, one 2.3 GHz cloud CPU core:
 ![Turns about on the spot, walks and runs round a curve](examples/donus.gif)
 
 ![Walks sideways, runs backwards, aims while going aside](examples/yonler.gif)
+
+![Raises a rifle and fires, runs aside aiming, walks with sword and shield](examples/silahli.gif)
 
 ![A deer, a pig and a fox play the clips of a wolf](examples/suru.gif)
 
