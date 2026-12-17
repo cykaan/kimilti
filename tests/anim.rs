@@ -3587,7 +3587,11 @@ fn blows_land_on_the_other_figure() {
                 len(sub(fist(i, "Right"), at(i, ":Spine", 1))) - 0.25,
                 "stagger",
             ),
-            _ => (0.0, "fall"),
+            _ => {
+                // Each hand by the shoulder across from it.
+                let off = |a: &str, b: &str| len(sub(fist(i, a), at(i, &format!(":{b}Arm"), 1)));
+                (off("Right", "Left").max(off("Left", "Right")), "fall")
+            }
         };
         assert!(near < 0.25, "{name}: {near}");
         assert_eq!(hit["answer"], what, "{name}");
@@ -3617,6 +3621,14 @@ fn blows_land_on_the_other_figure() {
     ] {
         let got = tell(s).err().unwrap();
         assert!(got.contains(e), "{s}: {got}");
+    }
+    // Nothing to hit with: no hit either.
+    for (verb, part) in [("tekme", "legs"), ("vur", "arms"), ("yere-ser", "arms")] {
+        let boxes = cubes(&[("a", [0.0; 3]), ("b", [1.0, 0.0, 0.0])], false);
+        let got = animate(&boxes, &format!("a: {verb} b"), &opts)
+            .err()
+            .unwrap();
+        assert!(got.contains(part), "{verb}: {got}");
     }
 }
 

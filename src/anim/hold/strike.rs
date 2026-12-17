@@ -46,11 +46,20 @@ impl Plan {
             Kind::Act(b) => (ACTIONS[b.action].names, Some(b)),
             _ => ([""; 2].as_slice(), None),
         };
-        self.add_hit(action.names[1], a, other);
         let misses = DODGES.contains(&answer[0]);
         let end = m.end.unwrap_or(m.start + action.seconds);
         let part = |x: f64| m.start + (end - m.start) * x;
         let who = performer(glb, &self.nodes, body, a, zup)?;
+        if name == "tekme" && who.legs.is_empty() {
+            return Err("to kick someone it needs legs; name them with bacaklar=/legs=".into());
+        }
+        if name != "tekme" && who.arms.is_empty() {
+            return Err(format!(
+                "to {} someone it needs arms; name them with kollar=/arms=",
+                action.names[1]
+            ));
+        }
+        self.add_hit(action.names[1], a, other);
         let frame = |i: usize| {
             let up = self.nodes[i].parent;
             up.map_or(M_ID, |p| rest_world(&self.nodes, p))
@@ -108,9 +117,8 @@ impl Plan {
         }
         let mut short_of = 0.0;
         if name == "tekme" {
-            let Some(l) = who.legs.get(usize::from(!a.left)) else {
-                return Ok(());
-            };
+            let k = usize::from(!a.left).min(who.legs.len() - 1);
+            let l = &who.legs[k];
             // The foot as the table has it, and as far and high as the other's belly.
             let goal = m_point(&there, on(&trunk, 0.12, 0.0));
             let foot = m_point(&self.swept(body, m.start), m_point(&home, l.foot));
@@ -133,7 +141,7 @@ impl Plan {
                 );
                 self.recast(m.line, &p);
             }
-        } else if name != "savur" && !a.limbs.arms.is_empty() {
+        } else if name != "savur" {
             let both = name != "vur" && who.arms.len() > 1;
             let shoulder = |k: usize| m_point(&home, who.arms[k].shoulder);
             let wide = 0.5 * len(sub(shoulder(0), shoulder(who.arms.len() - 1)));
