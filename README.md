@@ -123,6 +123,9 @@ Measured on 14 December 2026, release build, one 2.3 GHz cloud CPU core:
 - **Weapons in hand.** `adam: duruş tüfek tufek` (`stance rifle`) keeps a weapon up while the rest goes
   on: pistol, rifle, sword, sword and shield, or fists, aimed or lowered (`hazır`). The barrel stays on
   its mark while the body sways, both hands on it, also sideways, turning, and in borrowed clips.
+- **Drawn, put away, reloaded.** `silah-çek` (`draw`) gets a pistol from the hip, a rifle from the back, a
+  sword from its side; `kılıfla` (`holster`) puts it back, `kuşan` (`wear`) leaves it there, and `doldur`
+  (`reload`) changes the magazine, also on the run.
 - **Horses and wolves.** Name fore and hind legs in the `figür` line and the same words move a
   beast: `yürü`, `tırıs`, `koş` (walk, trot, gallop), `saldır`, `şahlan`, `ye`, `ulu`, `öl` (bite,
   rear, eat, howl, die). Hooves stay where they land, on ramps and stairs too.
@@ -177,6 +180,8 @@ Measured on 14 December 2026, release build, one 2.3 GHz cloud CPU core:
 ![Walks sideways, runs backwards, aims while going aside](examples/yonler.gif)
 
 ![Raises a rifle and fires, runs aside aiming, walks with sword and shield](examples/silahli.gif)
+
+![Slings the rifle and draws a pistol, changes a magazine, draws sword and shield](examples/kusam.gif)
 
 ![A deer, a pig and a fox play the clips of a wolf](examples/suru.gif)
 

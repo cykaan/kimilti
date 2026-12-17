@@ -1,0 +1,73 @@
+zemin = cyl(1.6, 0.1) | mat("zemin", color=(0.78, 0.78, 0.74)) | move(0, 0, -0.05)
+# Tek parça bir gövde: kolları iki yana açık durur (çoğu hazır karakter gibi), önü +X.
+bacaklar = [tube([(0, y, 0.95), (0.01, y, 0.5), (0, y, 0.1)], r=0.085) | add(box(0.27, 0.12, 0.1), at=(0.06, y, 0.05)) for y in (0.11, -0.11)]
+beden = tube([(0, 0, 0.92), (0, 0, 1.1), (0, 0, 1.36)], r=0.19)
+kollar = revolve([(0, -0.76), (0.035, -0.74), (0.05, -0.7), (0.048, -0.6), (0.056, -0.5), (0.062, -0.45), (0.058, -0.4), (0.06, -0.3), (0.072, -0.2), (0.06, -0.1), (0.06, 0), (0.06, 0.1), (0.072, 0.2), (0.06, 0.3), (0.058, 0.4), (0.062, 0.45), (0.056, 0.5), (0.048, 0.6), (0.05, 0.7), (0.035, 0.74), (0, 0.76)], segs=12) | rot(-90, 0, 0) | move(0, 0, 1.42)
+bas = sphere(0.16) | move(0.01, 0, 1.72)
+boyun = cyl(0.06, 0.2) | move(0, 0, 1.55)
+vucut = beden | add(kollar) | add(boyun) | add(bas) | add(bacaklar[0]) | add(bacaklar[1]) | mat("mavi", color=(0.25, 0.5, 0.85))
+del("beden"); del("kollar"); del("bas"); del("boyun")
+# Silahlar yerde durur; klipler onları ele verir.
+silah = box(0.2, 0.03, 0.045) | add(box(0.045, 0.028, 0.11), at=(-0.07, 0, -0.07)) | mat("demir", color=(0.16, 0.17, 0.2)) | move(0.5, -0.9, 0.2)
+tufek = box(0.34, 0.045, 0.08) | add(box(0.26, 0.04, 0.07), at=(-0.28, 0, -0.03)) | add(box(0.36, 0.022, 0.022), at=(0.34, 0, 0.015)) | add(box(0.035, 0.03, 0.09), at=(-0.12, 0, -0.07)) | mat("demir", color=(0.16, 0.17, 0.2)) | move(0, -0.9, 0.2)
+sarjor = box(0.045, 0.03, 0.16) | mat("pirinc", color=(0.7, 0.55, 0.25)) | move(0.06, -0.9, 0.11)
+kilic = box(0.05, 0.016, 0.78) | add(box(0.18, 0.03, 0.03), at=(0, 0, -0.4)) | add(box(0.03, 0.03, 0.16), at=(0, 0, -0.49)) | mat("celik", color=(0.8, 0.84, 0.9)) | move(0, 0.9, 0.6)
+kalkan = cyl(0.27, 0.04) | rot(0, 90, 0) | mat("kirmizi", color=(0.75, 0.2, 0.18)) | move(0.3, 0.9, 0.3)
+camera("önden", at=(5.2, -3.2, 2.2), target=(0.1, 0, 0.92), fov=24)
+
+--- hareket ---
+# Silahı çekme, kılıfına koyma ve şarjör değiştirme. Tabanca belde, tüfek sırtta, kılıç öbür yanda durur.
+kemik kalca (0,0,0.95) (0,0,1.1)
+kemik govde (0,0,1.1) (0,0,1.5) -> kalca
+kemik kafa (0,0,1.58) (0,0,1.85) -> govde
+kemik sol_ust_bacak (0,0.11,0.9) (0.01,0.11,0.5) -> kalca
+kemik sol_alt_bacak (0.01,0.11,0.5) (0,0.11,0.1) -> sol_ust_bacak
+kemik sol_ayak (0,0.11,0.1) (0.2,0.11,0.04) -> sol_alt_bacak
+kemik sol_ust_kol (0,0.2,1.42) (0,0.45,1.42) -> govde
+kemik sol_alt_kol (0,0.45,1.42) (0,0.7,1.42) -> sol_ust_kol
+kemik sag_ust_bacak (0,-0.11,0.9) (0.01,-0.11,0.5) -> kalca
+kemik sag_alt_bacak (0.01,-0.11,0.5) (0,-0.11,0.1) -> sag_ust_bacak
+kemik sag_ayak (0,-0.11,0.1) (0.2,-0.11,0.04) -> sag_alt_bacak
+kemik sag_ust_kol (0,-0.2,1.42) (0,-0.45,1.42) -> govde
+kemik sag_alt_kol (0,-0.45,1.42) (0,-0.7,1.42) -> sag_ust_kol
+deri vucut: kalca govde kafa sol_ust_bacak sol_alt_bacak sol_ayak sol_ust_kol sol_alt_kol sag_ust_bacak sag_alt_bacak sag_ayak sag_ust_kol sag_alt_kol
+
+figür adam: otomatik
+
+klip yürü_tüfek_sırtta, döngü
+adam: yürü
+adam: kuşan tüfek tufek sarjor
+
+klip tabanca_çek
+süre 1.2
+adam: bekle
+adam: silah-çek tabanca silah, 0.2..0.8
+
+klip tüfek_çek
+süre 1.5
+adam: bekle
+adam: silah-çek tüfek tufek sarjor, 0.2..1.2
+
+klip kılıç_kalkan_çek
+süre 1.5
+adam: bekle
+adam: silah-çek kılıç-kalkan kilic kalkan, 0.2..1.2
+
+klip şarjör_değiştir
+süre 2.2
+adam: bekle
+adam: duruş tüfek tufek sarjor
+adam: doldur, 0.1..2
+
+klip koşarken_doldur, döngü
+süre 2.1
+adam: koş
+adam: duruş tüfek tufek sarjor
+adam: doldur, 0.1..2
+
+# Tüfeği sırtına koyar, belinden tabancayı çeker.
+klip silah_değiştir
+süre 2.6
+adam: bekle
+adam: kılıfla tüfek tufek sarjor, 0.2..1.2
+adam: silah-çek tabanca silah, 1.3..1.9

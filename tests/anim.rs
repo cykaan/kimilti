@@ -5642,6 +5642,80 @@ fn a_weapon_stays_up_whatever_the_rest_does() {
 }
 
 #[test]
+fn weapons_are_drawn_and_put_back() {
+    let scene = include_bytes!("../examples/kusam.glb");
+    let head = "figür adam: otomatik\n";
+    let src = format!(
+        "{head}klip sırtta, döngü\nadam: yürü\nadam: kuşan tüfek tufek sarjor\n\
+         klip tut, döngü\nadam: bekle\nadam: duruş tüfek tufek sarjor\n\
+         klip çek\nsüre 1.5\nadam: bekle\nadam: silah-çek tüfek tufek sarjor, 0.2..1.2\n\
+         klip koy\nsüre 1.5\nadam: bekle\nadam: holster rifle tufek sarjor, 0.2..1.2\n\
+         klip iki\nsüre 3\nadam: bekle\nadam: draw pistol silah, 0.2..0.8\n\
+         adam: kılıfla tabanca silah, 1.6..2.2\n\
+         klip doldur\nsüre 2\nadam: bekle\nadam: duruş tüfek tufek sarjor\nadam: doldur, 0..2\n"
+    );
+    let n = 120;
+    let all = clips(scene, &src, n);
+    let of = |name: &str| {
+        let c = all.iter().find(|c| c.0.trim_end_matches("_loop") == name);
+        c.unwrap_or_else(|| panic!("{name}"))
+    };
+    let k = |b: &str| of("çek").2.iter().position(|x| x == b).unwrap();
+    // Where they stand in the scene.
+    let mid = |m: &[M4], thing: &str| {
+        let at = match thing {
+            "silah" => [0.43, 0.13, 0.9],
+            "sarjor" => [0.06, 0.11, 0.9],
+            _ => [-0.1, 0.2, 0.9],
+        };
+        m_point(&m[k(thing)], at)
+    };
+    let near = |a: V3, b: V3| len(sub(a, b));
+    let (worn, held) = (&of("sırtta").3, &of("tut").3[0]);
+    // On the back it goes along with the walk, behind the body, pointing down.
+    let way = |m: &[M4]| norm(m_dir(&m[k("tufek")], [1.0, 0.0, 0.0]));
+    for m in worn {
+        assert!(mid(m, "tufek")[0] < -0.1 && way(m)[1] < -0.6);
+    }
+    // Drawn, it is where the stance has it; put back, where it was.
+    let (draw, stow) = (&of("çek").3, &of("koy").3);
+    assert!(near(mid(&draw[n], "tufek"), mid(held, "tufek")) < 0.01);
+    assert!(near(mid(&stow[0], "tufek"), mid(held, "tufek")) < 0.01);
+    assert!(near(mid(&draw[0], "tufek"), mid(&stow[n], "tufek")) < 0.01);
+    assert!(mid(&draw[0], "tufek")[0] < -0.1);
+    // And nothing jumps on the way: no more than 5 m/s.
+    for (name, long) in [("çek", 1.5), ("koy", 1.5), ("iki", 3.0), ("doldur", 2.0)] {
+        for thing in ["tufek", "sarjor", "silah"] {
+            for (i, w) in of(name).3.windows(2).enumerate() {
+                let d = near(mid(&w[0], thing), mid(&w[1], thing)) * n as f64 / long;
+                assert!(d < 5.0, "{name} {thing} {i}: {d}");
+            }
+        }
+    }
+    let two = &of("iki").3;
+    assert!(near(mid(&two[0], "silah"), mid(&two[n], "silah")) < 0.01);
+    assert!(mid(&two[n / 2], "silah")[1] > mid(&two[0], "silah")[1] + 0.3);
+    // The magazine leaves the gun and comes back to it.
+    let off = |m: &[M4]| {
+        let back = m_inverse(&m[k("tufek")]).unwrap();
+        len(sub(m_point(&back, mid(m, "sarjor")), [0.06, 0.11, 0.9]))
+    };
+    let load = &of("doldur").3;
+    assert!(off(&load[0]) < 1e-3 && off(&load[n]) < 1e-3 && off(&load[n / 2]) > 0.25);
+    assert!(draw.iter().chain(worn).all(|m| off(m) < 0.02));
+
+    let error = |line: &str| {
+        let src = format!("{head}klip a\nadam: bekle, 0..3\n{line}");
+        animate(scene, &src, &Options::default()).err().unwrap()
+    };
+    assert!(error("adam: doldur").contains("in hand"));
+    assert!(error("adam: silah-çek tabanca").contains("name of the weapon"));
+    assert!(error("adam: duruş kılıç kilic\nadam: doldur").contains("in hand"));
+    let twice = "adam: silah-çek tabanca silah, 0..1\nadam: silah-çek tabanca silah, 2..3";
+    assert!(error(twice).contains("take turns"));
+}
+
+#[test]
 fn clips_come_out_of_fbx_files() {
     // The wave of iskelet.glb, written as .fbx twice: packed, Y up; and as text, Z up. Every bone
     // is turned in its own way at rest.

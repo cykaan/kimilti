@@ -446,6 +446,28 @@ masa: ölçekle 1 1.15, 3..4, sek, menteşe=alt
 
   Böyle bir klipten `yön`, `dönüş` ve `geçiş` ile yapılan klipler de silahı tutar. Örnek: `examples/silahli.kimilti`, `examples/silahli.gif`.
   *In English:* `adam: stance rifle tufek` keeps the weapon in hand and aimed over whatever else the clip does; `ready` lowers it, `left` swaps hands, `grip=(x,y,z)` says where it is held.
+- Silah çekme ve şarjör: `silah-çek` silahı karakterin üstünden alıp eline getirir, `kılıfla` geri koyar, `kuşan` üstünde taşır. Silahlar `duruş` satırındaki gibi yazılır.
+
+  ```
+  klip silah_değiştir
+  adam: bekle
+  adam: kılıfla tüfek tufek sarjor, 0.2..1.2
+  adam: silah-çek tabanca silah, 1.3..1.9
+  ```
+
+  | Satır | İngilizcesi | Ne yapar |
+  |---|---|---|
+  | `kuşan tüfek tufek` | `wear rifle tufek` | silah klip boyunca üstünde durur, kolları serbesttir |
+  | `silah-çek tüfek tufek, 0.2..1.2` | `draw rifle tufek` | o ana kadar üstünde, sonra elinde ve nişanda (`hazır` ile indirilmiş) |
+  | `kılıfla tüfek tufek, 0.2..1.2` | `holster rifle tufek` | elindeki silahı yerine koyar |
+  | `doldur, 1..3` | `reload` | öbür eliyle şarjörü çıkarır, belinden yenisini takar |
+
+  Tabanca sağ kalçada, tüfek sırtta, kılıç sol kalçada, kalkan sırtta durur; `sol` yazılırsa yerleri de yer değiştirir. Yerleri karakterin bedenine göre bulunur. Süre yazılmazsa çekme 0.6-1 saniye, doldurma 1.9 saniye sürer. Birini çekip başkasını kılıflamak aynı klipte olur; yürürken ve koşarken de çalışır.
+
+  Şarjör ayrı bir parçaysa silahın adından sonra yaz: `duruş tüfek tufek sarjor`. Sahnede silaha takılı yerinde durmalıdır; silahla birlikte gider, `doldur` sırasında ele geçer. Şarjör parçası yoksa el aynı hareketi boş yapar. Silaha `bağla` ile bağlı bir şarjörü `doldur sarjor` ile de söyleyebilirsin.
+
+  Örnek: `examples/kusam.kimilti`, `examples/kusam.gif`.
+  *In English:* `draw` takes a weapon from the body into its stance, `holster` puts it back, `wear` keeps it there, `reload` changes the magazine.
 - Geçiş klipleri: bir klipten ötekine sıçramadan geçmek için tek satır yeter.
 
   ```text

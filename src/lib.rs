@@ -628,6 +628,11 @@ for Sculta (and older Forma) files, else the file's own. Every motion is relativ
                                lowered) over whatever else the clip does: bekle, yürü, koş, oyna. THING is in hand all
                                through the clip. ateş kicks it back; savur, vur... borrow the arms for their time.
                                yön, dönüş and geçiş of such a clip keep it
+  <figure>: silah-çek|draw <as duruş>, 0.2..0.8   takes it from the body (pistol: hip, rifle: back, sword: other side,
+                               shield: back) into that stance, where it stays; on the body until then. kılıfla|holster
+                               the other way round; kuşan|wear: on the body all the time. One may follow the other
+  <figure>: doldur|reload [MAGAZINE] [, 1..3]   changes the magazine of the gun in hand. MAGAZINE may also follow the
+                               gun's name in duruş, silah-çek...: duruş tüfek tufek sarjor; it goes with the gun
   yön|direction <clip> [clip...], sol|left sağ|right geri|back sol-ön|front-left sağ-ön|front-right
                                sol-geri|back-left sağ-geri|back-right, or hepsi|all   the steps of a looping walk or run
                                (in place, going ahead) the other way, chest and head still facing ahead: clip_yan_sol

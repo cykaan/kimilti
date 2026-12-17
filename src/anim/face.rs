@@ -640,6 +640,7 @@ impl Plan {
                 FaceDoing::Hand(_) | FaceDoing::Watch(_) | FaceDoing::Stance(_) => {}
             }
         }
+        self.ready_gear();
         self.feel(glb, zup)?;
         for h in 0..self.faces.heads.len() {
             self.follow_with_eyes(h);

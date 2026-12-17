@@ -4,12 +4,14 @@
 //! worked out as ever; then the arms go where the weapon is, which stays level and points ahead
 //! while the body sways under it.
 
+mod gear;
+
 use super::around::{look, put, yaw};
 use super::between::{carry, moves, set, settle, tips, worlds, Goals};
 use super::borrow::{ease, knee, measure, Grasp, Measured};
 use super::{to_file, Plan, Seg};
 use crate::act::ACTIONS;
-use crate::face::{self, Face, Shape, Stance};
+use crate::face::{self, Doing, Face, Shape, Stance};
 use crate::glb::{Glb, Node};
 use crate::lang::{Kind, Motion};
 use crate::math::*;
@@ -191,6 +193,9 @@ struct Thing {
     up: V3,
     /// How far from there it goes on ahead.
     ahead: f64,
+    /// Half of how much it measures from side to side, and up and down.
+    thick: f64,
+    wide: f64,
 }
 
 /// A stance of one of the clip's figures.
@@ -209,6 +214,14 @@ pub(super) struct Carried {
     shots: Vec<f64>,
     /// The arms do something else meanwhile.
     busy: Vec<Busy>,
+    /// It only hangs on the body.
+    worn_only: bool,
+    /// Where, for each thing; and when it is drawn (or else put back).
+    worn: Vec<gear::Worn>,
+    events: Vec<(f64, f64, bool)>,
+    reloads: Vec<(f64, f64)>,
+    /// Where the spare magazines are at rest.
+    belt: V3,
 }
 
 #[derive(Debug, Clone)]
@@ -246,7 +259,7 @@ impl Carried {
     }
 
     fn whole(&self) -> bool {
-        self.from <= 1e-6 && self.to >= self.long - 1e-6
+        self.from <= 1e-6 && self.to >= self.long - 1e-6 && self.events.is_empty()
     }
 }
 
@@ -272,7 +285,27 @@ struct Goal {
 /// Where hands and things go at one moment.
 struct Aim {
     hands: [Goal; 2],
-    things: Vec<(usize, M4)>,
+    /// How much the arms go there.
+    reach: [f64; 2],
+    things: Vec<Put>,
+}
+
+/// Where a thing goes.
+struct Put {
+    node: usize,
+    place: M4,
+    by: By,
+    /// How much of what a short arm lacks to it is made up for: all of it as it is taken.
+    slack: f64,
+}
+
+/// What it goes with.
+#[derive(Clone, Copy)]
+enum By {
+    Hand(usize),
+    Body,
+    /// The weapon it is a part of, from where that one is meant to be.
+    Gun(usize, M4),
 }
 
 /// Corners of a thing's meshes in the scene, as it rests.
@@ -343,10 +376,11 @@ impl Thing {
             false => (over_, l2, h2),
         };
         let third = norm(cross(way, over_));
-        let mid3 = {
+        let (mid3, thick) = {
             let a = all.iter().map(|p| dot(*p, third));
             let lo = a.clone().fold(f64::MAX, f64::min);
-            0.5 * (lo + a.fold(f64::MIN, f64::max))
+            let hi = a.fold(f64::MIN, f64::max);
+            (0.5 * (lo + hi), 0.5 * (hi - lo))
         };
         let place = |a: f64, b: f64| add(add(scale(way, a), scale(over_, b)), scale(third, mid3));
         // Where its rear is: a gun's handle hangs down there, a sword is held by its lower end.
@@ -386,6 +420,8 @@ impl Thing {
             way: way_,
             up: over_,
             ahead: tip - dot(grip, way_),
+            thick,
+            wide: 0.5 * high,
         })
     }
 
@@ -420,6 +456,7 @@ impl Thing {
             true => norm(flat),
             false => norm(cross(way, [way[1], way[2], way[0]])),
         };
+        let side = norm(cross(way, up));
         Some(Thing {
             node,
             rest,
@@ -427,6 +464,29 @@ impl Thing {
             way,
             up,
             ahead: 2.0 * half,
+            thick: half,
+            wide: all
+                .iter()
+                .map(|p| dot(sub(*p, mid), side).abs())
+                .fold(0.0, f64::max),
+        })
+    }
+
+    /// A magazine: its lowest point is where the hand has it.
+    fn magazine((node, rest): (usize, M4), all: &[V3], gun: Option<&Thing>) -> Option<Thing> {
+        let up = gun.map_or([0.0, 1.0, 0.0], |g| g.up);
+        let n = all.len().max(1) as f64;
+        let mid = scale(all.iter().fold([0.0; 3], |s, p| add(s, *p)), 1.0 / n);
+        let low = all.iter().map(|p| dot(*p, up)).min_by(f64::total_cmp)?;
+        Some(Thing {
+            node,
+            rest,
+            grip: add(mid, scale(up, low - dot(mid, up))),
+            way: gun.map_or([1.0, 0.0, 0.0], |g| g.way),
+            up,
+            ahead: 0.0,
+            thick: 0.0,
+            wide: 0.0,
         })
     }
 
@@ -479,19 +539,51 @@ impl Plan {
             let all = points(glb, nodes, &b.rest, i);
             let grip = s.grip.map(|g| to_file(g, zup));
             let one = match k {
+                0 if s.doing == Doing::Reload => Thing::magazine((i, b.rest[i]), &all, None),
+                1 if s.kind <= 1 => Thing::magazine((i, b.rest[i]), &all, things.first()),
                 0 => Thing::weapon((i, b.rest[i]), &all, (s.kind, grip), b.front),
                 _ => Thing::shield((i, b.rest[i]), &all, b.front),
             };
             things.push(one.ok_or(format!("'{name}' has no shape to take hold of"))?);
         }
-        for (k, shape) in shapes(s.kind).into_iter().enumerate() {
-            let side = if (k == 0) != left { 1 } else { 0 };
-            self.close_hand(body, side, (from, to), shape);
+        if s.doing == Doing::Reload {
+            return self.add_reload(body, (from, to), things.pop());
         }
-        let over = self
-            .stances
-            .iter()
-            .any(|o| o.body == body && o.from < to - 1e-6 && from < o.to - 1e-6);
+        let moves = matches!(s.doing, Doing::Draw | Doing::Stow);
+        if moves && m.start >= self.duration {
+            return Ok(());
+        }
+        let nodes_of = |t: &[Thing]| t.iter().map(|t| t.node).collect::<Vec<_>>();
+        let mine = nodes_of(&things);
+        if moves {
+            // Drawn and put back in one clip: the same weapon.
+            let event = (from, m.end.unwrap_or(to), s.doing == Doing::Draw);
+            let same = self
+                .stances
+                .iter_mut()
+                .find(|o| o.body == body && !o.events.is_empty() && nodes_of(&o.things) == mine);
+            if let Some(o) = same {
+                let after = o.events.iter().all(|e| e.1 <= event.0 + 1e-6);
+                let turns = o.events.last().is_some_and(|e| e.2 != event.2);
+                if !after || !turns || o.kind != s.kind {
+                    return Err(
+                        "silah-çek/draw and kılıfla/holster take turns, one after the other".into(),
+                    );
+                }
+                o.events.push(event);
+                o.ready |= s.ready;
+                return Ok(());
+            }
+        }
+        if s.kind == 4 && s.doing != Doing::Keep {
+            return Err("fists are always at hand; write duruş yumruk".into());
+        }
+        let keeps = s.doing == Doing::Keep;
+        let over = keeps
+            && self.stances.iter().any(|o| {
+                let keeps = o.events.is_empty() && !o.worn_only;
+                keeps && o.body == body && o.from < to - 1e-6 && from < o.to - 1e-6
+            });
         if over {
             return Err(
                 "two duruş/stance lines at once; give each its time: duruş tüfek, hazır, 0..1"
@@ -499,6 +591,15 @@ impl Plan {
             );
         }
         let (shots, busy) = self.arm_moves(body);
+        let nodes = &self.nodes[..real];
+        let worn = match keeps {
+            true => Vec::new(),
+            false => gear::places(glb, nodes, &b, (s.kind, left, &things)),
+        };
+        let belt = match s.kind <= 1 {
+            true => gear::belt(glb, nodes, &b, left),
+            false => [0.0; 3],
+        };
         self.stances.push(Carried {
             figure: (m.node.clone(), f.limbs.clone()),
             body,
@@ -506,11 +607,20 @@ impl Plan {
             ready: s.ready,
             left,
             things,
-            from,
-            to,
+            from: if keeps { from } else { 0.0 },
+            to: if keeps { to } else { self.duration },
             long: self.duration,
             shots,
             busy,
+            worn_only: s.doing == Doing::Wear,
+            worn,
+            events: if moves {
+                vec![(from, m.end.unwrap_or(to), s.doing == Doing::Draw)]
+            } else {
+                Vec::new()
+            },
+            reloads: Vec::new(),
+            belt,
         });
         Ok(())
     }
@@ -590,10 +700,16 @@ impl Plan {
             .collect();
         let sharp = all.iter().flat_map(|(s, _)| {
             let kicks = s.shots.iter().flat_map(|t| [*t, t + 0.04]);
-            kicks.chain([s.from, s.from + EASE, s.to, s.to + EASE])
+            let ends = [s.from, s.from + EASE, s.to, s.to + EASE];
+            kicks.chain(ends).chain(s.gear_times()).collect::<Vec<_>>()
         });
         // A blade goes straight from key to key while the hand swings round: more of them.
-        let swings = all.iter().flat_map(|(s, _)| &s.busy).flat_map(|b| {
+        let fast = all.iter().flat_map(|(s, _)| {
+            let busy = s.busy.iter().map(|b| (b.0, b.1));
+            let gear = s.events.iter().map(|e| (e.0, e.1));
+            busy.chain(gear).chain(s.reloads.iter().copied())
+        });
+        let swings = fast.flat_map(|b| {
             let n = ((b.1 - b.0) * self.fps * 4.0).ceil().clamp(1.0, 4000.0) as usize;
             (0..=n).map(move |k| b.0 + (b.1 - b.0) * k as f64 / n as f64)
         });
@@ -618,13 +734,26 @@ impl Plan {
             let (name, limbs) = &mine[0].0.figure;
             let m = measure(glb, &nodes, name, limbs)?;
             let held = self.in_hand(body, real);
-            let share = |s: &(Carried, [f64; 2]), t: f64| {
+            let part = |s: &(Carried, [f64; 2]), t: f64| {
                 let u = ease(t / self.duration.max(1e-9));
                 s.0.weight(t) * (s.1[0] + (s.1[1] - s.1[0]) * u)
             };
+            let share = |s: &(Carried, [f64; 2]), t: f64| {
+                // What is drawn gives way to a duruş line.
+                let told = mine
+                    .iter()
+                    .filter(|o| made.is_none() && o.0.worn.is_empty());
+                let told = told.map(|o| part(o, t)).fold(0.0, f64::max);
+                part(s, t)
+                    * if s.0.events.is_empty() {
+                        1.0
+                    } else {
+                        1.0 - told
+                    }
+            };
             if own {
                 self.stand(&nodes, &mut local, &m, (&times, round), &|t| {
-                    let all = mine.iter().map(|s| (&s.0, share(s, t)));
+                    let all = mine.iter().map(|s| (&s.0, share(s, t) * s.0.state(t).up));
                     all.filter(|x| x.1 > 0.0).collect()
                 });
             }
@@ -688,11 +817,15 @@ impl Plan {
         let side = cross(m.front, [0.0, 1.0, 0.0]);
         let mut goals: Vec<Goals> = vec![Vec::new(); m.legs.len()];
         for (k, l) in local.iter_mut().enumerate() {
+            let whole: f64 = each[k].iter().map(|s| s.1).sum();
+            // As if all the way in it; how far it is comes on top.
             let sum = |f: &dyn Fn(&Carried, &Table) -> f64| -> f64 {
                 let all = each[k].iter();
-                all.map(|(s, w)| w * f(s, &table(s.kind, s.ready))).sum()
+                let all: f64 = all.map(|(s, w)| w * f(s, &table(s.kind, s.ready))).sum();
+                all / whole.max(1e-9)
             };
-            let turn = sum(&|s, t| if s.left { -t.turn } else { t.turn });
+            let whole = whole.min(1.0);
+            let turn = whole * sum(&|s, t| if s.left { -t.turn } else { t.turn });
             if m.spine > 0 {
                 look(nodes, l, &m.upper[..m.spine], turn, QI);
                 look(nodes, l, &m.upper[m.spine..], -turn, QI);
@@ -723,10 +856,16 @@ impl Plan {
                     scale(m.front, 0.5 * sign * more),
                     scale(side, -0.5 * sign * wider),
                 );
-                goal.push((add(at[k][i], scale(go, m.high)), yaw(sign * out)));
+                // Into it step by step, the one in front first.
+                let late = if want * sign < 0.0 { 0.5 } else { 0.0 };
+                let u = ((whole - late) / 0.5).clamp(0.0, 1.0);
+                let lift = 0.07 * len(go).min(0.5) / 0.1 * (std::f64::consts::PI * u).sin();
+                let lift = if u < 1.0 { lift.min(0.07) } else { 0.0 };
+                let go = add(scale(go, ease(u)), [0.0, lift, 0.0]);
+                goal.push((add(at[k][i], scale(go, m.high)), yaw(sign * out * ease(u))));
             }
             if still && tall {
-                let low = sum(&|_, _| 0.01 + 0.1 * more.abs().min(0.5));
+                let low = whole * sum(&|_, _| 0.01 + 0.1 * more.abs().min(0.5));
                 put(nodes, l, m, &m_trs([0.0, -low * m.high, 0.0], QI, [1.0; 3]));
             }
         }
@@ -793,8 +932,14 @@ fn headings(
 }
 
 /// Where a stance has the hands and what is in them.
-fn aim(s: &Carried, m: &Measured, (mid, faces): (V3, Q), long: f64, kick: f64) -> Aim {
-    let t = table(s.kind, s.ready);
+fn aim(
+    s: &Carried,
+    m: &Measured,
+    (mid, faces): (V3, Q),
+    (long, t): (f64, f64),
+    world: &[M4],
+) -> Aim {
+    let table = table(s.kind, s.ready);
     let front = q_rot(faces, m.front);
     let right = scale(
         norm(cross(front, [0.0, 1.0, 0.0])),
@@ -806,21 +951,59 @@ fn aim(s: &Carried, m: &Measured, (mid, faces): (V3, Q), long: f64, kick: f64) -
             [0.0, v[2], 0.0],
         )
     };
+    let state = s.state(t);
+    // What goes with the body, from where it is at rest.
+    let since = |on: usize| m_mul(&world[on], &m_inverse(&m.rest[on]).unwrap_or(M_ID));
     // Kicked back and up.
+    let kick = s.kick(t);
     let jump = [10.0, 5.0, 0.0, 0.0, 0.0][s.kind] * kick;
-    let up_ = q_axis_angle(right, jump);
-    let dir = |v: V3| q_rot(up_, see(v));
-    let back = scale(front, -0.07 * long * kick);
-    let grip = add(add(mid, scale(see(t.right.at), long)), back);
+    let mut turn = q_axis_angle(right, jump);
+    let mut shift = scale(front, -0.07 * long * kick);
+    let change = s.change(t);
+    if let Some(u) = change {
+        // Brought in, muzzle up and the magazine to the other hand.
+        let w = gear::tilt(u);
+        let side = q_lerp(QI, turn_to([0.0, 1.0, 0.0], right), 0.3 * w);
+        turn = q_mul(side, q_mul(q_axis_angle(right, 16.0 * w), turn));
+        let by = if s.kind == 0 {
+            [-0.28, 0.02, -0.14]
+        } else {
+            [-0.06, 0.06, -0.16]
+        };
+        shift = add(shift, scale(see(by), long * w));
+    }
+    let dir = |v: V3| q_rot(turn, see(v));
+    let held = add(add(mid, scale(see(table.right.at), long)), shift);
+    let (way, up) = (norm(dir(table.way)), norm(dir(table.up)));
+    // On its way from the body it goes out first, then round to where it is held.
+    let drawn = |k: usize, at: V3, (way, up): (V3, V3)| -> (V3, V3, V3, Q) {
+        let x = state.up;
+        let Some(w) = s.worn.get(k).filter(|_| x < 1.0) else {
+            return (at, way, up, QI);
+        };
+        let now = since(w.on);
+        let (from, way0, up0) = (
+            m_point(&now, w.grip),
+            norm(m_dir(&now, w.way)),
+            norm(m_dir(&now, w.up)),
+        );
+        let via = add(from, scale(see(w.off), long));
+        let p = lerp(lerp(from, via, x), lerp(via, at, x), x);
+        let x = ease((x - 0.12) / 0.88);
+        let by = square((way, up), (see(w.by.0), see(w.by.1)));
+        let back = square((way, up), (way0, up0));
+        let q = q_lerp(q_lerp(back, by, x), q_lerp(by, QI, x), x);
+        (p, q_rot(q, way), q_rot(q, up), q)
+    };
+    let (grip, way, up, q) = drawn(0, held, (way, up));
+    let turned = |v: V3| q_rot(q, dir(v));
     let mut things = Vec::new();
-    let mut support = add(add(mid, scale(see(t.left.at), long)), back);
-    let mut left = (dir(t.left.along), dir(t.left.palm));
+    let mut support = add(add(mid, scale(see(table.left.at), long)), shift);
+    let mut left = (dir(table.left.along), dir(table.left.palm));
     if s.kind == 0 {
         // The other hand round the first.
         support = add(grip, scale(see([0.03, -0.05, -0.05]), long));
     }
-    let way = norm(dir(t.way));
-    let up = norm(dir(t.up));
     if s.kind == 1 {
         // Under the barrel, as far out as the arm goes and the rifle is long.
         let arm = &m.arms[usize::from(s.left)];
@@ -835,18 +1018,104 @@ fn aim(s: &Carried, m: &Measured, (mid, faces): (V3, Q), long: f64, kick: f64) -
         support = add(at(far), scale(up, -0.02 * long));
         left = (add(scale(right, 0.8), scale(way, 0.5)), up);
     }
+    let (r, l) = (usize::from(!s.left), usize::from(s.left));
+    let by = |side: usize| if state.held { By::Hand(side) } else { By::Body };
+    let slack = 1.0 - ease(state.up / 0.5);
+    let mut elbows = [table.right.elbow, table.left.elbow];
+    for (k, elbow) in elbows.iter_mut().enumerate() {
+        if let Some(w) = s.worn.get(k).filter(|_| k == 0 || s.kind == 3) {
+            *elbow = lerp(w.elbow, *elbow, state.up);
+        }
+    }
     for (k, thing) in s.things.iter().enumerate() {
+        let worn = || {
+            let w = s.worn.get(k)?;
+            Some(m_mul(&since(w.on), &thing.placed(w.grip, (w.way, w.up))))
+        };
         things.push(match k {
-            0 => (thing.node, thing.placed(grip, (way, up))),
+            0 => Put {
+                node: thing.node,
+                place: if state.held {
+                    thing.placed(grip, (way, up))
+                } else {
+                    worn().unwrap_or(thing.rest)
+                },
+                by: by(r),
+                slack,
+            },
+            _ if s.kind <= 1 => {
+                let gun = &s.things[0];
+                let at = match state.held {
+                    true => gun.placed(grip, (way, up)),
+                    false => things.first().map_or(M_ID, |p: &Put| p.place),
+                };
+                let on = m_mul(
+                    &m_mul(&at, &m_inverse(&gun.rest).unwrap_or(M_ID)),
+                    &thing.rest,
+                );
+                Put {
+                    node: thing.node,
+                    place: on,
+                    by: By::Gun(gun.node, at),
+                    slack: 0.0,
+                }
+            }
             _ => {
-                let out = add(scale(front, 1.0), scale(right, -0.15));
+                let out = norm(add(scale(front, 1.0), scale(right, -0.15)));
                 // Clear of the knuckles.
-                let hand = m.arms[usize::from(s.left)].hand.is_some();
-                let clear = if hand { 0.12 } else { 0.06 };
+                let clear = if m.arms[l].hand.is_some() { 0.12 } else { 0.06 };
+                let up = [0.0, 1.0, 0.0];
                 let at = add(support, scale(front, clear * long));
-                (thing.node, thing.placed(at, (norm(out), [0.0, 1.0, 0.0])))
+                let (at, out, up, q) = drawn(1, at, (out, up));
+                support = sub(at, scale(q_rot(q, front), clear * long));
+                // On the back it is taken by its rim.
+                let rim = scale(q_rot(q, right), (1.0 - state.up) * thing.wide);
+                support = add(support, rim);
+                left = (q_rot(q, left.0), q_rot(q, left.1));
+                Put {
+                    node: thing.node,
+                    place: if state.held {
+                        thing.placed(at, (out, up))
+                    } else {
+                        worn().unwrap_or(thing.rest)
+                    },
+                    by: by(l),
+                    slack,
+                }
             }
         });
+    }
+    if let Some(u) = change {
+        // The end of the magazine, or of the handle, or where one would be.
+        let gun = s.things.first().map(|g| {
+            let now = m_mul(
+                &g.placed(grip, (way, up)),
+                &m_inverse(&g.rest).unwrap_or(M_ID),
+            );
+            (now, g)
+        });
+        let end = match (&gun, s.things.get(1)) {
+            (Some((now, _)), Some(mag)) => m_point(now, mag.grip),
+            (Some((_, g)), None) if s.kind == 0 => add(grip, scale(up, -0.8 * g.wide)),
+            (Some((_, g)), None) => add(
+                add(grip, scale(way, 0.24 * g.ahead)),
+                scale(up, -0.9 * g.wide),
+            ),
+            _ => add(grip, scale(up, -0.12 * long)),
+        };
+        let belt = m_point(&since(m.body), s.belt);
+        let at = gear::fetch(u, support, end, scale(up, -0.2 * long), belt);
+        if let (true, Some(p)) = (gear::out(u), things.get_mut(1)) {
+            p.place = m_mul(&m_trs(sub(at, end), QI, [1.0; 3]), &p.place);
+            p.by = By::Hand(l);
+        }
+        support = at;
+        let w = gear::tilt(u);
+        let cup = (add(scale(right, 0.8), scale(way, 0.5)), up);
+        left = (
+            lerp(norm(left.0), norm(cup.0), w),
+            lerp(norm(left.1), cup.1, w),
+        );
     }
     let hand = |g: &Grasp, at: V3, (along, palm): (V3, V3), elbow: V3| {
         let turn = match g.hand {
@@ -859,16 +1128,17 @@ fn aim(s: &Carried, m: &Measured, (mid, faces): (V3, Q), long: f64, kick: f64) -
             elbow: norm(see(elbow)),
         }
     };
-    let (r, l) = (usize::from(!s.left), usize::from(s.left));
     let a = hand(
         &m.arms[r],
         grip,
-        (dir(t.right.along), dir(t.right.palm)),
-        t.right.elbow,
+        (turned(table.right.along), turned(table.right.palm)),
+        elbows[0],
     );
-    let b = hand(&m.arms[l], support, left, t.left.elbow);
+    let b = hand(&m.arms[l], support, left, elbows[1]);
+    let w = state.arms;
     Aim {
         hands: if s.left { [a, b] } else { [b, a] },
+        reach: if s.left { w } else { [w[1], w[0]] },
         things,
     }
 }
@@ -885,8 +1155,7 @@ fn arms(
     (t, faces): (f64, f64),
     all: &[(&Carried, f64)],
 ) {
-    let sum: f64 = all.iter().map(|s| s.1).sum();
-    if sum <= 1e-6 {
+    if all.is_empty() {
         return;
     }
     let world = worlds(nodes, local);
@@ -896,71 +1165,81 @@ fn arms(
     let mid = scale(add(top(&m.arms[0]), top(&m.arms[1])), 0.5);
     let reach = |g: &Grasp| len(sub(g.mid, g.top)) + len(sub(g.tip, g.mid));
     let long = reach(&m.arms[0]).min(reach(&m.arms[1]));
-    let whole = sum.min(1.0);
     let aims: Vec<(Aim, f64, &Carried)> = all
         .iter()
-        .filter(|s| s.1 > 1e-6)
-        .map(|(s, w)| (aim(s, m, (mid, yaw(faces)), long, s.kick(t)), w / sum, *s))
+        .map(|(s, w)| (aim(s, m, (mid, yaw(faces)), (long, t), &world), *w, *s))
         .collect();
-    let taken = aims.iter().map(|a| a.2.taken(t) * a.1).sum::<f64>();
+    let sum: f64 = aims.iter().map(|a| a.1).sum();
+    let taken = aims.iter().map(|a| a.2.taken(t) * a.1 / sum).sum::<f64>();
+    let mut whole = [0.0; 2];
     for (k, g) in m.arms.iter().enumerate() {
-        let mut goal = aims[0].0.hands[k];
-        let mut so_far = aims[0].1;
-        for (a, w, _) in &aims[1..] {
+        let mut goal: Option<Goal> = None;
+        let mut so_far = 0.0;
+        for (a, w, _) in &aims {
+            let w = w * a.reach[k];
+            if w <= 1e-9 {
+                continue;
+            }
             so_far += w;
             let (h, x) = (a.hands[k], w / so_far);
-            goal = Goal {
-                at: lerp(goal.at, h.at, x),
-                turn: q_lerp(goal.turn, h.turn, x),
-                elbow: norm(lerp(goal.elbow, h.elbow, x)),
-            };
+            goal = Some(goal.map_or(h, |g| Goal {
+                at: lerp(g.at, h.at, x),
+                turn: q_lerp(g.turn, h.turn, x),
+                elbow: norm(lerp(g.elbow, h.elbow, x)),
+            }));
         }
-        arm(nodes, local, m, g, &goal, whole * (1.0 - taken));
+        if let Some(goal) = goal {
+            whole[k] = so_far.min(1.0) * (1.0 - taken);
+            arm(nodes, local, m, g, &goal, whole[k]);
+        }
     }
     // The weapon is where the hand that has it is.
     let now = worlds(nodes, local);
-    let mut done: Vec<usize> = Vec::new();
-    for (a, _, s) in &aims {
-        for (k, (node, _)) in a.things.iter().enumerate() {
-            if done.contains(node) {
+    let mut done: Vec<(usize, M4)> = Vec::new();
+    for node in aims.iter().flat_map(|a| a.0.things.iter().map(|p| p.node)) {
+        if done.iter().any(|d| d.0 == node) {
+            continue;
+        }
+        let mut place: Option<(M4, f64)> = None;
+        for (a, w, _) in &aims {
+            let Some(p) = a.things.iter().find(|p| p.node == node) else {
                 continue;
-            }
-            done.push(*node);
-            let side = usize::from((k == 0) != s.left);
-            let g = &m.arms[side];
-            let own = |a: &Aim, m0: &M4| -> M4 {
-                // As the hand has it when all is as told.
-                let h = &a.hands[side];
-                let hand = m_mul(
-                    &m_trs(h.at, h.turn, [1.0; 3]),
-                    &m_trs(scale(g.tip, -1.0), QI, [1.0; 3]),
-                );
-                m_mul(&m_inverse(&hand).unwrap_or(M_ID), m0)
             };
-            let mut held: Option<(M4, M4, f64)> = None;
-            for (b, w, _) in &aims {
-                let Some((_, m0)) = b.things.iter().find(|x| x.0 == *node) else {
-                    continue;
-                };
-                let one = (own(b, m0), *m0);
-                held = Some(match held {
-                    None => (one.0, one.1, *w),
-                    Some((x, y, v)) => {
-                        let u = w / (v + w);
-                        (mix(&x, &one.0, u), mix(&y, &one.1, u), v + w)
+            let one = match p.by {
+                By::Body => p.place,
+                By::Gun(gun, meant) => {
+                    let is = done.iter().find(|d| d.0 == gun).map_or(meant, |d| d.1);
+                    m_mul(&m_mul(&is, &m_inverse(&meant).unwrap_or(M_ID)), &p.place)
+                }
+                By::Hand(side) => {
+                    // As the hand has it when all is as told.
+                    let (g, h) = (&m.arms[side], &a.hands[side]);
+                    let hand = m_mul(
+                        &m_trs(h.at, h.turn, [1.0; 3]),
+                        &m_trs(scale(g.tip, -1.0), QI, [1.0; 3]),
+                    );
+                    let own = m_mul(&m_inverse(&hand).unwrap_or(M_ID), &p.place);
+                    let last = g.hand.or(g.lower).unwrap_or(g.upper);
+                    let back = m_inverse(&m.rest[last]).unwrap_or(M_ID);
+                    let there = m_mul(&m_mul(&now[last], &back), &own);
+                    let tip = m_point(&now[last], m_point(&back, g.tip));
+                    let lacks = scale(sub(h.at, tip), p.slack * whole[side]);
+                    let there = m_mul(&m_trs(lacks, QI, [1.0; 3]), &there);
+                    match g.hand {
+                        Some(_) => there,
+                        None => mix(&there, &p.place, whole[side]),
                     }
-                });
-            }
-            let (own, told, _) = held.expect("at least its own");
-            let last = g.hand.or(g.lower).unwrap_or(g.upper);
-            let back = m_inverse(&m.rest[last]).unwrap_or(M_ID);
-            let hand = m_mul(&now[last], &back);
-            let place = match g.hand {
-                Some(_) => m_mul(&hand, &own),
-                None => mix(&m_mul(&hand, &own), &told, whole * (1.0 - taken)),
+                }
             };
+            place = Some(match place {
+                None => (one, *w),
+                Some((m0, v)) => (mix(&m0, &one, w / (v + w)), v + w),
+            });
+        }
+        if let Some((place, _)) = place {
             let now = worlds(nodes, local);
-            set(nodes, local, &now, *node, place);
+            set(nodes, local, &now, node, place);
+            done.push((node, place));
         }
     }
 }
@@ -996,7 +1275,9 @@ fn arm(nodes: &[Node], local: &mut [(V3, Q, V3)], m: &Measured, g: &Grasp, goal:
         Some(_) => {
             let d = q_mul(goal.turn, [-two[0], -two[1], -two[2], two[3]]);
             let twist = 2.0 * dot([d[0], d[1], d[2]], line).atan2(d[3]).to_degrees();
-            (twist + 540.0).rem_euclid(360.0) - 180.0
+            let twist = (twist + 540.0).rem_euclid(360.0) - 180.0;
+            // Less again past a quarter, or it would not know which way round at a half.
+            twist.signum() * twist.abs().min(180.0 - twist.abs())
         }
         None => 0.0,
     };
