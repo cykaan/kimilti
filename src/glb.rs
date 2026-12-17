@@ -61,6 +61,11 @@ fn u32_at(b: &[u8], o: usize) -> u32 {
 
 impl Glb {
     pub fn parse(bytes: &[u8]) -> Result<Glb, String> {
+        Ok(Glb::opened(bytes)?.0)
+    }
+
+    /// The file, and whether it came packed.
+    pub fn opened(bytes: &[u8]) -> Result<(Glb, bool), String> {
         if bytes.len() > MAX_BYTES {
             return Err(format!("file is larger than {} MiB", MAX_BYTES >> 20));
         }
@@ -97,8 +102,8 @@ impl Glb {
             return Err(".glb JSON is not an object".into());
         }
         let mut glb = Glb { json, bin };
-        crate::unpack::open(&mut glb)?;
-        Ok(glb)
+        let packed = crate::unpack::open(&mut glb)?;
+        Ok((glb, packed))
     }
 
     pub fn to_bytes(&self) -> Vec<u8> {

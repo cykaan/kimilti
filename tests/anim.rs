@@ -5023,6 +5023,9 @@ fn packed_models_move_like_plain_ones() {
     let script = "süre 2\npervane: döndür z 0 360, 0..2, menteşe=merkez";
     let out = animate(file, script, &Options::default()).unwrap();
     assert!(out.report.warnings.iter().any(|w| w.contains("packed")));
+    // Said of packed files only, whatever their size.
+    let plain = animate(&out.glb, script, &Options::default()).unwrap();
+    assert!(!plain.report.warnings.iter().any(|w| w.contains("packed")));
     let g = Glb::parse(&out.glb).unwrap();
     assert!(g.json["extensionsRequired"].is_null());
     for p in g.json["accessors"].as_array().unwrap() {

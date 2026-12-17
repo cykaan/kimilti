@@ -12,11 +12,11 @@ const NAMES: [&str; 2] = ["EXT_meshopt_compression", "KHR_meshopt_compression"];
 const DRACO: &str = "KHR_draco_mesh_compression";
 
 /// Puts what is packed in `glb` back as it was, and numbers kept in fewer bits than plain glTF
-/// allows (`KHR_mesh_quantization`) as plain ones: not every engine reads those.
-pub fn open(glb: &mut Glb) -> Result<(), String> {
+/// allows (`KHR_mesh_quantization`) as plain ones: not every engine reads those. Says whether
+/// there was any of it.
+pub fn open(glb: &mut Glb) -> Result<bool, String> {
     draco(&glb.json)?;
-    meshopt(glb)?;
-    plain(glb)
+    Ok(meshopt(glb)? | plain(glb)?)
 }
 
 fn num(v: &Value) -> Option<usize> {
@@ -68,12 +68,12 @@ fn done_with(glb: &mut Glb, names: &[&str]) {
     }
 }
 
-fn meshopt(glb: &mut Glb) -> Result<(), String> {
+fn meshopt(glb: &mut Glb) -> Result<bool, String> {
     let mut views = glb.json["bufferViews"].as_array().cloned();
     let views = views.get_or_insert_default();
     let packed = |v: &Value| NAMES.iter().find_map(|n| v["extensions"].get(n).cloned());
     if !views.iter().any(|v| packed(v).is_some()) {
-        return Ok(());
+        return Ok(false);
     }
     let (mut held, mut sum) = (Vec::with_capacity(views.len()), 0usize);
     for (i, v) in views.iter_mut().enumerate() {
@@ -103,14 +103,14 @@ fn meshopt(glb: &mut Glb) -> Result<(), String> {
     }
     lay(glb, std::mem::take(views), held)?;
     done_with(glb, &NAMES);
-    Ok(())
+    Ok(true)
 }
 
-fn plain(glb: &mut Glb) -> Result<(), String> {
+fn plain(glb: &mut Glb) -> Result<bool, String> {
     const NAME: &str = "KHR_mesh_quantization";
     let all = |k: &str| glb.json[k].as_array().cloned().unwrap_or_default();
     if !all("extensionsUsed").iter().any(|e| e == NAME) {
-        return Ok(());
+        return Ok(false);
     }
     let mut accessors = all("accessors");
     // What points, directions and places on pictures are kept in, and whether of length one.
@@ -207,7 +207,7 @@ fn plain(glb: &mut Glb) -> Result<(), String> {
     glb.json["accessors"] = json!(accessors);
     lay(glb, views, held)?;
     done_with(glb, &[NAME]);
-    Ok(())
+    Ok(true)
 }
 
 /// A view without the note that it is packed.
