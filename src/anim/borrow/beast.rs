@@ -40,6 +40,17 @@ impl Leg {
         self.top[1] - self.tip[1]
     }
 
+    /// How long its foot is for a leg like this.
+    fn foot_long(&self) -> f64 {
+        let far = self.pad.iter().map(|p| len(sub(*p, self.tip)));
+        far.fold(0.0, f64::max) / self.high()
+    }
+
+    /// The bone above the paw is the paw as well, with two more above it.
+    fn one_with_paw(&self) -> bool {
+        self.foot.is_empty() && !self.lower.is_empty() && self.upper.len() > 1
+    }
+
     fn last(&self) -> usize {
         let l = self.lower.last().or(self.upper.last());
         self.foot.first().copied().unwrap_or(l.map_or(0, |l| l.0))
@@ -663,14 +674,49 @@ impl Source {
                 place[1] += up;
                 goals.iter_mut().for_each(|g| g[1] += up);
             }
-            for (l, g) in to.legs.iter().zip(&mut goals) {
-                // Nor does the tip of a foot go into it.
-                let Some(foot) = l.foot.first() else { continue };
-                let q = turns[mapped[foot]];
-                let low = l.pad.iter().map(|p| g[1] + q_rot(q, sub(*p, l.tip))[1]);
-                let rest = l.pad.iter().map(|p| p[1]).fold(to.floor, f64::min);
+            // How each foot is turned. A long paw needs to turn less than a hoof to point its toes.
+            let [_, y, _, w_] = trunk;
+            let level = q_norm([0.0, y, 0.0, w_]);
+            let level = q_lerp(level, trunk, lies);
+            let mut paws: Vec<Option<Q>> = Vec::new();
+            for ((l, t), g) in to.legs.iter().zip(&from.legs).zip(&mut goals) {
+                let theirs = spun(t.last());
+                let (much, skin) = match l.foot.first() {
+                    Some(_) => {
+                        let (a, b) = (t.foot_long(), l.foot_long());
+                        let much = if a > 0.0 && b > a { a / b } else { 1.0 };
+                        (much, &l.pad)
+                    }
+                    None if l.one_with_paw() => match (&t.foot[..], from.bones) {
+                        ([], true) => (1.0, &l.sole),
+                        ([], false) => (0.35, &l.sole),
+                        _ => (0.5, &l.sole),
+                    },
+                    None => {
+                        paws.push(None);
+                        continue;
+                    }
+                };
+                let q = match much < 1.0 {
+                    true => {
+                        let most = 35.0 / q_angle(level, theirs).max(1e-9);
+                        q_norm(q_lerp(level, theirs, much.min(most)))
+                    }
+                    false => theirs,
+                };
+                if let Some(foot) = l.foot.first() {
+                    let fix = q_mul(q, back(turns[mapped[foot]]));
+                    for f in &l.foot {
+                        let k = mapped[f];
+                        turns[k] = q_norm(q_mul(fix, turns[k]));
+                    }
+                }
+                // Nor does the tip of a foot go into the ground.
+                let low = skin.iter().map(|p| g[1] + q_rot(q, sub(*p, l.tip))[1]);
+                let rest = skin.iter().map(|p| p[1]).fold(to.floor, f64::min);
                 let low = low.fold(f64::INFINITY, f64::min);
                 g[1] += (rest - low).clamp(0.0, 0.5 * l.high());
+                paws.push(Some(q));
             }
             let stands = |l: &Leg, g: V3| 1.0 - ease((g[1] - l.tip[1]) / (0.2 * l.high()) - 0.25);
             // What of a leg goes with the foot when it is all straight.
@@ -735,9 +781,67 @@ impl Source {
             place = add(place, sub(sub(was, down), hub_at(&now)));
             let now = pose(&turns, place, &[]);
             let mut ankles = Vec::new();
-            for (l, g) in to.legs.iter().zip(&goals) {
+            for ((l, g), paw) in to.legs.iter().zip(&goals).zip(&paws) {
                 let [top, fold, tip] = posed(&now, l);
                 let mut g = *g;
+                if let (Some(q), true) = (paw, l.one_with_paw()) {
+                    // The paw is put down first; the two bones above reach for where it begins.
+                    let joint = l.upper[1].1;
+                    let knee_at = moved_to(&now, l.upper[0].0, joint);
+                    let line = norm(sub(l.fold, l.top));
+                    let thigh = sub(joint, l.top);
+                    let bend = norm(sub(thigh, scale(line, dot(thigh, line))));
+                    let long = (len(sub(knee_at, top)), len(sub(fold, knee_at)));
+                    let rest = norm(q_rot(trunk, thigh));
+                    let near = 0.85 * len(sub(l.fold, l.top));
+                    let axis = q_rot(trunk, side);
+                    let reach = |lean: f64| {
+                        let q = q_mul(q_axis_angle(axis, lean), *q);
+                        let shank = q_rot(q, sub(l.tip, l.fold));
+                        let hock = sub(g, shank);
+                        let whole = rig::turn_to(q_rot(trunk, line), sub(hock, top));
+                        let out = q_rot(q_mul(whole, trunk), bend);
+                        let at = knee(top, add(top, scale(out, long.0)), hock, long, out);
+                        (q, shank, hock, at)
+                    };
+                    // The paw leans a little where the thigh would rise, or the knee fold, too far.
+                    let cost = |lean: f64| {
+                        let (_, _, hock, at) = reach(lean);
+                        let up = dot(norm(sub(at, top)), rest).clamp(-1.0, 1.0).acos();
+                        let up = (up.to_degrees() - 20.0).max(0.0) / 12.0;
+                        let fold = (near - len(sub(hock, top))).max(0.0) / (0.15 * near);
+                        (lean / 20.0).powi(2) + up * up + fold * fold
+                    };
+                    let (mut lo, mut hi) = (-50.0, 50.0);
+                    for _ in 0..24 {
+                        let third = (hi - lo) / 3.0;
+                        match cost(lo + third) < cost(hi - third) {
+                            true => hi -= third,
+                            false => lo += third,
+                        }
+                    }
+                    let (q, shank, hock, at) = reach(0.5 * (lo + hi));
+                    let there = add(at, scale(norm(sub(hock, at)), long.1));
+                    let mut bend = |bones: &[(usize, V3)], q: Q| {
+                        for b in bones {
+                            let k = mapped[&b.0];
+                            turns[k] = q_norm(q_mul(q, turns[k]));
+                        }
+                    };
+                    bend(&l.upper[..1], rig::turn_to(sub(knee_at, top), sub(at, top)));
+                    bend(
+                        &l.upper[1..],
+                        rig::turn_to(sub(fold, knee_at), sub(there, at)),
+                    );
+                    let fix = q_mul(rig::turn_to(shank, sub(g, there)), q);
+                    let was = turns[mapped[&l.lower[0].0]];
+                    for b in &l.lower {
+                        let k = mapped[&b.0];
+                        turns[k] = q_norm(q_mul(q_mul(fix, back(was)), turns[k]));
+                    }
+                    ankles.push(add(there, q_rot(fix, sub(l.tip, l.fold))));
+                    continue;
+                }
                 let low = l.lower.first().map_or(QI, |b| turns[mapped[&b.0]]);
                 let mut bend = |bones: &[(usize, V3)], q: Q| {
                     for b in bones {
