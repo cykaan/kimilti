@@ -299,10 +299,9 @@ impl Beast {
         let shared = |legs: &mut [Leg]| -> Vec<usize> {
             let n = legs[0].lead.iter().zip(&legs[1].lead);
             let n = n.take_while(|(a, b)| a == b).count();
-            legs.iter_mut()
-                .map(|l| l.lead.drain(..n).collect())
-                .next_back()
-                .unwrap_or_default()
+            let both = legs[0].lead[..n].to_vec();
+            legs.iter_mut().for_each(|l| drop(l.lead.drain(..n)));
+            both
         };
         let (hind, fore) = legs.split_at_mut(2);
         let (rump, mut spine) = (shared(hind), shared(fore));
