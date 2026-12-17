@@ -109,8 +109,8 @@ Measured on 14 December 2026, release build, one 2.3 GHz cloud CPU core:
 - **Characters you already have.** One piece with a skeleton, from Mixamo or anywhere else:
   `figür adam: otomatik` finds the bones by their names and all the moves here work. Arms come
   down from any pose, feet stay level and still.
-- **Clips from other models.** `adam: oyna "dance.glb"` (`play`): your character plays an animation made
-  for another one. Bone names, sizes and rest poses may differ; the feet land where they should.
+- **Clips from other models.** `adam: oyna "dance.fbx"` (`play`): your character plays an animation made
+  for another one, straight from Mixamo (`.fbx`) or any `.glb`. Bone names, sizes and rest poses may differ; the feet land where they should.
 - **Horses and wolves.** Name fore and hind legs in the `figür` line and the same words move a
   beast: `yürü`, `tırıs`, `koş` (walk, trot, gallop), `saldır`, `şahlan`, `ye`, `ulu`, `öl` (bite,
   rear, eat, howl, die). Hooves stay where they land, on ramps and stairs too.

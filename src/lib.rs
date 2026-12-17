@@ -12,6 +12,7 @@ pub mod build;
 mod climb;
 pub mod credit;
 pub mod face;
+pub mod fbx;
 pub mod gif;
 pub mod glb;
 pub mod image;
@@ -442,14 +443,22 @@ pub fn files(script: &str, song: Option<beat::Tempo>) -> Vec<String> {
     script.map_or(Vec::new(), |s| anim::borrow::files(&s))
 }
 
-/// The clips in a `.glb`, each with its length in seconds.
+/// A file to look into or borrow from: `.glb` or `.fbx`.
+fn lender(bytes: &[u8]) -> Result<glb::Glb, String> {
+    match fbx::is(bytes) {
+        true => Ok(fbx::read(bytes)?.swap_remove(0)),
+        false => glb::Glb::parse(bytes),
+    }
+}
+
+/// The clips in a `.glb` or `.fbx`, each with its length in seconds.
 pub fn clips(glb_bytes: &[u8]) -> Vec<(String, f64)> {
-    glb::Glb::parse(glb_bytes).map_or(Vec::new(), |g| anim::borrow::clip_names(&g))
+    lender(glb_bytes).map_or(Vec::new(), |g| anim::borrow::clip_names(&g))
 }
 
 /// Node names of a `.glb`, the names a script can move.
 pub fn node_names(glb_bytes: &[u8]) -> Result<Vec<String>, String> {
-    Ok(glb::Glb::parse(glb_bytes)?
+    Ok(lender(glb_bytes)?
         .nodes()?
         .into_iter()
         .map(|n| n.name)

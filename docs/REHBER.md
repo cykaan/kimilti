@@ -286,19 +286,19 @@ masa: ölçekle 1 1.15, 3..4, sek, menteşe=alt
   kımıltı kemikleri adlarından bulur (`LeftUpLeg`, `thigh.L`, `calf_l`, `sol_ust_bacak` gibi) ve bütün karakter hareketleri çalışır; dört ayak üstünde duran iskeletlerde dört ayaklı hareketler. Model hangi duruşta yapılmış olursa olsun (kollar iki yana açık da olsa) kollar yana iner, yüzü baktığı yöne gider, basan ayak düz durur ve kaymaz. Dosyaya yalnızca kemiklerin dönüşü yazılır, modelin kendisi ve varsa eski animasyonları değişmez.
 
   `kimilti nodes model.glb` iskeletin tanınıp tanınmadığını söyler. Adlardan anlaşılmıyorsa parçalı figürdeki gibi kendin yazarsın: `figür kalca: bacaklar=.. .., dizler=.. .., kollar=.. .., dirsekler=.. .., kafa=..`. İçinde iki nokta olan adlar tırnağa alınır: `"mixamorig:Head": döndür y 20`. Elle `kemik` ve `deri` ile kurulan iskeletlerde de çalışır. Örnek: `examples/iskelet.kimilti`, `examples/iskelet.gif`.
-- Başka modelin animasyonunu oynatma: elindeki bir `.glb` dosyasındaki animasyonu (Mixamo'dan bir dans, başka bir karakterin koşusu) senin figürün oynar. Kemik adları, boyları ve duruşları ayrı olabilir.
+- Başka modelin animasyonunu oynatma: elindeki bir `.fbx` ya da `.glb` dosyasındaki animasyonu (Mixamo'dan bir dans, başka bir karakterin koşusu) senin figürün oynar. Kemik adları, boyları ve duruşları ayrı olabilir.
 
   ```text
   figür adam: otomatik
 
   klip dans
-  adam: oyna "dans.glb"
+  adam: oyna "dans.fbx"
 
   klip koş, döngü
   adam: oyna "asker.glb" "Run", yerinde
   ```
 
-  Dosya, hareket dosyasının yanında aranır. İçinde birden çok animasyon varsa adını yaz; `kimilti nodes dans.glb` adlarını ve sürelerini gösterir. Seçenekler:
+  Dosya, hareket dosyasının yanında aranır. İçinde birden çok animasyon varsa adını yaz; `kimilti nodes dans.fbx` adlarını ve sürelerini gösterir. Seçenekler:
 
   | Türkçe | English | Ne yapar |
   | --- | --- | --- |
@@ -310,7 +310,7 @@ masa: ölçekle 1 1.15, 3..4, sek, menteşe=alt
 
   Gövde bacak boyu kadar yol alır, ayaklar kaynaktaki gibi yere basar ve ek olarak kaymaz. İki modelde de parmak kemiği varsa parmaklar da oynar. Yüz, el ve `sarkan` satırları aynı klibe eklenebilir; figürün öteki hareketlerini ayrı klibe yaz. Parçalı figürlerde de çalışır. `klip ..., döngü` içinde başı ile sonu tutmayan animasyonun son anları başına bağlanır.
 
-  Kaynak `.glb` olmalı: Mixamo `.fbx` verir, onu önce Blender'da açıp glTF olarak kaydet. Yalnız iki ayaklı figürler içindir. Animasyonun kullanım hakkına dikkat et: başkasının animasyonu taşınınca senin olmaz. Örnek: `examples/aktar.kimilti`, `examples/aktar.gif`.
+  Mixamo'dan indirdiğin `.fbx` doğrudan çalışır: animasyonu seç, Download'a bas, biçim FBX; "Without Skin" yeter, dosya küçük olur. `.fbx` yalnız animasyon kaynağıdır, oynayacak model `.glb` olmalı; 2011'den eski (7.1 öncesi) `.fbx` okunmaz. Yalnız iki ayaklı figürler içindir. Animasyonun kullanım hakkına dikkat et: başkasının animasyonu taşınınca senin olmaz. Örnek: `examples/aktar.kimilti`, `examples/aktar.gif`.
 - Yüz ve eller: figür ne yapıyorsa yapsın, yanına ayrı satırlarla eklenir.
 
   ```text
