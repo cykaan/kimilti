@@ -696,6 +696,9 @@ game character (one word each; each has its own length, a..b or a length changes
        given more time (a..b) these two, savun, çömel, otur, kucakla and iç hold the pose for longer
   evet|yes (nods)   hayır|no   omuz-silk|shrug   anlat|explain [times] (hands of one who talks)
   kullan|use (a door, a switch)   fırlat|throw   iç|drink   kutla|cheer   kucakla|carry
+  topalla|limp [metres] [, sol] [, karın|belly] [, kol|arm]   yaralı|wounded [, bacak|leg] [, kol] (stands, holds it)
+  sar|bandage [, bacak] [, karın] (its own wound: the arm)   sar OTHER (kneels beside it where it lies)
+  sürükle|drag OTHER [metres]   behind the head of OTHER, who lies on its back (öl), facing its feet
   fırlat|throw THING (dx,dy,dz), kemerden|from-belt   the hand without the weapon gets it from the belt and
        throws it, over a walk or from behind cover; extras.kimilti.throws says when it leaves the hand
   dipçik|butt [OTHER]   with the stock of the rifle (or the pistol) in hand by a duruş line

@@ -114,6 +114,8 @@ enum Doing {
     Meet,
     Strike,
     Shoot,
+    Drag,
+    Dress,
 }
 
 fn doing(a: &Act) -> Option<Doing> {
@@ -130,6 +132,8 @@ fn doing(a: &Act) -> Option<Doing> {
         "kapat" => Some(Doing::Close),
         "firlat" => Some(Doing::Throw),
         "el-sik" | "cak" | "kaldir" => Some(Doing::Meet),
+        "surukle" => Some(Doing::Drag),
+        "sar" => Some(Doing::Dress),
         "ok-at" => Some(Doing::Shoot),
         _ if ACTIONS[a.action].hits.is_some() => Some(Doing::Strike),
         _ => None,
@@ -608,6 +612,11 @@ impl Plan {
         });
         for (m, a, what) in all {
             let body = find_node(&self.nodes, &m.node)?;
+            if what == Doing::Drag || what == Doing::Dress {
+                self.add_care(glb, (m, a, what == Doing::Drag), script, zup, warnings)
+                    .map_err(|e| format!("line {}: {e}", m.line % crate::lang::BELT))?;
+                continue;
+            }
             if what == Doing::Meet {
                 let line = m.line + PARTNER;
                 let other = script.motions.iter().find(|o| o.line == line);

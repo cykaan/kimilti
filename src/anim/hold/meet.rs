@@ -163,3 +163,148 @@ impl Plan {
         Ok(())
     }
 }
+
+impl Plan {
+    /// `sürükle eda 3`, `sar eda`: hands on someone who lies there.
+    pub(super) fn add_care(
+        &mut self,
+        glb: &Glb,
+        (m, a, drags): (&Motion, &Act, bool),
+        script: &Script,
+        zup: bool,
+        warnings: &mut Vec<String>,
+    ) -> Result<(), String> {
+        let name = a.object.as_deref().unwrap_or_default();
+        let (body, to) = (
+            find_node(&self.nodes, &m.node)?,
+            find_node(&self.nodes, name)?,
+        );
+        if body == to {
+            return Err("it takes two figures".into());
+        }
+        if a.limbs.arms.len() < 2 {
+            return Err(format!(
+                "{} takes two arms; name them with kollar=/arms=",
+                a.verb
+            ));
+        }
+        let end = |line: usize| {
+            let own = script.motions.iter().find(|o| o.line == line);
+            own.and_then(|o| o.end).unwrap_or(m.start + 1.0)
+        };
+        let who = performer(glb, &self.nodes, body, a, zup)?;
+        let frame = |i: usize| {
+            let up = self.nodes[i].parent;
+            up.map_or(M_ID, |p| rest_world(&self.nodes, p))
+        };
+        let home = frame(body);
+        let unit = len(m_dir(&home, [0.0, 1.0, 0.0]));
+        let arm = &who.arms[0];
+        let joint = arm.elbow.unwrap_or(arm.hand);
+        let long = unit * (len(sub(joint, arm.shoulder)) + len(sub(arm.hand, joint)));
+        // The other one's body at rest in the scene, upright.
+        let (lo, hi) = node_bounds(glb, &self.nodes, to).ok_or("it has no shape to hold")?;
+        let (lo, hi) = box_through(&frame(to), (lo, hi));
+        let mid = scale(add(lo, hi), 0.5);
+        let high = hi[1] - lo[1];
+        let (on, off, until);
+        let mut spots = Vec::new();
+        if drags {
+            let (a1, b1) = (m.start, end(m.line));
+            let (a3, b3) = (
+                end(m.line + crate::lang::BELT),
+                end(m.line + 2 * crate::lang::BELT),
+            );
+            on = (a1 + 0.12 * (b1 - a1), a1 + 0.52 * (b1 - a1));
+            off = (a3 + 0.42 * (b3 - a3), a3 + 0.7 * (b3 - a3));
+            until = on.1;
+            // Under its shoulders, each hand on its own side.
+            let now = self.swept(to, until);
+            let here = m_dir(&self.swept(body, until), m_dir(&home, who.side()));
+            let across = if hi[0] - lo[0] > hi[2] - lo[2] {
+                [1.0, 0.0, 0.0]
+            } else {
+                [0.0, 0.0, 1.0]
+            };
+            let half = 0.46 * (hi[0] - lo[0]).max(hi[2] - lo[2]);
+            let same = dot(m_dir(&now, across), here).signum();
+            for arm in who.arms.iter().take(2) {
+                let at = add(mid, scale(across, same * arm.out * half));
+                spots.push([at[0], hi[1] - 0.2 * high, at[2]]);
+            }
+        } else {
+            let last = end(m.line);
+            let part = |x: f64| m.start + (last - m.start) * x;
+            (on, off, until) = (
+                (part(0.1), part(0.24)),
+                (part(0.82), part(0.95)),
+                part(0.24),
+            );
+            spots = vec![[mid[0], lo[1] + 0.35 * high, mid[2]]; 2];
+        }
+        let now = self.swept(to, until);
+        let place =
+            |t: f64, k: usize| m_point(&m_mul(&self.swept(body, t), &home), who.arms[k].shoulder);
+        let mut far = 0.0f64;
+        let mut tracks: Vec<Vec<(f64, V3)>> = vec![Vec::new(); 2];
+        for (k, spot) in spots.iter_mut().enumerate() {
+            if !drags {
+                // On the side that is up, and the hands go round each other there.
+                let up = m_dir(&m_inverse(&now).unwrap_or(M_ID), [0.0, 1.0, 0.0]);
+                let deep = 0.5
+                    * (0..3)
+                        .map(|c| (up[c] * (hi[c] - lo[c])).abs())
+                        .fold(f64::MAX, |a, b| {
+                            if b > 1e-6 {
+                                a.min(b.max(0.1 * high))
+                            } else {
+                                a
+                            }
+                        });
+                let at = m_point(&now, add(*spot, scale(up, deep)));
+                let side = m_dir(&m_mul(&self.swept(body, until), &home), who.side());
+                let ahead = m_dir(&m_mul(&self.swept(body, until), &home), who.front);
+                let (side, ahead) = (norm(side), norm([ahead[0], 0.0, ahead[2]]));
+                for n in 0..=32 {
+                    let x = f64::from(n) / 32.0;
+                    let turn = std::f64::consts::TAU * (4.0 * x + 0.5 * k as f64);
+                    let out = add(
+                        scale(
+                            side,
+                            0.09 * long * who.arms[k].out + 0.12 * long * turn.cos(),
+                        ),
+                        scale(ahead, 0.1 * long * turn.sin()),
+                    );
+                    let lift = [0.0, 0.05 * long * (1.0 + turn.sin()), 0.0];
+                    tracks[k].push((on.1 + (off.0 - on.1) * x, add(at, add(out, lift))));
+                }
+                far = far.max(len(sub(at, place(until, k))) - long);
+            } else {
+                far = far.max(len(sub(m_point(&now, *spot), place(until, k))) - long);
+            }
+        }
+        if far > 0.12 * long {
+            let (by, on_whom) = match &a.names {
+                Some((a, b, _)) => (a.as_str(), b.as_str()),
+                None => (m.node.as_str(), name),
+            };
+            warnings.push(format!(
+                "line {}: '{by}' is {far:.2} too far from '{on_whom}' to reach it; have it stand {}",
+                m.line % crate::lang::BELT,
+                if drags { "right behind its head" } else { "right beside it" }
+            ));
+        }
+        for (k, spot) in spots.into_iter().enumerate() {
+            let hands = self.hands(a, body, &who, vec![(k, spot)])?;
+            self.holds.push(Hold {
+                meet: Some(Meet {
+                    struck: drags.then_some((to, f64::INFINITY)),
+                    path: std::mem::take(&mut tracks[k]),
+                    ..Meet::new((body, to), on, off)
+                }),
+                ..Hold::empty(body, who.clone(), hands, on)
+            });
+        }
+        Ok(())
+    }
+}

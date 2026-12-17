@@ -1551,7 +1551,7 @@ fn every_move_is_smooth_stays_above_the_floor_and_comes_back() {
             && !a.covers
             && ![
                 "el-sik", "cak", "kaldir", "sendele", "ok-at", "bin", "binili", "attan-in", "tut",
-                "birak", "bicakla",
+                "birak", "bicakla", "surukle", "suruklen",
             ]
             .contains(&a.names[0])
     }) {
@@ -1583,6 +1583,8 @@ fn every_move_is_smooth_stays_above_the_floor_and_comes_back() {
                     if !part.ends_with('b') {
                         // So do a head that is a cube, turned aside where it lies, and the knees.
                         let deep = match part {
+                            // On one knee.
+                            _ if verb == "sar-bacak" => 0.14,
                             _ if !verb.starts_with("ol-") && !verb.starts_with("dogrul-") => 0.06,
                             "kafa" => 0.22,
                             "su" | "ru" => 0.12,
@@ -2400,7 +2402,7 @@ fn skeletons_play_the_moves() {
             && !a.covers
             && ![
                 "el-sik", "cak", "kaldir", "sendele", "ok-at", "bin", "binili", "attan-in", "tut",
-                "birak", "bicakla",
+                "birak", "bicakla", "surukle", "suruklen",
             ]
             .contains(&a.names[0])
     }) {
@@ -2429,7 +2431,7 @@ fn skeletons_play_the_moves() {
         }
         // It starts with its arms down at its sides, whatever pose it was made in (but for the
         // ones that start lying down or sitting).
-        if ["oturmus", "comelik", "yatik"].contains(&a.names[0]) {
+        if ["oturmus", "comelik", "yatik", "yarali"].contains(&a.names[0]) {
             continue;
         }
         let starts = if ["kalk", "dogrul"].contains(&a.names[0]) {
@@ -6214,6 +6216,84 @@ fn a_thing_from_the_belt_needs_a_free_hand() {
     let tr = "govde: duruş tüfek tufek\ngovde: fırlat bomba (2,0,0), kemerden, 0..1.4";
     let en = "govde: stance rifle tufek\ngovde: throw bomba (2,0,0), from-belt, 0..1.4";
     assert_eq!(one(tr), one(en));
+}
+
+#[test]
+fn the_wounded_limp_and_are_helped() {
+    let scene = include_bytes!("../examples/yarali.glb");
+    let script = include_str!("../examples/yarali.kimilti");
+    let script = script.split("--- hareket ---").nth(1).unwrap();
+    let figures: Vec<&str> = script.lines().filter(|l| l.starts_with("figür")).collect();
+    let figures = figures.join("\n");
+    let n = 300;
+    let all = clips(
+        scene,
+        &format!("{script}\nklip solla, döngü\ngovde: topalla, sol\n"),
+        n,
+    );
+    let k = |p: &str| all[0].2.iter().position(|x| x == p).unwrap();
+    let clip = |name: &str| &all.iter().find(|c| c.0.starts_with(name)).unwrap().3;
+    // Off the leg that hurts sooner than off the other, whichever it is.
+    let sole = |m: &[M4], p: &str| m_point(&m[k(p)], [0.0, 0.0, 0.12])[1];
+    let stands = |name: &str, p: &str| {
+        let c = clip(name);
+        c.iter().filter(|m| sole(m, p) < 0.012).count() as f64 / c.len() as f64
+    };
+    let (r, l) = (
+        stands("topalla", "sag_baldir"),
+        stands("topalla", "sol_baldir"),
+    );
+    assert!(r < 0.5 && l > r + 0.15, "{r} {l}");
+    let (r, l) = (stands("solla", "sag_baldir"), stands("solla", "sol_baldir"));
+    assert!(l < 0.5 && r > l + 0.15, "{r} {l}");
+    // Dragged by the shoulders: hands stay on it, and both go as far.
+    let drag = clip("sürükle");
+    let at = |t: f64| (t / (1.6 + 1.1 + 1.5 / 0.55 + 1.0) * n as f64).round() as usize;
+    let hand = |m: &[M4], p: &str| m_point(&m[k(p)], [0.0, 0.88, 0.28]);
+    let body = |m: &[M4], p: V3| m_point(&m[k("govde2")], add(p, [1.62, 0.0, 0.0]));
+    for m in &drag[at(2.2)..at(5.8)] {
+        for (p, z) in [("sol_on_kol", -0.2), ("sag_on_kol", 0.2)] {
+            let d = len(sub(hand(m, p), body(m, [0.0, 1.4, z])));
+            assert!(d < 0.12, "{p} {d}");
+        }
+    }
+    let (a, b) = (&drag[at(1.5)], &drag[n]);
+    let gone = sub(body(b, [0.0, 1.2, 0.0]), body(a, [0.0, 1.2, 0.0]));
+    assert!(len(sub(gone, [-1.5, 0.0, 0.0])) < 0.02, "{gone:?}");
+    // Dressed where it lies, on the belly.
+    let help = clip("yardım");
+    for m in &help[n * 45 / 66..n * 58 / 66] {
+        let belly = body(m, [0.13, 1.1, 0.0]);
+        for p in ["sol_on_kol", "sag_on_kol"] {
+            let h = hand(m, p);
+            assert!(
+                len(sub(h, belly)) < 0.3 && h[1] > 0.15,
+                "{p} {h:?} {belly:?}"
+            );
+        }
+    }
+    let run = |lines: &str| {
+        let src = format!("{figures}\nklip a\n{lines}");
+        animate(scene, &src, &Options::default())
+    };
+    let error = |lines: &str| run(lines).err().unwrap();
+    assert!(error("govde2: öl, arkadan\ngovde: sürükle govde2, 2..").contains("on its back"));
+    assert!(error("govde2: bekle, 0..1\ngovde: sürükle govde2, 2..").contains("on its back"));
+    assert!(error("govde: sürükle govde").contains("two figures"));
+    assert!(error("govde: sürükle").contains("name of a thing"));
+    assert!(error("govde: sar govde2, bacak").contains("own wound"));
+    let far = run("govde2: öl, 0..1.4\ngovde: gerile 1, 0..1.4\ngovde: sürükle govde2, 2.., devam");
+    let far = far.unwrap().report.warnings;
+    assert!(far.iter().any(|w| w.contains("too far")), "{far:?}");
+    for (tr, en) in [
+        ("topalla 2, karın", "limp 2, belly"),
+        ("yaralı, kol", "wounded, arm"),
+        ("sar, bacak, 0..3", "bandage, leg, 0..3"),
+        ("sürükle govde2 1", "drag govde2 1"),
+    ] {
+        let glb = |l: &str| run(&format!("govde: {l}")).unwrap().glb;
+        assert_eq!(glb(tr), glb(en), "{tr}");
+    }
 }
 
 #[test]

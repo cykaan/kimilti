@@ -24,7 +24,7 @@ pub(super) fn ends_low(seg: &Seg) -> bool {
     };
     let crouches = matches!(seg.performer.as_deref(), Some(Show::Person(p)) if p.stays_down);
     let action = &ACTIONS[a.action];
-    action.ends_low() || action.sits && action.stays() || crouches
+    action.ends_low() || action.drags() || action.sits && action.stays() || crouches
 }
 
 /// What a walk does not move (the head) goes back to rest with it, rather than stay as it was

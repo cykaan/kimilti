@@ -1826,7 +1826,14 @@ fn pace_steps(
         let distance = a.distance.unwrap_or(0.7 * leg * unit);
         let strides = (distance / (steps.stride * leg * unit) - 1e-6)
             .ceil()
-            .clamp(1.0, 10_000.0);
+            .max(1.0);
+        if strides.is_nan() || strides > 1000.0 {
+            return Err(at(format!(
+                "{} {distance} would take {strides} strides with legs {:.3} long; is the figure that small?",
+                a.verb,
+                leg * unit
+            )));
+        }
         let up = [0.0, 1.0, 0.0];
         let way = match steps.way {
             Way::Ahead => front,
