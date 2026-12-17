@@ -1,0 +1,40 @@
+zemin = box(9, 9, 0.1) | mat("zemin", color=(0.78, 0.78, 0.74)) | move(1, 0, -0.05)
+govde = box(0.26, 0.42, 0.66) | mat("yesil", color=(0.2, 0.55, 0.35)) | move(0, 0, 1.2)
+kafa = sphere(0.18) | mat("ten", color=(0.85, 0.68, 0.55)) | move(0, 0, 1.74)
+sol_uyluk = box(0.17, 0.17, 0.45) | mat("koyu", color=(0.2, 0.22, 0.26)) | move(0, 0.12, 0.645)
+sag_uyluk = box(0.17, 0.17, 0.45) | mat("koyu", color=(0.2, 0.22, 0.26)) | move(0, -0.12, 0.645)
+sol_baldir = box(0.15, 0.15, 0.42) | mat("gri", color=(0.6, 0.62, 0.66)) | move(0, 0.12, 0.21)
+sag_baldir = box(0.15, 0.15, 0.42) | mat("gri", color=(0.6, 0.62, 0.66)) | move(0, -0.12, 0.21)
+sol_kol = box(0.12, 0.12, 0.33) | mat("yesil", color=(0.2, 0.55, 0.35)) | move(0, 0.28, 1.365)
+sag_kol = box(0.12, 0.12, 0.33) | mat("yesil", color=(0.2, 0.55, 0.35)) | move(0, -0.28, 1.365)
+sol_on_kol = box(0.1, 0.1, 0.32) | mat("ten", color=(0.85, 0.68, 0.55)) | move(0, 0.28, 1.04)
+sag_on_kol = box(0.1, 0.1, 0.32) | mat("ten", color=(0.85, 0.68, 0.55)) | move(0, -0.28, 1.04)
+govde2 = box(0.26, 0.42, 0.66) | mat("yesil", color=(0.25, 0.35, 0.65)) | move(0.95, -0, 1.2)
+kafa2 = sphere(0.18) | mat("ten", color=(0.85, 0.68, 0.55)) | move(0.95, -0, 1.74)
+sol_uyluk2 = box(0.17, 0.17, 0.45) | mat("koyu", color=(0.2, 0.22, 0.26)) | move(0.95, -0.12, 0.645)
+sag_uyluk2 = box(0.17, 0.17, 0.45) | mat("koyu", color=(0.2, 0.22, 0.26)) | move(0.95, 0.12, 0.645)
+sol_baldir2 = box(0.15, 0.15, 0.42) | mat("gri", color=(0.6, 0.62, 0.66)) | move(0.95, -0.12, 0.21)
+sag_baldir2 = box(0.15, 0.15, 0.42) | mat("gri", color=(0.6, 0.62, 0.66)) | move(0.95, 0.12, 0.21)
+sol_kol2 = box(0.12, 0.12, 0.33) | mat("yesil", color=(0.25, 0.35, 0.65)) | move(0.95, -0.28, 1.365)
+sag_kol2 = box(0.12, 0.12, 0.33) | mat("yesil", color=(0.25, 0.35, 0.65)) | move(0.95, 0.28, 1.365)
+sol_on_kol2 = box(0.1, 0.1, 0.32) | mat("ten", color=(0.85, 0.68, 0.55)) | move(0.95, -0.28, 1.04)
+sag_on_kol2 = box(0.1, 0.1, 0.32) | mat("ten", color=(0.85, 0.68, 0.55)) | move(0.95, 0.28, 1.04)
+camera("yandan", at=(0.75, -5.2, 1.9), target=(0.75, 0, 0.9), fov=36)
+
+--- hareket ---
+# Vuruşun kime olduğu yazılır; öbürü tam değdiği anda karşılık verir.
+figür govde: bacaklar=sol_uyluk sag_uyluk, dizler=sol_baldir sag_baldir, kollar=sol_kol sag_kol, dirsekler=sol_on_kol sag_on_kol, kafa=kafa
+figür govde2: bacaklar=sol_uyluk2 sag_uyluk2, dizler=sol_baldir2 sag_baldir2, kollar=sol_kol2 sag_kol2, dirsekler=sol_on_kol2 sag_on_kol2, kafa=kafa2
+
+klip yumruklar
+govde: vur govde2, 0..0.6
+govde: vur govde2, sol, savun, 0.75..1.35
+govde: vur govde2, sıyrıl, 1.9..2.5
+govde: tekme govde2, öl, 2.9..3.7
+
+klip ittir
+govde: ittir govde2, 0.3..1.1
+
+klip yere_ser
+govde: yere-ser govde2, 0.2..1.7
+govde: kaldır govde2, 2.1..4.5

@@ -276,6 +276,10 @@ pub struct Act {
     pub drawer: bool,
     /// Over a wall without stopping.
     pub running: bool,
+    /// What the one it lands on does about it (`vur eda, savun`); `Some(None)`: it misses.
+    pub answer: Option<Option<usize>>,
+    /// The two of them as the script calls them, and when it lands.
+    pub(crate) names: Option<(String, String, f64)>,
     /// Hangs from the edge already.
     pub hung: bool,
     pub(crate) pole: Option<crate::wall::Pole>,
@@ -785,6 +789,7 @@ fn parse_motion(
                 },
                 _ => 1,
             };
+            let hits = !beasts_only && crate::act::ACTIONS[action].hits.is_some();
             // A thing to do it with: `tut kutu`, `fırlat top (3,0,0)`.
             let takes = match crate::act::ACTIONS[action].names[0] {
                 "tut" | "birak" | "ac" | "kapat" | "as" | "cik" if !beasts_only => Some(false),
@@ -792,6 +797,7 @@ fn parse_motion(
                     Some(false)
                 }
                 "firlat" | "tirman" | "yanla" | "asili-yanla" if !beasts_only => Some(true),
+                _ if hits => Some(true),
                 _ => None,
             };
             let (object, args) = match (takes, args) {
@@ -827,7 +833,7 @@ fn parse_motion(
                 },
                 _ => (None, args),
             };
-            let travels = travels || takes == Some(true) && object.is_some() && !steps;
+            let travels = travels || takes == Some(true) && object.is_some() && !steps && !hits;
             let distance = match args {
                 [d] if steps => {
                     let d = num(d).map_err(|_| {
@@ -885,6 +891,8 @@ fn parse_motion(
                 pull: None,
                 drawer: false,
                 running: false,
+                answer: None,
+                names: None,
                 hung: false,
                 pole: None,
                 wall: None,
@@ -1198,6 +1206,18 @@ fn act_option(kind: &mut Kind, key: &str, val: Option<&str>) -> Result<bool, Str
         }
         ("iterek" | "push" | "pushing", None) if ["ac", "kapat"].contains(&verb) => {
             a.pull = Some(false);
+        }
+        ("iska" | "miss", None)
+            if a.object.is_some() && crate::act::ACTIONS[a.action].hits.is_some() =>
+        {
+            a.answer = Some(None);
+        }
+        (k, None) if a.object.is_some() && crate::act::ACTIONS[a.action].hits.is_some() => {
+            let k = if k == "dodge" { "siyril" } else { k };
+            let does =
+                crate::act::find(k).filter(|&i| ANSWERS.contains(&crate::act::ACTIONS[i].names[0]));
+            let Some(i) = does else { return Ok(false) };
+            a.answer = Some(Some(i));
         }
         ("asili" | "hanging", None) if verb == "cik" => a.hung = true,
         ("dongu" | "loop", None) if verb == "asil" => {
@@ -1524,8 +1544,16 @@ pub fn parse_with(src: &str, song: Option<Tempo>) -> Result<Script, String> {
 /// Added to the line of a move for what the other figure does in it.
 pub(crate) const PARTNER: usize = 1 << 28;
 
+/// What can be done about a blow.
+const ANSWERS: [&str; 6] = ["sarsil", "sendele", "ol", "savun", "siyril", "comel"];
+
 /// Moves two figures do together: the other one gets its own part of it.
-fn bring_partners(motions: &mut Vec<Motion>) {
+fn bring_partners(
+    motions: &mut Vec<Motion>,
+    whole: Option<f64>,
+    four: &[String],
+) -> Result<(), String> {
+    answer_blows(motions, whole, four)?;
     let mut more = Vec::new();
     for m in motions.iter() {
         let Kind::Act(a) = &m.kind else { continue };
@@ -1569,7 +1597,122 @@ fn bring_partners(motions: &mut Vec<Motion>) {
             ..m.clone()
         });
     }
+    // What a blow made the other one do is cut short by it.
+    for m in &more {
+        let late = |o: &&mut Motion| {
+            o.line >= PARTNER && o.node == m.node && o.start < m.start && o.end > Some(m.start)
+        };
+        for o in motions.iter_mut().filter(late) {
+            o.end = Some(m.start);
+        }
+    }
     motions.extend(more);
+    Ok(())
+}
+
+/// The one who is struck (`vur eda`) flinches, falls or blocks, just when the blow lands.
+fn answer_blows(
+    motions: &mut Vec<Motion>,
+    whole: Option<f64>,
+    four: &[String],
+) -> Result<(), String> {
+    use crate::act::{find, ACTIONS};
+    let blow = |m: &Motion| match &m.kind {
+        Kind::Act(a) if a.object.is_some() && !a.beasts_only => ACTIONS[a.action].hits,
+        _ => None,
+    };
+    let mut all: Vec<usize> = (0..motions.len())
+        .filter(|&i| blow(&motions[i]).is_some())
+        .collect();
+    all.sort_by(|&a, &b| motions[a].start.total_cmp(&motions[b].start));
+    for i in all {
+        let m = motions[i].clone();
+        let (Kind::Act(a), Some(hit)) = (&m.kind, blow(&m)) else {
+            continue;
+        };
+        if a.names.is_some() {
+            continue; // seen to already
+        }
+        let at = |e: String| format!("line {}: {e}", m.line);
+        let other = a.object.clone().expect("checked");
+        if other == m.node {
+            return Err(at("it takes two figures".into()));
+        }
+        if a.repeats(&m) {
+            return Err(at(format!(
+                "{} cannot repeat when it is for someone; write a line for each",
+                a.verb
+            )));
+        }
+        let end = m.end.or(whole);
+        // A beast's bite has its own time.
+        let (seconds, hit) = match crate::beast::find(&a.verb) {
+            Some(k) if four.contains(&m.node) => (crate::beast::ACTIONS[k].seconds, 0.52),
+            _ => (ACTIONS[a.action].seconds, hit),
+        };
+        let end = end.unwrap_or(m.start + seconds);
+        let lands = m.start + (end - m.start) * hit;
+        motions[i].end = Some(end);
+        if let Kind::Act(a) = &mut motions[i].kind {
+            a.names = Some((m.node.clone(), other.clone(), lands));
+        }
+        let usual = match ACTIONS[a.action].names[0] {
+            "ittir" => "sendele",
+            "yere-ser" => "ol",
+            _ => "sarsil",
+        };
+        let Some(does) = a.answer.unwrap_or(find(usual)) else {
+            continue;
+        };
+        // Whoever sees it coming is ready by then.
+        let early = match ACTIONS[does].names[0] {
+            "savun" => 0.26,
+            "siyril" | "comel" => 0.3,
+            _ => 0.0,
+        };
+        let mut start = (lands - early).max(0.0);
+        // What it did last, to go on from.
+        let before = (0..motions.len())
+            .filter(|&k| motions[k].node == other && motions[k].start < lands)
+            .filter(|&k| matches!(motions[k].kind, Kind::Act(_) | Kind::Walk(_)))
+            .filter(|&k| !matches!(&motions[k].kind, Kind::Act(a) if a.held))
+            .max_by(|&a, &b| motions[a].start.total_cmp(&motions[b].start));
+        let mut dir = None;
+        if let Some(k) = before {
+            if let Kind::Act(o) = &motions[k].kind {
+                if ACTIONS[o.action].stays() {
+                    return Err(at(format!(
+                        "'{other}' is not on its feet any more; have it stand up first (doğrul, kalk, or kaldır {other})"
+                    )));
+                }
+                dir = o.dir;
+            }
+            // Cuts short what it was doing.
+            if motions[k].line >= PARTNER && motions[k].end.is_some_and(|e| e > start) {
+                start = start.max((motions[k].start + 0.1).min(lands));
+                motions[k].end = Some(start);
+            }
+        }
+        let mut b = a.clone();
+        (b.object, b.limbs, b.dir, b.answer) = (None, Limbs::default(), dir, None);
+        (b.left, b.action, b.verb) = (false, does, ACTIONS[does].names[0].into());
+        let natural = match ACTIONS[does].names[0] {
+            "comel" => 0.9,
+            // Two steps of it.
+            "sendele" => 1.0,
+            _ => ACTIONS[does].seconds,
+        };
+        motions.push(Motion {
+            line: m.line + PARTNER,
+            node: other,
+            kind: Kind::Act(b),
+            start,
+            end: Some(start + natural),
+            chain: before.is_some(),
+            ..m.clone()
+        });
+    }
+    Ok(())
 }
 
 /// `kalk` right after `öl` gets up from where that left the figure, not from a seat.
@@ -1597,9 +1740,15 @@ fn up_from_the_ground(motions: &mut [Motion]) {
 
 /// Walks and moves of a figure learn its parts, and what kind of figure it is.
 pub(crate) fn join_figures(sc: &mut Script) -> Result<(), String> {
-    bring_partners(&mut sc.motions);
+    let four: Vec<String> = sc
+        .figures
+        .iter()
+        .filter(|f| f.2.four)
+        .map(|f| f.1.clone())
+        .collect();
+    bring_partners(&mut sc.motions, sc.duration, &four)?;
     for (_, c) in &mut sc.clips {
-        bring_partners(&mut c.motions);
+        bring_partners(&mut c.motions, c.duration, &four)?;
     }
     up_from_the_ground(&mut sc.motions);
     for (_, c) in &mut sc.clips {

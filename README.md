@@ -88,6 +88,9 @@ Measured on 14 December 2026, release build, one 2.3 GHz cloud CPU core:
   hand, `tırman ip 2` up a rope and `in ip` down it.
 - **Two figures.** One line moves both: `el-sık eda` (`shake-hands`), `çak eda` (`high-five`),
   `kaldır eda` (`help-up`). Two skeletons in one file work as well.
+- **Fights.** `vur eda` (`punch`), `tekme`, `savur`, `ittir` (`shove`), `yere-ser` (`takedown`): the blow
+  reaches the other figure, who flinches, falls, blocks or dodges (`vur eda, savun`) just as it lands.
+  The file says when each one does (`extras.kimilti.hits`).
 - **Facts for the engine.** Each animation carries `extras.kimilti`: whether it loops, how fast its
   feet go (m/s), which way it faces, how long a step takes, how high it sits.
 - **Characters you already have.** One piece with a skeleton, from Mixamo or anywhere else:
@@ -123,6 +126,8 @@ Measured on 14 December 2026, release build, one 2.3 GHz cloud CPU core:
 ![Hanging from an edge and going along it, up a rope and down](examples/asili.gif)
 
 ![Shaking hands, a high five, helping someone up](examples/ikili.gif)
+
+![Punches, a blocked kick, a shove, a takedown](examples/dovus.gif)
 
 ![Strafes, shoots, climbs a ladder and walks along the top of the wall](examples/macera_tirman.gif)
 

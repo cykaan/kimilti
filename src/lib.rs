@@ -487,6 +487,11 @@ game character (one word each; each has its own length, a..b or a length changes
   el-sık|shake-hands OTHER   çak|high-five OTHER   kaldır|help-up OTHER   with another figure
        facing it, about a leg's length away; one line moves both. OTHER lies (öl) or sits before
        kaldır. Two skeletons in a file: a figür NAME: otomatik line for each, in their order
+  vur|punch OTHER   tekme|kick OTHER   savur|slash OTHER   ittir|shove OTHER   yere-ser|takedown OTHER
+       strikes another figure facing it, 0.9-1 leg lengths away; OTHER reacts as it lands. What it
+       does can be said: , sarsıl|hit (as usual)   , sendele|stagger (ittir)   , öl|fall (yere-ser)   , savun|block   , sıyrıl|dodge
+       , çömel|duck   , ıska|miss (nothing). extras.kimilti.hits tells the engine when each one lands
+  sendele|stagger [0.8]   a few steps back, off balance   sıyrıl|evade   leans back out of the way
   kay|slide [(dx,dy,dz)]   down on one hip, feet first, and up again; best after koş
   it|push [distance]   çek|pull [distance]   sinsi|sneak [distance]
   gerile|back-up [distance]   yanla|strafe [distance] (to its right; sol: left)

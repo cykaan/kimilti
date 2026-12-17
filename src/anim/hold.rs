@@ -9,6 +9,7 @@
 use super::*;
 
 mod meet;
+mod strike;
 mod swing;
 use meet::Meet;
 use swing::Swing;
@@ -82,6 +83,7 @@ enum Doing {
     Open,
     Close,
     Meet,
+    Strike,
 }
 
 fn doing(a: &Act) -> Option<Doing> {
@@ -93,6 +95,7 @@ fn doing(a: &Act) -> Option<Doing> {
         "kapat" => Some(Doing::Close),
         "firlat" => Some(Doing::Throw),
         "el-sik" | "cak" | "kaldir" => Some(Doing::Meet),
+        _ if ACTIONS[a.action].hits.is_some() => Some(Doing::Strike),
         _ => None,
     }
 }
@@ -353,7 +356,10 @@ impl Plan {
     /// Where a hand goes for its thing, in the scene.
     fn goal(&self, h: &Hold, hand: &Hand, t: f64) -> V3 {
         if let Some(m) = &h.meet {
-            return self.meeting(m, t);
+            return match m.struck {
+                Some((who, until)) => m_point(&self.swept(who, t.min(until)), hand.grip),
+                None => self.meeting(m, t),
+            };
         }
         let on = |m: &M4| m_point(m, hand.grip);
         if t < h.grab {
@@ -417,6 +423,13 @@ impl Plan {
             if let Kind::Act(a) = &m.kind {
                 all.extend(doing(a).map(|d| (m, &**a, d)));
             }
+            if let Kind::Beast(b) = &m.kind {
+                let line = m.line + PARTNER;
+                let other = script.motions.iter().find(|o| o.line == line);
+                if let (BeastDoing::Act(a), Some(other)) = (&b.doing, other) {
+                    self.add_hit(beast::ACTIONS[a.action].names[1], a, other);
+                }
+            }
         }
         // What is in hand from the beginning comes first.
         all.sort_by(|a, b| {
@@ -431,6 +444,13 @@ impl Plan {
                 let other = script.motions.iter().find(|o| o.line == line);
                 let other = other.ok_or(format!("line {}: nobody to do it with", m.line))?;
                 self.add_meet(glb, (m, a), other, zup, warnings)
+                    .map_err(|e| format!("line {}: {e}", m.line))?;
+                continue;
+            }
+            if what == Doing::Strike {
+                let line = m.line + PARTNER;
+                let other = script.motions.iter().find(|o| o.line == line);
+                self.add_strike(glb, (m, a), other, zup, warnings)
                     .map_err(|e| format!("line {}: {e}", m.line))?;
                 continue;
             }
