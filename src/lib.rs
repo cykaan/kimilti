@@ -493,12 +493,14 @@ ready-made (one word, own shape; time range and tekrar still apply):
 game character (one word each; each has its own length, a..b or a length changes it):
   figür|figure <body>: bacaklar=sol sag, dizler=.. .., kollar=.. .., dirsekler=.. .., kafa=kafa
        names a figure's parts once; every yürü, koş and move below on that body then knows them
+       yön|dir=-x in it: which way the figure is made to face, when that is not +x
   bekle|idle (breathes, loops)   vur|punch   savur|slash (a weapon attached to the forearm)
   tekme|kick   savun|block   sarsıl|hit (is hit)   öl|die (falls and stays down)
   çömel|crouch   selamla|wave   al|pickup (from the ground)
   atla|leap [(dx,dy,dz)] [, yükseklik=..]   yuvarlan|roll [(dx,dy,dz)]   turn to where they go
   nişan-al|take-aim (both hands out in front)   ateş|shoot [shots] (aims, shoots)
        given more time (a..b) these two, savun, çömel, otur, kucakla and iç hold the pose for longer
+  evet|yes (nods)   hayır|no   omuz-silk|shrug   anlat|explain [times] (hands of one who talks)
   kullan|use (a door, a switch)   fırlat|throw   iç|drink   kutla|cheer   kucakla|carry
   otur|sit [, yükseklik=0.45] (down onto a seat that high behind it, and stays; 0: cross-legged
        on the ground)   otur, döngü|loop (sits and breathes)   kalk|stand-up [, yükseklik=0.45]
@@ -571,7 +573,12 @@ faces and hands (beside whatever else the figure does; each on its own line, a..
   göz-kırp|blink [sol|sağ]   every few seconds; over a short a..b once, with one eye a wink
   konuş|talk \"Merhaba, nasılsın?\"   the mouth says it, vowel by vowel, and shuts at commas and
        stops; as long as it takes, or fitted into a..b. Without words it goes on until the end
-  ifade|face mutlu|happy, kızgın|angry, üzgün|sad, şaşkın|surprised   gülümse|smile
+       , elleriyle|with-hands: the arms go along (anlat|explain does that by itself)
+  ifade|face mutlu|happy, kızgın|angry, üzgün|sad, şaşkın|surprised, acı|pain, uyku|asleep
+       gülümse|smile. A face also goes along by itself: pain when struck, effort in a blow, eyes shut after öl
+  izle|watch THING | FIGURE | (x,y,z)   eyes first, then the head, turn to it and follow it, as far as a
+       neck goes; not to what is behind. Over a walk or any other move.
+       izle sol|left, sağ|right, yukarı|up, aşağı|down; etraf|around looks one way and the other
   el|hand yumruk|fist, açık|open, işaret|point, kavra|grip, başparmak|thumbs-up, gevşek|relaxed
        [, sol|sağ]   for skeletons with finger bones. Fingers close by themselves round what a hand
        holds, into fists to punch, and hang loose the rest of the time

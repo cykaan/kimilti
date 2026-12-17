@@ -2533,7 +2533,7 @@ fn shoots_as_many_times_as_told() {
     let t = kicks("adam: ateş 2, 0..3", 3.0);
     assert!(t.len() == 2 && t[0] > 1.9, "{t:?}");
     for src in ["govde: ateş 0", "govde: ateş 1.5", "govde: shoot (1,0,0)"] {
-        assert!(parse(src).unwrap_err().contains("number of shots"));
+        assert!(parse(src).unwrap_err().contains("number of times"));
     }
 }
 
@@ -4577,4 +4577,163 @@ fn a_face_of_shapes_blinks_and_talks() {
     assert!(most(1, 1.0, 2.0) > 0.7 && most(1, 0.0, 1.0) == 0.0 && most(1, 2.0, 3.0) < 1e-6);
     // What it has at rest stays.
     assert!(weights.as_chunks::<3>().0.iter().all(|w| w[2] == 0.25));
+}
+
+/// The figure made of cubes with two eyes and a mouth on its head, its front +X.
+fn with_a_face() -> (Vec<u8>, String) {
+    let glb = with(&[
+        ("goz1", [1.0, 3.6, 0.2], [0.05, 0.2, 0.1]),
+        ("goz2", [1.0, 3.6, 0.7], [0.05, 0.2, 0.1]),
+        ("agiz", [1.0, 3.2, 0.4], [0.05, 0.04, 0.2]),
+        ("kus", [10.0, 3.2, -10.0], [1.0, 1.0, 1.0]),
+    ]);
+    let figure = format!("{}, gözler=goz1 goz2, ağız=agiz\n", FIGURE.trim_end());
+    (glb, figure)
+}
+
+#[test]
+fn eyes_then_head_turn_to_what_is_watched() {
+    let opts = Options {
+        frames: 0,
+        ..Options::default()
+    };
+    let (glb, figure) = with_a_face();
+    let run = |s: &str, n: usize| {
+        replay(
+            &animate(&glb, &format!("{figure}{s}"), &opts).unwrap().glb,
+            n,
+        )
+    };
+    type Seen = (Vec<String>, Vec<Vec<M4>>);
+    let find = |p: &Seen, n: &str| p.0.iter().position(|m| m == n).unwrap();
+    // Degrees to its left, and up, that its face is turned.
+    let faces = |p: &Seen, i: usize| {
+        let d = norm(m_dir(&p.1[i][find(p, "kafa")], [1.0, 0.0, 0.0]));
+        ((-d[2]).atan2(d[0]).to_degrees(), d[1].asin().to_degrees())
+    };
+    // How far an eye has slid to the left on the face.
+    let slid = |p: &Seen, i: usize| {
+        let back = m_inverse(&p.1[i][find(p, "kafa")]).unwrap();
+        0.25 - m_point(&back, m_point(&p.1[i][find(p, "goz1")], MID))[2]
+    };
+    // A bird 45 degrees to its left: the eyes are there first, the head takes most of it over.
+    let p = run("süre 3\ngovde: izle kus, 0.5..2", 300);
+    assert!(faces(&p, 50).0.abs() < 0.5);
+    assert!(slid(&p, 58) > 0.02 && faces(&p, 58).0 < 15.0, "eyes first");
+    let (left, up) = faces(&p, 195);
+    assert!(
+        (30.0..45.0).contains(&left) && up.abs() < 5.0,
+        "{left} {up}"
+    );
+    assert!(slid(&p, 195) > 0.005);
+    assert!(faces(&p, 300).0.abs() < 1.0, "ahead again");
+    for i in 1..=300 {
+        let step = (faces(&p, i).0 - faces(&p, i - 1).0).abs();
+        assert!(step < 3.0, "#{i}: jerks by {step}");
+    }
+    // No further round than a neck goes, and not at all for what is behind it.
+    let p = run("süre 2\ngovde: izle (0,3.5,-9)", 20);
+    assert!((60.0..70.0).contains(&faces(&p, 10).0));
+    assert!((faces(&p, 0).0 - faces(&p, 20).0).abs() < 1e-3, "loops");
+    let p = run("süre 2\ngovde: izle (-9,3.5,-0.5)", 20);
+    assert!(faces(&p, 10).0.abs() < 1e-6);
+    // To the right and up, whatever its body does meanwhile.
+    let p = run("govde: yürü (0,0,6), 0..4\ngovde: izle sağ", 80);
+    let body = norm(m_dir(&p.1[40][find(&p, "govde")], [1.0, 0.0, 0.0]));
+    let head = norm(m_dir(&p.1[40][find(&p, "kafa")], [1.0, 0.0, 0.0]));
+    assert!((0.5..0.8).contains(&dot(body, head)) && cross(body, head)[1] < 0.0);
+    let p = run("süre 4.4\ngovde: izle etraf", 88);
+    let all: Vec<f64> = (0..=88).map(|i| faces(&p, i).0).collect();
+    let (lo, hi) = (
+        all.iter().copied().fold(0.0, f64::min),
+        all.iter().copied().fold(0.0, f64::max),
+    );
+    assert!(
+        lo < -35.0 && hi > 30.0 && all[0] == 0.0 && all[88].abs() < 0.5,
+        "{lo} {hi}"
+    );
+    // A skeleton, its eyes bones.
+    let mut bones = handed();
+    let head = bones.iter().position(|b| b.0.ends_with("Head"));
+    for (n, x) in [("LeftEye", 0.04), ("RightEye", -0.04)] {
+        bones.push((n.into(), head, [x, 1.68, 0.08], [x, 1.68, 0.09], [0.02; 3]));
+    }
+    let src = "figür adam: otomatik\nsüre 2\nadam: bekle\nadam: izle (4,1.68,4)";
+    let p = replay(&animate(&rigged(&bones), src, &opts).unwrap().glb, 20);
+    let turned = |n: &str| {
+        let k = p.0.iter().position(|m| m.ends_with(n)).unwrap();
+        // Its bones are made lying on their backs.
+        let d = norm(m_dir(&p.1[10][k], [0.0, -1.0, 0.0]));
+        d[0].atan2(d[2]).to_degrees()
+    };
+    assert!((33.0..42.0).contains(&turned("Head")), "{}", turned("Head"));
+    assert!(
+        (turned("LeftEye") - 45.0).abs() < 2.0,
+        "{}",
+        turned("LeftEye")
+    );
+    for (src, want) in [
+        ("govde: izle", "what to look at"),
+        ("govde: izle kafa", "at itself"),
+        ("govde: izle yok", "no node"),
+        ("kus: izle govde", "no head"),
+        ("govde: izle kus, elleriyle", "does not apply"),
+    ] {
+        let e = animate(&glb, &format!("{figure}{src}"), &opts)
+            .err()
+            .unwrap();
+        assert!(e.contains(want) && e.starts_with("line 2"), "{src}: {e}");
+    }
+}
+
+#[test]
+fn faces_feel_what_the_figure_does() {
+    let opts = Options {
+        frames: 0,
+        ..Options::default()
+    };
+    let (glb, figure) = with_a_face();
+    let run = |s: &str, n: usize| {
+        replay(
+            &animate(&glb, &format!("{figure}{s}"), &opts).unwrap().glb,
+            n,
+        )
+    };
+    let tall = |p: &(Vec<String>, Vec<Vec<M4>>), i: usize, n: &str| {
+        let k = p.0.iter().position(|m| m == n).unwrap();
+        len(m_dir(&p.1[i][k], [0.0, 1.0, 0.0]))
+    };
+    // Struck: eyes shut, teeth shown, and over it by the end.
+    let p = run("govde: sarsıl", 50);
+    assert!((tall(&p, 0, "goz1") - 0.2).abs() < 1e-6);
+    assert!(tall(&p, 20, "goz1") < 0.05 && tall(&p, 20, "agiz") > 0.07);
+    assert!((tall(&p, 50, "goz1") - 0.2).abs() < 1e-3);
+    // Dead: they stay shut, until it gets up.
+    let p = run("govde: öl, 0..1.4\ngovde: doğrul, 2..4, devam", 40);
+    assert!(tall(&p, 18, "goz1") < 0.05 && (tall(&p, 40, "goz1") - 0.2).abs() < 1e-3);
+    // What the script says goes first.
+    let p = run("govde: sarsıl, 0..1\ngovde: ifade şaşkın", 20);
+    assert!(tall(&p, 8, "goz1") > 0.2);
+    // Hands that talk along, for as long as the talk; a nod and a shake of the head.
+    let p = run(
+        "govde: konuş \"Bunu dün gördüm, kocaman bir şeydi\", elleriyle",
+        100,
+    );
+    let k = p.0.iter().position(|m| m == "ro").unwrap();
+    let hand = |i: usize| m_point(&p.1[i][k], SOLE)[1];
+    let high = (0..=100).filter(|&i| hand(i) > hand(0) + 0.4).count();
+    assert!(high > 50, "{high}");
+    assert!((hand(100) - hand(0)).abs() < 1e-3);
+    let dir = |src: &str, i: usize| {
+        let p = run(src, 100);
+        let k = p.0.iter().position(|m| m == "kafa").unwrap();
+        norm(m_dir(&p.1[i][k], [1.0, 0.0, 0.0]))
+    };
+    assert!(dir("govde: evet", 20)[1] < -0.2);
+    assert!(dir("govde: hayır", 17)[2] * dir("govde: no", 40)[2] < -0.1);
+    // A figure's front told once goes for all it does.
+    let far = |s: &str| animate(&glb, s, &opts).unwrap().glb;
+    let a = far(&format!("{figure}govde: savur, yön=-x"));
+    let b = far(&format!("{}, yön=-x\ngovde: savur", figure.trim_end()));
+    assert_eq!(a, b);
 }
