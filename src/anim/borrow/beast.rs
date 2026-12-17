@@ -413,6 +413,24 @@ impl Beast {
         self.legs.iter().map(Leg::high).sum::<f64>() / 4.0
     }
 
+    /// The legs, to be turned for their feet.
+    pub fn reaches(&self) -> Vec<super::Reach> {
+        let own = |i: usize, p: V3| {
+            let rest = m_inverse(&self.world[i]).unwrap_or(M_ID);
+            m_point(&rest, p)
+        };
+        let one = |l: &Leg| super::Reach {
+            upper: l.upper[0].0,
+            top: own(l.upper[0].0, l.top),
+            lower: l.lower.first().map(|b| (b.0, own(b.0, l.fold))),
+            foot: l.foot.first().copied(),
+            holds: l.last(),
+            own: own(l.last(), l.tip),
+            out: l.out,
+        };
+        self.legs.iter().map(one).collect()
+    }
+
     /// The feet, as `ground_speed` wants them.
     pub fn feet(&self) -> Vec<(usize, V3, f64, f64)> {
         let one = |l: &Leg| {

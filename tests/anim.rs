@@ -5247,6 +5247,94 @@ fn animals_borrow_clips_whatever_bones_they_are_made_of() {
 }
 
 #[test]
+fn one_clip_leads_to_another_without_sliding() {
+    let src =
+        "figür adam: otomatik\nklip bekle, döngü\nadam: bekle\nklip yürü, döngü\nadam: yürü\n\
+               klip koş, döngü\nadam: koş\nklip git\nadam: yürü (0,0,3)\n\
+               geçiş bekle -> yürü -> koş -> bekle\ngeçiş koş -> yürü, 0.6\n";
+    let n = 120;
+    let all = clips(&skeleton("mixamorig:"), src, n);
+    let of = |name: &str| all.iter().find(|c| c.0 == name).unwrap();
+    let names = &of("yürü_koş").2;
+    let k = |b: &str| names.iter().position(|x| x.ends_with(b)).unwrap();
+    let place = |m: &[M4], b: &str| m_point(&m[k(b)], [0.0; 3]);
+    for (from, to) in [
+        ("bekle", "yürü"),
+        ("yürü", "koş"),
+        ("koş", "bekle"),
+        ("koş", "yürü"),
+    ] {
+        let (a, b) = (of(&format!("{from}_loop")), of(&format!("{to}_loop")));
+        let (name, facts, _, frames) = of(&format!("{from}_{to}"));
+        // It begins as the one does, and ends where the other begins.
+        for (x, y) in [(&frames[0], &a.3[0]), (&frames[n], &b.3[0])] {
+            let off = x.iter().zip(y).flat_map(|(p, q)| p.iter().zip(q));
+            let off = off.map(|(p, q)| (p - q).abs()).fold(0.0, f64::max);
+            assert!(off < 1e-3, "{name}: {off}");
+        }
+        let speeds: Vec<f64> = (0..2)
+            .map(|i| facts["speeds"][i].as_f64().unwrap())
+            .collect();
+        assert_eq!(speeds[0], a.1["speed"].as_f64().unwrap());
+        assert_eq!(speeds[1], b.1["speed"].as_f64().unwrap());
+        assert_eq!(facts["loop"], false);
+        // On the ground that goes by, a foot that is down for a while stays where it is.
+        let whole = animate(&skeleton("mixamorig:"), src, &Options::default()).unwrap();
+        let long = whole.report.clips.iter().find(|c| c.0 == *name).unwrap().1;
+        assert!((0.3..1.3).contains(&long) && (from != "koş" || to != "yürü" || long == 0.6));
+        for foot in [":LeftFoot", ":RightFoot"] {
+            let at = |i: usize| {
+                let t = long * i as f64 / n as f64;
+                let way = speeds[0] * t + (speeds[1] - speeds[0]) * t * t / (2.0 * long);
+                add(place(&frames[i], foot), [0.0, 0.0, way])
+            };
+            let mut i = 0;
+            while i <= n {
+                let from = i;
+                while i <= n && at(i)[1] < 0.083 {
+                    i += 1;
+                }
+                // Not just as it lands or leaves.
+                if i > from + 12 {
+                    for j in from + 5..i - 5 {
+                        let d = sub(at(j), at(from + 5));
+                        assert!(d[0].hypot(d[2]) < 0.03, "{name} {foot} {j}: {d:?}");
+                    }
+                }
+                i += 1;
+            }
+        }
+        // Knees bend ahead, never back.
+        for (i, m) in frames.iter().enumerate() {
+            for s in [":Left", ":Right"] {
+                let [hip, knee, foot] =
+                    ["UpLeg", "Leg", "Foot"].map(|b| place(m, &format!("{s}{b}")));
+                let line = norm(sub(foot, hip));
+                let bend = sub(knee, hip);
+                let bend = sub(bend, scale(line, dot(bend, line)));
+                let front = cross([1.0, 0.0, 0.0], line);
+                let front = if front[2] > 0.0 {
+                    front
+                } else {
+                    scale(front, -1.0)
+                };
+                assert!(dot(bend, front) > -0.02, "{name} {s} {i}: {bend:?}");
+            }
+        }
+    }
+    let error = |more: &str| {
+        let src = format!("{src}{more}");
+        let e = animate(&skeleton("mixamorig:"), &src, &Options::default());
+        e.err().unwrap()
+    };
+    assert!(error("geçiş yürü -> uç").contains("no klip 'uç'"));
+    assert!(error("geçiş git -> bekle").contains("stays in place"));
+    assert!(error("geçiş yürü -> koş, 2").contains("'yürü_koş' already"));
+    assert!(error("geçiş yürü").contains("geçiş yürü -> koş"));
+    assert!(error("geçiş yürü -> bekle, 90").contains("seconds"));
+}
+
+#[test]
 fn clips_come_out_of_fbx_files() {
     // The wave of iskelet.glb, written as .fbx twice: packed, Y up; and as text, Z up. Every bone
     // is turned in its own way at rest.

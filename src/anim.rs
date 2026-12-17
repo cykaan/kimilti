@@ -16,6 +16,7 @@ use crate::rig::{Follow, Link};
 use serde_json::json;
 use std::sync::Arc;
 
+pub(crate) mod between;
 pub(crate) mod borrow;
 mod face;
 mod hold;
@@ -434,6 +435,7 @@ struct Track {
     over: Vec<Seg>,
 }
 
+#[derive(Default)]
 pub struct Plan {
     pub nodes: Vec<Node>,
     pub duration: f64,

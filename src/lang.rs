@@ -558,10 +558,28 @@ pub struct Script {
     /// Named clips (`klip yürü`): each has its own süre, fps and motions. Lines before the
     /// first `klip` line form the default, unnamed clip.
     pub clips: Vec<(String, Script)>,
+    /// `geçiş a -> b, 0.5` lines: clips that lead from one clip to another.
+    pub changes: Vec<Change>,
     /// `sarkan a b c -> parent` lines: parts that swing by themselves.
     pub dangles: Vec<Dangle>,
     /// A clip meant to go round and round (`klip yürü, döngü`).
     pub looped: bool,
+}
+
+/// A clip between two others, by their names.
+#[derive(Debug, Clone, PartialEq)]
+pub struct Change {
+    pub line: usize,
+    pub from: String,
+    pub to: String,
+    pub seconds: Option<f64>,
+}
+
+impl Change {
+    /// What its clip is called: `yürü_koş`.
+    pub fn name(&self) -> String {
+        format!("{}_{}", self.from, self.to)
+    }
 }
 
 /// Parts that hang and swing, each from the one before; none named: whatever bones of a skeleton
@@ -1557,6 +1575,11 @@ pub fn parse_with(src: &str, song: Option<Tempo>) -> Result<Script, String> {
             sc.clips.push((name.to_string(), clip));
             continue;
         }
+        if matches!(first.as_str(), "gecis" | "transition") && !line.contains(':') {
+            let rest = line[line.find(char::is_whitespace).unwrap_or(line.len())..].trim();
+            sc.changes.extend(parse_change(n, rest).map_err(err)?);
+            continue;
+        }
         // Timed lines go to the clip being written, if any.
         let target: &mut Script = match sc.clips.last_mut() {
             Some((_, c)) => c,
@@ -1754,6 +1777,31 @@ pub fn parse_with(src: &str, song: Option<Tempo>) -> Result<Script, String> {
     if let Some((name, _)) = sc.clips.iter().find(|(_, c)| c.motions.is_empty()) {
         return Err(format!("clip '{name}' has no motions"));
     }
+    for (k, c) in sc.changes.iter().enumerate() {
+        // The same again is no harm, but not another under the same name.
+        let same = |o: &&Change| (&o.from, &o.to, o.seconds) == (&c.from, &c.to, c.seconds);
+        let mut before = sc.changes[..k].iter().filter(|o| o.name() == c.name());
+        if let Some(o) = before.find(|o| !same(o)) {
+            return Err(format!(
+                "line {}: line {} makes a clip '{}' already",
+                c.line,
+                o.line,
+                c.name()
+            ));
+        }
+        for name in [&c.from, &c.to] {
+            if !sc.clips.iter().any(|(n, _)| n == name) {
+                return Err(format!(
+                    "line {}: there is no klip '{name}' to change between",
+                    c.line
+                ));
+            }
+        }
+        let name = c.name();
+        if sc.clips.iter().any(|(n, _)| *n == name) {
+            return Err(format!("line {}: there is a klip '{name}' already", c.line));
+        }
+    }
     if sc.motions.is_empty()
         && sc.attach.is_empty()
         && sc.bones.is_empty()
@@ -1763,6 +1811,38 @@ pub fn parse_with(src: &str, song: Option<Tempo>) -> Result<Script, String> {
         return Err("script has no motions (write lines like  kapi: döndür z 90, 0..1)".into());
     }
     Ok(sc)
+}
+
+/// `yürü -> koş -> yürü, 0.6`: each to the next, in so many seconds.
+fn parse_change(line: usize, rest: &str) -> Result<Vec<Change>, String> {
+    let usage = "geçiş/transition takes clips of this script and how long it may last: geçiş yürü -> koş, 0.6";
+    let all = split_top(rest);
+    let chain = all[0].replace('→', "->");
+    let names: Vec<String> = chain
+        .split("->")
+        .map(|n| n.trim().trim_matches('"').to_string())
+        .collect();
+    if names.len() < 2 || names.iter().any(String::is_empty) || all.len() > 2 {
+        return Err(usage.into());
+    }
+    let seconds = match all.get(1) {
+        Some(s) => {
+            let s = s.split_once('=').map_or(*s, |x| x.1).trim();
+            let s = num(s).map_err(|_| usage)?;
+            if !(0.05..=10.0).contains(&s) {
+                return Err("geçiş/transition lasts from 0.05 to 10 seconds".into());
+            }
+            Some(s)
+        }
+        None => None,
+    };
+    let pairs = names.windows(2).map(|p| Change {
+        line,
+        from: p[0].clone(),
+        to: p[1].clone(),
+        seconds,
+    });
+    Ok(pairs.collect())
 }
 
 fn parse_dangle(line: usize, rest: &str) -> Result<Dangle, String> {

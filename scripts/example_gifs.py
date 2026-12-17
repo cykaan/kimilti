@@ -38,7 +38,7 @@ ONE = {
 }
 
 # Several side by side: how many in a row, size, frames (0: as long as the longest), and each
-# one's clip, label, camera; "+" before the clip plays it again and again.
+# one's clip (or several, a>b), label, camera; "+" before the clip plays it again and again.
 MANY = {
     "aktar": (3, 266, 0, [
         ("+selamla", 'oyna "iskelet.glb" "selamla"', "capraz"),
@@ -62,6 +62,10 @@ MANY = {
         ("duvar_kasa", "aş duvar, çık kasa, atla", "duvardan"),
         ("çekmece", "aç cekmece, kapat cekmece", "cekmeceden"),
         ("kapı_çek", "aç kapi, çekerek", "kapidan")]),
+    "gecis": (3, 266, 0, [
+        ("+bekle>bekle>bekle_yürü>yürü>yürü", "bekle, bekle_yürü, yürü", "yan"),
+        ("+yürü>yürü_koş>koş>koş>koş_yürü", "yürü, yürü_koş, koş, koş_yürü", "yan"),
+        ("+koş>koş>koş_bekle>bekle>bekle_koş", "koş, koş_bekle, bekle, bekle_koş", "yan")]),
     "gunluk": (4, 200, 60, [
         ("+otur_iç", "otur, iç, kalk", "capraz"), ("+taşıyarak_yürü", "yürü + kucakla", "capraz"),
         ("+it", "it", "capraz"), ("+çek", "çek", "capraz"), ("+fırlat", "fırlat", "capraz"),
@@ -215,7 +219,10 @@ def several(name):
     for clip, label, camera in parts:
         again, clip = clip.startswith("+"), clip.lstrip("+")
         source = daily(clip) if name == "gunluk" else name
-        got.append((frames(source, clip, camera, size), label, again))
+        # Clips one after the other: the end of each is the beginning of the next.
+        all_ = [f for one in clip.split(">") for f in frames(source, one, camera, size)[:-1]] \
+            if ">" in clip else frames(source, clip, camera, size)
+        got.append((all_, label, again))
     count = count or max(len(f) for f, _, _ in got) + 6
     across = min(row, len(parts))
     font = label_font()
