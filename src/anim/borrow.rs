@@ -66,6 +66,8 @@ pub(super) struct Measured {
     /// From the hips up to the head: each turns a little when it looks aside, about a point of
     /// its own.
     pub upper: Vec<(usize, V3)>,
+    /// How many of them are below the arms.
+    pub spine: usize,
 }
 
 pub(super) fn measure(
@@ -83,6 +85,7 @@ pub(super) fn measure(
             high: b.high(),
             legs: b.reaches(),
             upper: b.upper(),
+            spine: 0,
         });
     }
     let b = Body::measure(glb, nodes, body, limbs)?;
@@ -104,6 +107,7 @@ pub(super) fn measure(
         front: b.front,
         high: b.legs[0].long(),
         legs: legs.collect(),
+        spine: b.spine.len(),
         upper: b
             .spine
             .iter()

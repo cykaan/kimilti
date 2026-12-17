@@ -558,6 +558,8 @@ pub struct Script {
     /// Named clips (`klip yürü`): each has its own süre, fps and motions. Lines before the
     /// first `klip` line form the default, unnamed clip.
     pub clips: Vec<(String, Script)>,
+    /// `yön a b, sol sağ geri` lines: clips that go another way.
+    pub headings: Vec<Heading>,
     /// `dönüş a b, sol sağ` lines: clips that go round.
     pub turns: Vec<Around>,
     /// `geçiş a -> b, 0.5` lines: clips that lead from one clip to another.
@@ -566,6 +568,23 @@ pub struct Script {
     pub dangles: Vec<Dangle>,
     /// A clip meant to go round and round (`klip yürü, döngü`).
     pub looped: bool,
+}
+
+/// A clip going another way than ahead, by its name.
+#[derive(Debug, Clone, PartialEq)]
+pub struct Heading {
+    pub line: usize,
+    pub clip: String,
+    /// What the name of the new clip ends with: `yan_sol`, `geri`, `sağ_ön`.
+    pub word: String,
+    /// In degrees from its front, to the left.
+    pub angle: f64,
+}
+
+impl Heading {
+    pub fn name(&self) -> String {
+        format!("{}_{}", self.clip, self.word)
+    }
 }
 
 /// A clip going round, by its name.
@@ -1601,6 +1620,11 @@ pub fn parse_with(src: &str, song: Option<Tempo>) -> Result<Script, String> {
             sc.clips.push((name.to_string(), clip));
             continue;
         }
+        if matches!(first.as_str(), "yon" | "direction") && !line.contains(':') {
+            let rest = line[line.find(char::is_whitespace).unwrap_or(line.len())..].trim();
+            sc.headings.extend(parse_heading(n, rest).map_err(err)?);
+            continue;
+        }
         if matches!(first.as_str(), "donus" | "turn") && !line.contains(':') {
             let rest = line[line.find(char::is_whitespace).unwrap_or(line.len())..].trim();
             sc.turns.extend(parse_around(n, rest).map_err(err)?);
@@ -1808,6 +1832,24 @@ pub fn parse_with(src: &str, song: Option<Tempo>) -> Result<Script, String> {
     if let Some((name, _)) = sc.clips.iter().find(|(_, c)| c.motions.is_empty()) {
         return Err(format!("clip '{name}' has no motions"));
     }
+    for c in &sc.headings {
+        let name = c.name();
+        if !sc.clips.iter().any(|(n, _)| *n == c.clip) {
+            return Err(format!(
+                "line {}: there is no klip '{}' to go another way",
+                c.line, c.clip
+            ));
+        }
+        if sc.clips.iter().any(|(n, _)| *n == name) {
+            return Err(format!("line {}: there is a klip '{name}' already", c.line));
+        }
+        if let Some(t) = sc.turns.iter().find(|t| t.name() == name) {
+            return Err(format!(
+                "line {}: line {} makes a clip '{name}' already",
+                c.line, t.line
+            ));
+        }
+    }
     for (k, c) in sc.turns.iter().enumerate() {
         let name = c.name();
         if !sc.clips.iter().any(|(n, _)| *n == c.clip) {
@@ -1862,6 +1904,52 @@ pub fn parse_with(src: &str, song: Option<Tempo>) -> Result<Script, String> {
         return Err("script has no motions (write lines like  kapi: döndür z 90, 0..1)".into());
     }
     Ok(sc)
+}
+
+/// `yürü koş, sol sağ geri`: every clip every way.
+fn parse_heading(line: usize, rest: &str) -> Result<Vec<Heading>, String> {
+    // To the left is +; in both languages, and as the name of the clip has it.
+    const WAYS: [(&str, &str, &str, f64); 7] = [
+        ("sol", "left", "yan_sol side_left", 90.0),
+        ("sağ", "right", "yan_sağ side_right", -90.0),
+        ("geri", "back", "geri back", 180.0),
+        ("sol-ön", "front-left", "sol_ön front_left", 45.0),
+        ("sağ-ön", "front-right", "sağ_ön front_right", -45.0),
+        ("sol-geri", "back-left", "sol_geri back_left", 135.0),
+        ("sağ-geri", "back-right", "sağ_geri back_right", -135.0),
+    ];
+    let usage = "yön/direction takes clips of this script and ways: yön yürü koş, sol sağ geri sol-ön sağ-ön sol-geri sağ-geri (or: yön yürü, hepsi)";
+    let all = split_top(rest);
+    let mut ways: Vec<(String, f64)> = Vec::new();
+    let mut take = |k: usize, english: bool| {
+        let word = WAYS[k].2.split(' ').nth(usize::from(english));
+        let way = (word.unwrap_or_default().to_string(), WAYS[k].3);
+        if !ways.contains(&way) {
+            ways.push(way);
+        }
+    };
+    for w in all[1..].iter().flat_map(|o| o.split_whitespace()) {
+        let w = fold(w);
+        if matches!(w.as_str(), "hepsi" | "all") {
+            (0..WAYS.len()).for_each(|k| take(k, w == "all"));
+            continue;
+        }
+        let k = WAYS.iter().position(|x| fold(x.0) == w || x.1 == w);
+        let k = k.ok_or(usage)?;
+        take(k, WAYS[k].1 == w);
+    }
+    let clips = words(all[0]);
+    if clips.is_empty() || ways.is_empty() {
+        return Err(usage.into());
+    }
+    let each = clips.iter().flat_map(|c| ways.iter().map(move |w| (c, w)));
+    let each = each.map(|(clip, (word, angle))| Heading {
+        line,
+        clip: clip.trim_matches('"').to_string(),
+        word: word.clone(),
+        angle: *angle,
+    });
+    Ok(each.collect())
 }
 
 /// `bekle yürü, sol sağ 120, yerinde`: every clip to every side.

@@ -118,6 +118,9 @@ MANY = {
     "tasima": (3, 266, 0, [
         ("kutu_taşı", "tut, yürü, bırak", "capraz"), ("kılıç", "tut, savur, bırak", "capraz"),
         ("top_at", "tut, fırlat", "capraz")]),
+    "yonler": (3, 266, 0, [
+        ("+yürü_yan_sol", "yön yürü, sol", "önden"), ("+koş_geri", "yön koş, geri", "önden"),
+        ("+nişan_yan_sağ", "yön nişan, sağ", "önden")]),
     "yuz": (3, 266, 0, [
         ("konuş", 'konuş "Merhaba..."', "yuz"), ("+ifadeler", "ifade mutlu, kızgın...", "yuz"),
         ("parmaklar", "el yumruk, işaret...", "yakin")]),

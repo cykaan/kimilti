@@ -227,6 +227,12 @@ pub fn animate(glb_bytes: &[u8], script_src: &str, opts: &Options) -> Result<Out
     }));
     let own = clips.len();
     let empty = lang::Script::default();
+    for c in &script.headings {
+        // Written twice, it is made once.
+        if !clips.iter().any(|(n, _)| *n == c.name()) {
+            clips.push((c.name(), &empty));
+        }
+    }
     for c in &script.turns {
         // Written twice, it is made once.
         if !clips.iter().any(|(n, _)| *n == c.name()) {
@@ -302,6 +308,12 @@ pub fn animate(glb_bytes: &[u8], script_src: &str, opts: &Options) -> Result<Out
             // The unnamed clip, if there is one, comes first.
             &plans[k.expect("checked") + own - script.clips.len()].0
         };
+        if let Some(c) = script.headings.iter().find(|c| c.name() == *name) {
+            let plan = anim::heading::heading(&glb, of(&c.clip), &script.figures, c)
+                .map_err(|e| format!("line {}: {e}", c.line))?;
+            plans.push((plan, Vec::new()));
+            continue;
+        }
         if let Some(c) = script.turns.iter().find(|c| c.name() == *name) {
             let plan = anim::around::around(&glb, of(&c.clip), &script.figures, c)
                 .map_err(|e| format!("line {}: {e}", c.line))?;
@@ -604,8 +616,13 @@ for Sculta (and older Forma) files, else the file's own. Every motion is relativ
                                motions below it belong to it. Preview one with --clip <name>. döngü: it goes
                                round and round; written as <name>_loop, which Godot loops
   geçiş|transition a -> b [-> c] [, seconds]   a clip that leads from klip a to klip b, named a_b: steps go on,
-                               standing feet do not slide, speed changes evenly (extras.kimilti.speeds).
+                               standing feet do not slide, speed changes evenly (extras.kimilti.speeds;
+                               ways if one of them does not go ahead).
                                Both must stay in place (gaits without a distance, or yerinde)
+  yön|direction <clip> [clip...], sol|left sağ|right geri|back sol-ön|front-left sağ-ön|front-right
+                               sol-geri|back-left sağ-geri|back-right, or hepsi|all   the steps of a looping walk or run
+                               (in place, going ahead) the other way, chest and head still facing ahead: clip_yan_sol
+                               (clip_side_left), clip_geri, clip_sol_ön... (_loop). extras.kimilti: way and speed
   dönüş|turn <clip> [clip...], sol|left sağ|right [, degrees] [, yerinde|in-place]   clips that go round, named
                                clip_sol, clip_sağ_180. One that stands steps about by 90 (or so many) degrees,
                                head first: extras.kimilti.turn; with yerinde the engine turns it, at turn_speed.
