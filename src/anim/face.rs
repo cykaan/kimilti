@@ -489,7 +489,12 @@ impl Faces {
 }
 
 /// Every frame and these moments, less the ones that can be told from those around them.
-fn thin(duration: f64, fps: f64, own: Vec<f64>, at: &dyn Fn(f64) -> Vec<f64>) -> Vec<f64> {
+pub(super) fn thin(
+    duration: f64,
+    fps: f64,
+    own: Vec<f64>,
+    at: &dyn Fn(f64) -> Vec<f64>,
+) -> Vec<f64> {
     if own.is_empty() {
         return vec![0.0, duration];
     }

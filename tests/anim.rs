@@ -4737,3 +4737,150 @@ fn faces_feel_what_the_figure_does() {
     let b = far(&format!("{}, yön=-x\ngovde: savur", figure.trim_end()));
     assert_eq!(a, b);
 }
+
+#[test]
+fn what_hangs_swings_and_comes_to_rest() {
+    let opts = Options {
+        frames: 0,
+        ..Options::default()
+    };
+    // A cape of two pieces down the figure's back (its front is +X), and a banner on a pole.
+    let glb = with(&[
+        ("pel1", [-0.1, 1.9, 0.2], [0.06, 1.0, 0.6]),
+        ("pel2", [-0.1, 1.0, 0.2], [0.06, 1.0, 0.6]),
+        ("direk", [5.0, 0.0, 4.0], [0.1, 4.0, 0.1]),
+        ("flama", [5.0, 2.0, 4.0], [0.1, 1.9, 0.5]),
+    ]);
+    let lines = format!("{FIGURE}sarkan pel1 pel2 -> govde\nsarkan flama -> direk\n");
+    let run = |s: &str| animate(&glb, &format!("{lines}{s}"), &opts).unwrap();
+    type Seen = (Vec<String>, Vec<Vec<M4>>);
+    let find = |p: &Seen, n: &str| p.0.iter().position(|m| m == n).unwrap();
+    // The lower end of a piece, as the figure's body sees it.
+    let end = |p: &Seen, i: usize, n: &str| {
+        let back = m_inverse(&p.1[i][find(p, "govde")]).unwrap();
+        m_point(&back, m_point(&p.1[i][find(p, n)], [0.5, 0.0, 0.5]))
+    };
+    let made = [-0.07, -1.0, 0.5];
+    let near = |a: V3, b: V3, by: f64| len(sub(a, b)) < by;
+    // Off to a run and to a stop: behind it as it goes, and hanging as made before and after.
+    let p = replay(&run("süre 5\ngovde: koş (8,0,0), 0.3..2.3").glb, 250);
+    assert!(
+        near(end(&p, 0, "pel2"), made, 0.02),
+        "{:?}",
+        end(&p, 0, "pel2")
+    );
+    assert!(
+        near(end(&p, 250, "pel2"), made, 0.02),
+        "{:?}",
+        end(&p, 250, "pel2")
+    );
+    assert!(end(&p, 70, "pel2")[0] < -0.6, "{:?}", end(&p, 70, "pel2"));
+    let swings = (116..250)
+        .filter(|&i| !near(end(&p, i, "pel2"), made, 0.05))
+        .count();
+    assert!(swings > 8, "swings on for a while: {swings}");
+    for i in 0..=250 {
+        // Hinged where it was, the second piece to the first, and not through the figure.
+        let top = |n: &str, y: f64| m_point(&p.1[i][find(&p, n)], [0.5, y, 0.5]);
+        // (A part others hang from keeps its size to its shape alone.)
+        let upper = m_point(&p.1[i][find(&p, "pel1")], [0.03, 0.05, 0.3]);
+        assert!(len(sub(upper, top("pel2", 0.95))) < 0.02, "#{i}");
+        assert!(
+            end(&p, i, "pel2")[0] < 0.02,
+            "#{i} {:?}",
+            end(&p, i, "pel2")
+        );
+        if i > 0 {
+            let d = len(sub(end(&p, i, "pel2"), end(&p, i - 1, "pel2")));
+            assert!(d < 0.35, "#{i}: jumps {d}");
+        }
+    }
+    // Nothing blows and the pole stands still: the banner has no keys at all.
+    let names = |bytes: &[u8]| -> Vec<String> {
+        let g = Glb::parse(bytes).unwrap();
+        let nodes = g.nodes().unwrap();
+        let a = g.json["animations"][0]["channels"]
+            .as_array()
+            .unwrap()
+            .clone();
+        let of = |c: &Value| {
+            nodes[c["target"]["node"].as_u64().unwrap() as usize]
+                .name
+                .clone()
+        };
+        a.iter().map(of).collect()
+    };
+    let walk = run("govde: yürü (2,0,0), 0..1.5");
+    assert!(names(&walk.glb).contains(&"pel2".into()));
+    // On the spot the ground goes by, and the air: blown back, and round without a seam.
+    let out = run("klip koş, döngü\ngovde: koş");
+    let p = replay(&out.glb, 40);
+    assert!((0..=40).all(|i| end(&p, i, "pel2")[0] < -0.5));
+    assert!(near(end(&p, 0, "pel2"), end(&p, 40, "pel2"), 1e-3));
+    // Wind moves the banner though nothing else does; without it, it is left alone.
+    let still = "süre 3\nkafa: döndür y 20, 0..1";
+    assert!(!names(&run(still).glb).contains(&"flama".into()));
+    let windy = format!("sarkan|flama -> direk, rüzgar=(3,0,0)\n{still}").replace('|', " ");
+    let blown = animate(&glb, &windy, &opts).unwrap().glb;
+    assert!(names(&blown).contains(&"flama".into()));
+    let p = replay(&blown, 60);
+    let low = m_point(&p.1[30][find(&p, "flama")], [0.5, 0.0, 0.5]);
+    assert!(low[0] > 5.3, "{low:?}");
+    // The same every time, in both languages.
+    let a = animate(
+        &glb,
+        "dangle flama -> direk, stiff=0.2\ndirek: salla",
+        &opts,
+    )
+    .unwrap();
+    let b = animate(
+        &glb,
+        "sarkan flama -> direk, sertlik=0.2\ndirek: salla",
+        &opts,
+    )
+    .unwrap();
+    assert_eq!(a.glb, b.glb);
+    for (src, want) in [
+        ("sarkan", "from the top down"),
+        ("sarkan flama\ndirek: salla", "hangs from nothing"),
+        (
+            "sarkan flama -> direk, sertlik=3\ndirek: salla",
+            "0 (a loose cloth)",
+        ),
+        (
+            "sarkan flama -> direk, renk=3\ndirek: salla",
+            "unknown option",
+        ),
+        ("sarkan otomatik\ndirek: salla", "no bones named"),
+        ("sarkan yok -> direk\ndirek: salla", "no node"),
+    ] {
+        let e = animate(&glb, src, &opts).err().unwrap();
+        assert!(e.contains(want) && e.starts_with("line 1"), "{src}: {e}");
+    }
+    // A skeleton's hair is found by its name; only its turns are written.
+    let mut bones = body_bones("mixamorig:");
+    let mut up = bones.iter().position(|b| b.0.ends_with("Head"));
+    for k in 0..3 {
+        let at = [0.0, 1.75 - 0.15 * f64::from(k), -0.12];
+        let mid = [0.0, at[1] - 0.07, -0.12];
+        bones.push((format!("Hair{}", k + 1), up, at, mid, [0.05, 0.15, 0.05]));
+        up = Some(bones.len() - 1);
+    }
+    let src = "figür adam: otomatik\nsarkan otomatik\nadam: koş (3,0,0), 0..1.5";
+    let g = animate(&rigged(&bones), src, &opts).unwrap().glb;
+    let hair = names(&g).iter().filter(|n| n.starts_with("Hair")).count();
+    assert_eq!(hair, 3);
+    let p = replay(&g, 30);
+    let at = |i: usize, n: &str| {
+        let k = p.0.iter().position(|m| m.ends_with(n)).unwrap();
+        m_point(&p.1[i][k], [0.0; 3])
+    };
+    // It runs to +X: the hair is behind its head half way, and not at the start.
+    let behind = |i: usize| at(i, "Head")[0] - at(i, "Hair3")[0];
+    assert!(
+        behind(15) > behind(0) + 0.05,
+        "{} {}",
+        behind(15),
+        behind(0)
+    );
+}

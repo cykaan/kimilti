@@ -48,7 +48,7 @@ Measured on 14 December 2026, release build, one 2.3 GHz cloud CPU core:
 | --- | --- |
 | The room above: door, fan, ball, table ([`oda.kpr`](examples/oda.kpr)) | animated in **4 ms**, a 51 KB `.glb` |
 | Same, with the looping GIF preview | **215 ms**, a 159 KB GIF that opens on any phone |
-| The whole program | **1.9 MB**, one file, nothing else to install |
+| The whole program | **2.0 MB**, one file, nothing else to install |
 | Same input twice | the same bytes, every time |
 
 ## What it moves
@@ -59,6 +59,8 @@ Measured on 14 December 2026, release build, one 2.3 GHz cloud CPU core:
   `el yumruk`; `izle kus` turns eyes and head to a bird as it flies by, and a face winces by itself
   when struck. Works with parts, with a model's blend shapes (ARKit, VRM, visemes) and with finger
   bones, which also close round whatever the hand holds.
+- **Capes, hair, tails, flags.** `sarkan pelerin1 pelerin2 -> govde` and they swing by themselves in
+  every clip: behind a run, round on a turn, and slowly to rest.
 - **Along a path.** A smooth curve through your points at a steady speed, facing where it goes:
   cars on a track, birds on a wavy route.
 - **Bodies.** Chain parts (`bağla on_kol -> ust_kol`) or bend one mesh with bones and skin;
@@ -147,6 +149,8 @@ Measured on 14 December 2026, release build, one 2.3 GHz cloud CPU core:
 ![Getting on a horse and off, a cut at full gallop, a fall](examples/binici.gif)
 
 ![A face blinks, says a sentence and changes its mood; a hand makes a fist, points, gives a thumbs-up](examples/yuz.gif)
+
+![A cape and a ponytail trail behind a run, swing round on a turn; a banner in the wind](examples/sarkan.gif)
 
 ![Eyes and head follow a bird; hands go along with talk; one is struck and winces](examples/bakis.gif)
 

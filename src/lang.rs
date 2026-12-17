@@ -513,8 +513,23 @@ pub struct Script {
     /// Named clips (`klip yürü`): each has its own süre, fps and motions. Lines before the
     /// first `klip` line form the default, unnamed clip.
     pub clips: Vec<(String, Script)>,
+    /// `sarkan a b c -> parent` lines: parts that swing by themselves.
+    pub dangles: Vec<Dangle>,
     /// A clip meant to go round and round (`klip yürü, döngü`).
     pub looped: bool,
+}
+
+/// Parts that hang and swing, each from the one before; none named: whatever bones of a skeleton
+/// are called hair, cape, tail...
+#[derive(Debug, Clone, PartialEq)]
+pub struct Dangle {
+    pub line: usize,
+    pub parts: Vec<String>,
+    pub parent: Option<String>,
+    /// From a loose cloth (0) to a rod (1).
+    pub stiff: Option<f64>,
+    /// How fast the air goes, and where to.
+    pub wind: Option<V3>,
 }
 
 #[derive(Debug, Clone)]
@@ -1565,6 +1580,11 @@ pub fn parse_with(src: &str, song: Option<Tempo>) -> Result<Script, String> {
             ));
             continue;
         }
+        if matches!(first.as_str(), "sarkan" | "dangle") {
+            let rest = line[line.find(char::is_whitespace).unwrap_or(line.len())..].trim();
+            sc.dangles.push(parse_dangle(n, rest).map_err(err)?);
+            continue;
+        }
         if !line.contains(':') {
             let val = line
                 .split_whitespace()
@@ -1643,10 +1663,60 @@ pub fn parse_with(src: &str, song: Option<Tempo>) -> Result<Script, String> {
     if let Some((name, _)) = sc.clips.iter().find(|(_, c)| c.motions.is_empty()) {
         return Err(format!("clip '{name}' has no motions"));
     }
-    if sc.motions.is_empty() && sc.attach.is_empty() && sc.bones.is_empty() && sc.clips.is_empty() {
+    if sc.motions.is_empty()
+        && sc.attach.is_empty()
+        && sc.bones.is_empty()
+        && sc.clips.is_empty()
+        && sc.dangles.is_empty()
+    {
         return Err("script has no motions (write lines like  kapi: döndür z 90, 0..1)".into());
     }
     Ok(sc)
+}
+
+fn parse_dangle(line: usize, rest: &str) -> Result<Dangle, String> {
+    let usage = "sarkan/dangle takes parts from the top down and what they hang from: sarkan pelerin1 pelerin2 -> govde, sertlik=0.1 (or sarkan otomatik for a skeleton's hair, cape, tail, ears)";
+    let all = split_top(rest);
+    let (parts, parent) = match all[0].split_once("->").or_else(|| all[0].split_once('→')) {
+        Some((p, up)) => (p, Some(up.trim().trim_matches('"').to_string())),
+        None => (all[0], None),
+    };
+    let mut d = Dangle {
+        line,
+        parts: parts
+            .split_whitespace()
+            .map(|w| w.trim_matches('"').to_string())
+            .collect(),
+        parent,
+        stiff: None,
+        wind: None,
+    };
+    if d.parts.is_empty() || d.parent.as_deref() == Some("") {
+        return Err(usage.into());
+    }
+    if let [one] = d.parts.as_slice() {
+        if matches!(fold(one).as_str(), "otomatik" | "oto" | "auto") {
+            if d.parent.is_some() {
+                return Err(usage.into());
+            }
+            d.parts.clear();
+        }
+    }
+    for o in &all[1..] {
+        let (k, v) = o.split_once('=').ok_or(usage)?;
+        match fold(k.trim()).as_str() {
+            "sertlik" | "sert" | "stiff" | "stiffness" => {
+                let s = num(v)?;
+                if !(0.0..=1.0).contains(&s) {
+                    return Err("sertlik/stiff goes from 0 (a loose cloth) to 1 (a rod)".into());
+                }
+                d.stiff = Some(s);
+            }
+            "ruzgar" | "wind" => d.wind = Some(vec3(v.trim())?),
+            _ => return Err(format!("unknown option '{}'; {usage}", k.trim())),
+        }
+    }
+    Ok(d)
 }
 
 /// Added to the line of a move for what the other figure does in it.

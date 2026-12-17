@@ -318,6 +318,22 @@ masa: ölçekle 1 1.15, 3..4, sek, menteşe=alt
   Figür +x'e bakmıyorsa yönünü bir kez figür satırında söyle: `figür eda: ..., yön=-x`. Örnek: `examples/bakis.kimilti`, `examples/bakis.gif`.
 
   Parmak kemikleri olan modellerde (Mixamo ve benzerleri) parmaklar kendiliğinden oynar: boşken hafif kıvrık durur, yumrukta kapanır, tutulan eşyayı kalınlığına göre kavrar, koşarken yarı kapanır. `el` satırı bunun yerine istediğin şekli verir. Yalnızca yüz ya da el satırı olan bir klip gövdeye dokunmaz; oyun motorunda başka bir klibin üstüne bindirilebilir. Örnek: `examples/yuz.kimilti`, `examples/yuz.gif`.
+- Sarkan parçalar: pelerin, saç, kuyruk, kulak, bayrak kendiliğinden savrulur. Bir kez yazılır, her klipte geçerlidir.
+
+  ```text
+  sarkan pelerin1 pelerin2 pelerin3 -> govde
+  sarkan sac1 sac2 -> kafa, sertlik=0.4
+  sarkan flama1 flama2 -> direk, rüzgar=(2.5,0,0)
+
+  klip koş, döngü
+  govde: koş
+  ```
+
+  Parçaları yukarıdan aşağıya sırala; ilki `->` ile yazdığına, ötekiler bir öncekine bağlanır. Figür koşunca geride kalır, dönünce savrulur, durunca sallanıp durur; gövdenin ve bacakların içine girmemeye çalışır. Olduğu yerde koşan oyun kliplerinde de rüzgâr varmış gibi arkaya uçar. Modelde nasıl duruyorsa dinlenirken de öyle durur; klipler ayakta başlayıp ayakta bittiği için birbirine eklenir. Klip duruştan hemen sonra bitiyorsa sallanma da kısa kesilir; görmek istersen `süre` ile biraz uzat.
+
+  `sertlik` 0 ile 1 arasındadır (`stiff`): 0 gevşek kumaş, 1 çubuk gibi. Yazmazsan addan anlar: pelerin ve etek gevşek, saç ve kuyruk orta, kulak sert. `rüzgar` (`wind`) saniyede kaç metre estiğidir, hafif hafif güçlenip azalır.
+
+  Hazır modelde tek satır yeter: `sarkan otomatik` saç, pelerin, etek, kuyruk ve kulak kemiklerini adlarından bulur. Örnek: `examples/sarkan.kimilti`, `examples/sarkan.gif`.
 - Dört ayaklılar (at, kurt ve başkaları): `figür` satırında ön ve arka bacaklar varsa aynı sözcükler hayvan gibi oynar.
 
   ```text
@@ -367,7 +383,7 @@ masa: ölçekle 1 1.15, 3..4, sek, menteşe=alt
 - Esnek deri: tek parça bir gövde kemiklerle bükülür. `kemik ust_kol (0,0,1.1) (1.35,0,1.1)`, `kemik on_kol (1.35,0,1.1) (2.7,0,1.1) -> ust_kol`, `deri kol: ust_kol on_kol` — ağırlıklar otomatik hesaplanır, kol dirsekten kıvrılır. Örnek: `examples/kol.kpr`, `examples/kol.gif`.
 - Kamera: sculta-tr'nin `camera(...)` ile koyduğu kameralar da hareket ettirilebilir; `kam: bak araba` ile hep bir nesneye (ya da noktaya) bakar. `--camera kam` önizlemeyi o kameranın gözünden çizer. Örnek: `examples/pist_kamera.kpr`, `examples/pist_kamera.gif`.
 - Hareketli GIF önizleme (`--gif`, `--gif-fps`, `--gif-size`): döngüde oynar, telefonda da açılır. Örnekler: `examples/oda.gif`, `examples/pist.gif`.
-- Aynı girdi her zaman aynı baytları verir. Örnek sahne ~17 ms; program ~1,9 MB.
+- Aynı girdi her zaman aynı baytları verir. Örnek sahne ~17 ms; program ~2,0 MB.
 
 Yol örneği: `examples/pist.sculta` + `examples/pist.kpr` (pistte dönen araba, dalgalı rotada uçan kuş). Yol haritası: [ROADMAP.md](../ROADMAP.md).
 

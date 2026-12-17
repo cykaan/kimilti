@@ -197,6 +197,12 @@ fn limb(words: &[String]) -> Option<Limb> {
     }
 }
 
+/// An upper arm, forearm or hand by its name.
+pub(crate) fn is_arm(name: &str) -> bool {
+    let words = words(name);
+    limb(&words) == Some(Limb::Arm) && end_of(&words).is_none()
+}
+
 /// The bones of the one or more skeletons of a file, each by itself.
 fn skeletons(nodes: &[Node], bone: &[bool]) -> Vec<Vec<bool>> {
     // By the topmost bone each hangs from.
@@ -1114,7 +1120,7 @@ fn back_of(flesh: &[V3], ends: [V3; 2], front: V3) -> Option<(V3, f64)> {
 }
 
 /// Every vertex of the skinned meshes, where it is at rest, with the bone that holds it most.
-fn flesh(glb: &Glb, nodes: &[Node], w: &[M4]) -> Result<Vec<(usize, V3)>, String> {
+pub(crate) fn flesh(glb: &Glb, nodes: &[Node], w: &[M4]) -> Result<Vec<(usize, V3)>, String> {
     let mut out = Vec::new();
     for (ni, n) in nodes.iter().enumerate() {
         let (Some(mesh), Some((joints, ibm))) = (n.mesh, glb.skin_of(ni)?) else {
