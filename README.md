@@ -48,7 +48,7 @@ Measured on 14 December 2026, release build, one 2.3 GHz cloud CPU core:
 | --- | --- |
 | The room above: door, fan, ball, table ([`oda.kpr`](examples/oda.kpr)) | animated in **4 ms**, a 51 KB `.glb` |
 | Same, with the looping GIF preview | **450 ms**, an 84 KB GIF in true colours that opens on any phone |
-| The whole program | **2.3 MB**, one file, nothing else to install |
+| The whole program | **2.5 MB**, one file, nothing else to install |
 | Same input twice | the same bytes, every time |
 
 ## What it moves
@@ -109,6 +109,8 @@ Measured on 14 December 2026, release build, one 2.3 GHz cloud CPU core:
 - **Characters you already have.** One piece with a skeleton, from Mixamo or anywhere else:
   `figür adam: otomatik` finds the bones by their names and all the moves here work. Arms come
   down from any pose, feet stay level and still.
+- **Clips from other models.** `adam: oyna "dance.glb"` (`play`): your character plays an animation made
+  for another one. Bone names, sizes and rest poses may differ; the feet land where they should.
 - **Horses and wolves.** Name fore and hind legs in the `figür` line and the same words move a
   beast: `yürü`, `tırıs`, `koş` (walk, trot, gallop), `saldır`, `şahlan`, `ye`, `ulu`, `öl` (bite,
   rear, eat, howl, die). Hooves stay where they land, on ramps and stairs too.
@@ -153,6 +155,8 @@ Measured on 14 December 2026, release build, one 2.3 GHz cloud CPU core:
 ![A cape and a ponytail trail behind a run, swing round on a turn; a banner in the wind](examples/sarkan.gif)
 
 ![Eyes and head follow a bird; hands go along with talk; one is struck and winces](examples/bakis.gif)
+
+![One recorded clip played by a child, a grown-up and a giant](examples/aktar.gif)
 
 ![A one-piece rider on a one-piece horse, both with skeletons](examples/binek.gif)
 

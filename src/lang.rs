@@ -105,6 +105,8 @@ pub enum Kind {
     Limb(Joint),
     /// What a figure's face or hands do meanwhile: blink, talk, smile, make a fist.
     Face(Box<crate::face::Face>),
+    /// A clip of another model, played by a figure.
+    Play(Box<Play>),
 }
 
 /// A part of a figure that turns. 0 is the left one, 1 the right one.
@@ -473,6 +475,49 @@ pub enum Pivot {
     /// The node's own origin.
     Origin,
     Point(V3),
+}
+
+/// `oyna "dans.glb" "Dans", kes=1..4, hız=1.2, yerinde`.
+#[derive(Debug, Clone, PartialEq)]
+pub struct Play {
+    pub file: String,
+    pub clip: Option<String>,
+    /// Its place among the file's clips, once that is read.
+    pub which: usize,
+    pub speed: f64,
+    /// Only this much of it, in its own seconds.
+    pub cut: Option<(f64, f64)>,
+    /// On the spot, for a game that moves the figure itself.
+    pub place: bool,
+}
+
+/// `"dans.glb" "Dans"` or `dans.glb Dans`.
+fn parse_play(rest: &str) -> Result<Play, String> {
+    let mut names = Vec::new();
+    let mut rest = rest.trim();
+    while !rest.is_empty() {
+        let (name, more) = match rest.strip_prefix('"') {
+            Some(r) => r.split_once('"').ok_or("a \" is not closed")?,
+            None => rest.split_once(char::is_whitespace).unwrap_or((rest, "")),
+        };
+        names.push(name.to_string());
+        rest = more.trim_start();
+    }
+    let mut names = names.into_iter();
+    let (Some(file), clip, None) = (names.next(), names.next(), names.next()) else {
+        return Err(
+            "oyna/play takes a .glb file and the name of a clip in it: oyna \"dans.glb\" \"Dans\""
+                .into(),
+        );
+    };
+    Ok(Play {
+        file,
+        clip,
+        which: 0,
+        speed: 1.0,
+        cut: None,
+        place: false,
+    })
 }
 
 #[derive(Debug, Clone)]
@@ -974,6 +1019,11 @@ fn parse_motion(
                 held: false,
             }))
         }
+        "oyna" | "oynat" | "play" => {
+            let rest = parts[0].trim_start();
+            let rest = &rest[rest.find(char::is_whitespace).unwrap_or(rest.len())..];
+            Kind::Play(Box::new(parse_play(rest)?))
+        }
         name if crate::face::parse(name, args, parts[0]).is_some() => Kind::Face(Box::new(
             crate::face::parse(name, args, parts[0]).expect("just checked")?,
         )),
@@ -1011,6 +1061,47 @@ fn parse_motion(
     for opt in &parts[1..] {
         if opt.is_empty() {
             continue;
+        }
+        if let Kind::Play(p) = &mut m.kind {
+            let (key, val) = opt.split_once('=').unwrap_or((opt, ""));
+            match (fold(key.trim()).as_str(), val.trim()) {
+                ("hiz" | "speed", v) if !v.is_empty() => {
+                    p.speed = num(v)?;
+                    if !(0.05..=20.0).contains(&p.speed) {
+                        return Err(
+                            "hız/speed goes from 0.05 to 20; 1 is as it was recorded".into()
+                        );
+                    }
+                    continue;
+                }
+                ("kes" | "cut", v) if !v.is_empty() => {
+                    let (a, b) = v
+                        .split_once("..")
+                        .ok_or("kes/cut takes a part of the clip in its own seconds: kes=1..4")?;
+                    let (a, b) = (
+                        num(a)?,
+                        if b.trim().is_empty() {
+                            f64::MAX
+                        } else {
+                            num(b)?
+                        },
+                    );
+                    if a < 0.0 || b <= a {
+                        return Err(format!("'{opt}' must end after it starts"));
+                    }
+                    p.cut = Some((a, b));
+                    continue;
+                }
+                ("yerinde" | "in-place" | "on-the-spot", "") => {
+                    p.place = true;
+                    continue;
+                }
+                ("tekrar" | "repeat", _) => {}
+                _ if !opt.contains("..") && num(opt).is_err() => {
+                    return Err(format!("'{opt}' does not apply to {verb}; it takes hız=1.2, kes=1..4, yerinde, tekrar and a time (0..3)"));
+                }
+                _ => {}
+            }
         }
         if let Some((a, b)) = opt.split_once("..") {
             m.start = time_at(a, tempo)?;

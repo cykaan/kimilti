@@ -6,6 +6,7 @@ use kimilti::lang::{parse, Kind};
 use kimilti::math::*;
 use kimilti::{animate, Options};
 use serde_json::{json, Value};
+use std::collections::HashMap;
 
 /// A `.glb` with one unit cube (0..1 on every axis) per named node, placed at `at` (file axes).
 fn cubes(nodes: &[(&str, V3)], forma: bool) -> Vec<u8> {
@@ -5046,4 +5047,133 @@ fn packed_models_move_like_plain_ones() {
     };
     let (a, b) = (middle(0.0), middle(0.7));
     assert!(len(sub(a, b)) < 0.01, "{a:?} {b:?}");
+}
+
+#[test]
+fn borrowed_clips_keep_their_pose_and_their_feet() {
+    let lender = include_bytes!("../examples/iskelet.glb");
+    let opts = Options {
+        files: vec![("verici.glb".into(), lender.to_vec())],
+        ..Options::default()
+    };
+    let names = kimilti::files("figür a: otomatik\na: oyna \"verici.glb\" \"vur\"", None);
+    assert_eq!(names, ["verici.glb"]);
+    let play = |glb: &[u8], what: &str| {
+        let out = animate(
+            glb,
+            &format!("figür adam: otomatik\nadam: oyna {what}"),
+            &opts,
+        );
+        out.map(|o| Glb::parse(&o.glb).unwrap())
+    };
+    // Where each node is in the animation of this name.
+    let at = |g: &Glb, name: &str, t: f64| -> HashMap<String, M4> {
+        let nodes = g.nodes().unwrap();
+        let all = g.json["animations"].as_array().unwrap();
+        let a = all.iter().rfind(|a| a["name"] == name).unwrap();
+        let mut now: Vec<(V3, Q, V3)> = nodes.iter().map(|n| (n.t, n.r, n.s)).collect();
+        for c in a["channels"].as_array().unwrap() {
+            let s = &a["samplers"][c["sampler"].as_u64().unwrap() as usize];
+            let read =
+                |k: &str, n: usize| g.accessor_f32(s[k].as_u64().unwrap() as usize, n).unwrap();
+            let times = read("input", 1);
+            let k = times
+                .partition_point(|x| *x <= t + 1e-6)
+                .clamp(1, times.len())
+                - 1;
+            let i = c["target"]["node"].as_u64().unwrap() as usize;
+            match c["target"]["path"].as_str().unwrap() {
+                "translation" => now[i].0.copy_from_slice(&read("output", 3)[3 * k..][..3]),
+                "rotation" => now[i].1.copy_from_slice(&read("output", 4)[4 * k..][..4]),
+                _ => {}
+            }
+        }
+        let mut out = HashMap::new();
+        for (i, n) in nodes.iter().enumerate() {
+            let mut m = m_trs(now[i].0, now[i].1, now[i].2);
+            let mut up = n.parent;
+            while let Some(p) = up {
+                m = m_mul(&m_trs(now[p].0, now[p].1, now[p].2), &m);
+                up = nodes[p].parent;
+            }
+            out.insert(n.name.clone(), m);
+        }
+        out
+    };
+    let place = |m: &HashMap<String, M4>, n: &str| m_point(&m[n], [0.0; 3]);
+    let source = Glb::parse(lender).unwrap();
+    // The same body: the same clip, whatever it is.
+    for clip in ["vur", "tekme", "yuvarlan"] {
+        let own = play(lender, &format!("\"verici.glb\" \"{clip}\"")).unwrap();
+        for k in 0..20 {
+            let t = k as f64 / 30.0;
+            let (a, b) = (at(&source, clip, t), at(&own, "kimilti", t));
+            for n in ["kafa", "sol_ayak", "sag_alt_kol", "sol_alt_bacak"] {
+                let off = len(sub(place(&a, n), place(&b, n)));
+                assert!(off < 0.02, "{clip} {n} at {t}: {off}");
+            }
+        }
+    }
+    // A body twice the size, facing elsewhere, under other names: twice the way, its own way.
+    let mut big = source.clone();
+    big.json.as_object_mut().unwrap().remove("animations");
+    let root = big.json["nodes"].as_array().unwrap().len();
+    let q = q_axis_angle([0.0, 1.0, 0.0], 90.0);
+    let tops = big.json["scenes"][0]["nodes"].clone();
+    let nodes = big.json["nodes"].as_array_mut().unwrap();
+    nodes.push(json!({"name": "dev", "children": tops, "scale": [2.0, 2.0, 2.0], "rotation": q}));
+    big.json["scenes"][0]["nodes"] = json!([root]);
+    let big = play(&big.to_bytes(), "\"verici.glb\" atla").unwrap();
+    let way = |g: &Glb, name: &str| {
+        let of = |t: f64| place(&at(g, name, t), "kalca");
+        sub(of(10.0), of(0.0))
+    };
+    let (a, b) = (way(&source, "atla"), way(&big, "kimilti"));
+    assert!(a[0] > 1.0, "{a:?}");
+    assert!(
+        close_to(b, scale(q_rot(q, a), 2.0), 0.02),
+        "{b:?}, not twice {a:?}"
+    );
+    // On the spot it goes nowhere, and says how fast its feet would take it.
+    let still = play(lender, "\"verici.glb\" koş, yerinde").unwrap();
+    assert!(len(way(&still, "kimilti")) < 0.02);
+    let all = still.json["animations"].as_array().unwrap();
+    let speed = all[all.len() - 1]["extras"]["kimilti"]["speed"].as_f64();
+    assert!(speed.unwrap() > 2.0, "{speed:?}");
+    let thrice = "figür a: otomatik\na: oyna \"verici.glb\" vur, tekrar=3";
+    let report = animate(lender, thrice, &opts).unwrap().report;
+    assert_eq!(report.nodes, [("a".to_string(), 1, 3)]);
+    let error = |what: &str| play(lender, what).err().unwrap();
+    assert!(error("\"yok.glb\"").contains("yok.glb"));
+    assert!(error("\"verici.glb\"").contains("several clips"));
+    assert!(error("\"verici.glb\" uç").contains("no clip"));
+    assert!(error("\"verici.glb\" vur\nadam: yürü").contains("klip of their own"));
+    assert!(error("\"verici.glb\" vur, git-gel").contains("does not apply"));
+}
+
+fn close_to(a: V3, b: V3, off: f64) -> bool {
+    len(sub(a, b)) < off
+}
+
+#[test]
+fn bodies_of_parts_borrow_clips_and_stay_on_the_floor() {
+    let model = include_bytes!("../examples/aktar.glb");
+    let g = Glb::parse(model).unwrap();
+    let nodes = g.nodes().unwrap();
+    let all = g.json["animations"].as_array().unwrap();
+    let names: Vec<&str> = all.iter().map(|a| a["name"].as_str().unwrap()).collect();
+    assert_eq!(names, ["selamla", "tekme", "yuvarlan", "koş_loop"]);
+    // At rest in the clip, each of the three stands straight on its own feet.
+    for c in all[0]["channels"].as_array().unwrap() {
+        let i = c["target"]["node"].as_u64().unwrap() as usize;
+        if !nodes[i].name.contains("baldir") || c["target"]["path"] != "rotation" {
+            continue;
+        }
+        let s = &all[0]["samplers"][c["sampler"].as_u64().unwrap() as usize];
+        let q = g
+            .accessor_f32(s["output"].as_u64().unwrap() as usize, 4)
+            .unwrap();
+        let turned = q_angle([q[0], q[1], q[2], q[3]], nodes[i].r);
+        assert!(turned < 8.0, "{} leans {turned}", nodes[i].name);
+    }
 }

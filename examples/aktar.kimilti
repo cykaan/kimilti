@@ -1,0 +1,61 @@
+zemin = box(9, 9, 0.1) | mat("zemin", color=(0.78, 0.78, 0.74)) | move(1, 0, -0.05)
+# Üç ayrı beden: çocuk, yetişkin, uzun bacaklı dev.
+govde1 = box(0.208, 0.336, 0.409) | mat("sari", color=(0.9, 0.65, 0.2)) | move(0, 1.25, 0.683)
+kafa1 = sphere(0.19) | mat("ten", color=(0.85, 0.68, 0.55)) | move(0, 1.25, 1.098)
+sol_uyluk1 = box(0.136, 0.136, 0.248) | mat("koyu", color=(0.2, 0.22, 0.26)) | move(0, 1.346, 0.355)
+sol_baldir1 = box(0.12, 0.12, 0.231) | mat("gri", color=(0.6, 0.62, 0.66)) | move(0, 1.346, 0.116)
+sol_kol1 = box(0.096, 0.096, 0.198) | mat("sari", color=(0.9, 0.65, 0.2)) | move(0, 1.474, 0.789)
+sol_on_kol1 = box(0.08, 0.08, 0.192) | mat("ten", color=(0.85, 0.68, 0.55)) | move(0, 1.474, 0.594)
+sag_uyluk1 = box(0.136, 0.136, 0.248) | mat("koyu", color=(0.2, 0.22, 0.26)) | move(0, 1.154, 0.355)
+sag_baldir1 = box(0.12, 0.12, 0.231) | mat("gri", color=(0.6, 0.62, 0.66)) | move(0, 1.154, 0.116)
+sag_kol1 = box(0.096, 0.096, 0.198) | mat("sari", color=(0.9, 0.65, 0.2)) | move(0, 1.026, 0.789)
+sag_on_kol1 = box(0.08, 0.08, 0.192) | mat("ten", color=(0.85, 0.68, 0.55)) | move(0, 1.026, 0.594)
+govde2 = box(0.26, 0.42, 0.66) | mat("yesil", color=(0.2, 0.55, 0.35)) | move(0, 0, 1.2)
+kafa2 = sphere(0.17) | mat("ten", color=(0.85, 0.68, 0.55)) | move(0, 0, 1.72)
+sol_uyluk2 = box(0.17, 0.17, 0.45) | mat("koyu", color=(0.2, 0.22, 0.26)) | move(0, 0.12, 0.645)
+sol_baldir2 = box(0.15, 0.15, 0.42) | mat("gri", color=(0.6, 0.62, 0.66)) | move(0, 0.12, 0.21)
+sol_kol2 = box(0.12, 0.12, 0.33) | mat("yesil", color=(0.2, 0.55, 0.35)) | move(0, 0.28, 1.365)
+sol_on_kol2 = box(0.1, 0.1, 0.32) | mat("ten", color=(0.85, 0.68, 0.55)) | move(0, 0.28, 1.04)
+sag_uyluk2 = box(0.17, 0.17, 0.45) | mat("koyu", color=(0.2, 0.22, 0.26)) | move(0, -0.12, 0.645)
+sag_baldir2 = box(0.15, 0.15, 0.42) | mat("gri", color=(0.6, 0.62, 0.66)) | move(0, -0.12, 0.21)
+sag_kol2 = box(0.12, 0.12, 0.33) | mat("yesil", color=(0.2, 0.55, 0.35)) | move(0, -0.28, 1.365)
+sag_on_kol2 = box(0.1, 0.1, 0.32) | mat("ten", color=(0.85, 0.68, 0.55)) | move(0, -0.28, 1.04)
+govde3 = box(0.299, 0.483, 0.726) | mat("mor", color=(0.5, 0.35, 0.65)) | move(0, -1.45, 1.624)
+kafa3 = sphere(0.17) | mat("ten", color=(0.85, 0.68, 0.55)) | move(0, -1.45, 2.177)
+sol_uyluk3 = box(0.196, 0.196, 0.652) | mat("koyu", color=(0.2, 0.22, 0.26)) | move(0, -1.312, 0.935)
+sol_baldir3 = box(0.172, 0.172, 0.609) | mat("gri", color=(0.6, 0.62, 0.66)) | move(0, -1.312, 0.304)
+sol_kol3 = box(0.138, 0.138, 0.446) | mat("mor", color=(0.5, 0.35, 0.65)) | move(0, -1.128, 1.765)
+sol_on_kol3 = box(0.115, 0.115, 0.432) | mat("ten", color=(0.85, 0.68, 0.55)) | move(0, -1.128, 1.326)
+sag_uyluk3 = box(0.196, 0.196, 0.652) | mat("koyu", color=(0.2, 0.22, 0.26)) | move(0, -1.588, 0.935)
+sag_baldir3 = box(0.172, 0.172, 0.609) | mat("gri", color=(0.6, 0.62, 0.66)) | move(0, -1.588, 0.304)
+sag_kol3 = box(0.138, 0.138, 0.446) | mat("mor", color=(0.5, 0.35, 0.65)) | move(0, -1.772, 1.765)
+sag_on_kol3 = box(0.115, 0.115, 0.432) | mat("ten", color=(0.85, 0.68, 0.55)) | move(0, -1.772, 1.326)
+camera("capraz", at=(6.6, -3.4, 2.3), target=(0.3, -0.15, 0.95), fov=32)
+camera("yandan", at=(1.7, -10.5, 2.4), target=(1.7, 0, 1), fov=32)
+
+--- hareket ---
+# Bir modelin animasyonunu başka bedenler oynar: boyları, bacakları, kolları ayrı olsa da ayaklar yere basar.
+# Kaynak: iskelet.glb (iskeletli, animasyonlu herhangi bir .glb olabilir; Mixamo iskeletleri de).
+figür govde1: bacaklar=sol_uyluk1 sag_uyluk1, dizler=sol_baldir1 sag_baldir1, kollar=sol_kol1 sag_kol1, dirsekler=sol_on_kol1 sag_on_kol1, kafa=kafa1
+figür govde2: bacaklar=sol_uyluk2 sag_uyluk2, dizler=sol_baldir2 sag_baldir2, kollar=sol_kol2 sag_kol2, dirsekler=sol_on_kol2 sag_on_kol2, kafa=kafa2
+figür govde3: bacaklar=sol_uyluk3 sag_uyluk3, dizler=sol_baldir3 sag_baldir3, kollar=sol_kol3 sag_kol3, dirsekler=sol_on_kol3 sag_on_kol3, kafa=kafa3
+
+klip selamla
+govde1: oyna "iskelet.glb" "selamla"
+govde2: oyna "iskelet.glb" "selamla"
+govde3: oyna "iskelet.glb" "selamla"
+
+klip tekme
+govde1: oyna "iskelet.glb" "tekme"
+govde2: oyna "iskelet.glb" "tekme"
+govde3: oyna "iskelet.glb" "tekme"
+
+klip yuvarlan
+govde1: oyna "iskelet.glb" "yuvarlan"
+govde2: oyna "iskelet.glb" "yuvarlan"
+govde3: oyna "iskelet.glb" "yuvarlan"
+
+klip koş, döngü
+govde1: oyna "iskelet.glb" "koş", yerinde
+govde2: oyna "iskelet.glb" "koş", yerinde
+govde3: oyna "iskelet.glb" "koş", yerinde

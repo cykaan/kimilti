@@ -16,6 +16,7 @@ use crate::rig::{Follow, Link};
 use serde_json::json;
 use std::sync::Arc;
 
+pub(crate) mod borrow;
 mod face;
 mod hold;
 mod loose;
@@ -452,6 +453,8 @@ pub struct Plan {
     rides: Vec<hold::Mounted>,
     /// What faces and fingers do.
     faces: face::Faces,
+    /// Figures that play another model's clip.
+    played: Vec<borrow::Played>,
     /// Parts that hang and swing.
     loose: loose::Loose,
 }
@@ -716,7 +719,7 @@ fn plan_all(glb: &Glb, script: &Script, zup: bool) -> Result<(Plan, Vec<String>)
             // In hand already: nothing to do for it.
             Kind::Act(a) if a.held => {}
             // Beside whatever else the figure does (see `add_faces`).
-            Kind::Face(_) => {}
+            Kind::Face(_) | Kind::Play(_) => {}
             Kind::Act(a) => motions.extend(expand_act(glb, &nodes, m, a, script, duration, zup)?),
             Kind::Beast(b) => motions.extend(expand_beast(&nodes, m, b, script, duration, zup)?),
             _ => motions.push(m.clone()),
@@ -839,6 +842,7 @@ fn plan_all(glb: &Glb, script: &Script, zup: bool) -> Result<(Plan, Vec<String>)
             })),
             Kind::Limb(j) => Kind::Limb(*j),
             Kind::Face(f) => Kind::Face(f.clone()),
+            Kind::Play(p) => Kind::Play(p.clone()),
             Kind::Beast(b) => {
                 let mut b = b.clone();
                 if let BeastDoing::Act(a) = &mut b.doing {
@@ -905,6 +909,7 @@ fn plan_all(glb: &Glb, script: &Script, zup: bool) -> Result<(Plan, Vec<String>)
                     Kind::Beast(b) => Kind::Beast(b.clone()),
                     Kind::Limb(j) => Kind::Limb(*j),
                     Kind::Face(f) => Kind::Face(f.clone()),
+                    Kind::Play(p) => Kind::Play(p.clone()),
                     Kind::Path(p) => {
                         let mut r = p.clone();
                         r.points.reverse();
@@ -981,7 +986,7 @@ fn plan_all(glb: &Glb, script: &Script, zup: bool) -> Result<(Plan, Vec<String>)
                 | Kind::Step(..)
                 | Kind::Limb(..) => tr.rots.push(seg),
                 Kind::Scale(..) => tr.scales.push(seg),
-                Kind::Face(..) => {}
+                Kind::Face(..) | Kind::Play(..) => {}
             }
         }
     }
@@ -1067,6 +1072,7 @@ fn plan_all(glb: &Glb, script: &Script, zup: bool) -> Result<(Plan, Vec<String>)
         cords: Vec::new(),
         rides: Vec::new(),
         faces: face::Faces::default(),
+        played: Vec::new(),
         loose: loose::Loose::default(),
     };
     plan.add_rides(glb, script, zup, &mut warnings)?;
@@ -2719,6 +2725,9 @@ impl Plan {
     /// The same without what its face and fingers do.
     fn moved_at(&self, ni: usize, t: f64) -> (V3, Q, V3) {
         let n = &self.nodes[ni];
+        if let Some(at) = self.borrowed_at(ni, t) {
+            return at;
+        }
         if let Some(l) = self.links.iter().find(|l| l.bone == ni) {
             return self.linked(l, t);
         }
@@ -2963,7 +2972,7 @@ impl Plan {
             let ts = any.map_or_else(|| vec![0.0, self.duration], |(_, tr)| self.sample_times(tr));
             (l.bone, ts, l.carried())
         });
-        let all: Vec<(usize, Vec<f64>, bool)> = own.chain(bones).collect();
+        let all: Vec<(usize, Vec<f64>, bool)> = own.chain(bones).chain(self.borrowed()).collect();
         let more = self.faces.nodes.iter();
         let more = more.filter(|f| !all.iter().any(|a| a.0 == f.node));
         let mut more: Vec<_> = more
@@ -3087,6 +3096,7 @@ impl Plan {
                 let motions = script.motions.iter().filter(moves).count();
                 (name, motions, tr.moves.len() + tr.rots.len() + tr.scales.len() + tr.over.len())
             })
+            .chain(self.borrowers())
             .collect();
         Report {
             duration: self.duration,
