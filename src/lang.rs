@@ -320,9 +320,86 @@ pub struct Act {
     pub(crate) wall: Option<crate::wall::Wall>,
     /// Has it in hand from the beginning of the clip (`tut kutu, elde`): no move of its own.
     pub held: bool,
+    /// Where a blow comes from and what it strikes, and how hard (1: as usual).
+    pub blow: (Option<From>, Option<Part>),
+    pub much: f64,
+}
+
+/// Where a blow comes from, as the struck one sees it; or how one lies that gets up.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub enum From {
+    Front,
+    Back,
+    Left,
+    Right,
+}
+
+/// What a blow strikes, or how one falls.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub enum Part {
+    Head,
+    Belly,
+    Leg,
+    Arm,
+    Knees,
+    Blast,
 }
 
 impl Act {
+    /// Picks the move for where a blow comes from and what it strikes.
+    fn struck(&mut self) -> Result<(), String> {
+        use crate::act::{find, ACTIONS};
+        let (from, part) = self.blow;
+        let verb = ACTIONS[self.action].names[0];
+        let aside = matches!(from, Some(From::Left | From::Right));
+        let back = from == Some(From::Back);
+        let name = match (verb, part) {
+            ("sarsil", None) if back => "sarsil-arka",
+            ("sarsil", None) if aside => "sarsil-yan",
+            ("sarsil", Some(Part::Head)) if back => "sarsil-kafa-arka",
+            ("sarsil", Some(Part::Head)) if aside => "sarsil-kafa-yan",
+            ("sarsil", Some(Part::Head)) => "sarsil-kafa",
+            ("sarsil", Some(Part::Belly)) => "sarsil-karin",
+            ("sarsil", Some(Part::Leg)) => "sarsil-bacak",
+            ("sarsil", Some(Part::Arm)) if back => "sarsil-kol-arka",
+            ("sarsil", Some(Part::Arm)) => "sarsil-kol",
+            ("ol", Some(Part::Head)) if !back && !aside => "ol-kafa",
+            ("ol", Some(Part::Belly)) => "ol-karin",
+            ("ol", Some(Part::Knees | Part::Leg)) => "ol-diz",
+            ("ol", Some(Part::Blast)) if from.is_none_or(|f| f == From::Front) => "ol-savrul",
+            ("ol", Some(Part::Blast)) => {
+                return Err("savrularak/blown goes back only, from a blast in front".into())
+            }
+            ("ol", _) if back => "ol-arka",
+            ("ol", _) if aside => "ol-yan",
+            ("dogrul", None) if back => "dogrul-yuz",
+            ("dogrul", None) if aside => "dogrul-yan",
+            _ => return Ok(()),
+        };
+        self.action = find(name).expect("in the table");
+        // Tables are for one struck on its left, or on its right arm and leg.
+        match (name, from) {
+            ("sarsil-bacak" | "sarsil-kol" | "sarsil-kol-arka", Some(From::Left)) => {
+                self.left = true
+            }
+            ("sarsil-bacak" | "sarsil-kol" | "sarsil-kol-arka", _) => {}
+            (_, Some(From::Right)) => self.left = true,
+            (_, Some(From::Left)) => self.left = false,
+            _ => {}
+        }
+        Ok(())
+    }
+
+    /// Something is said of the blow that a four-legged figure cannot show.
+    pub(crate) fn lost_on_a_beast(&self, dies: bool) -> bool {
+        let side = match self.blow.0 {
+            None | Some(From::Front) => false,
+            Some(From::Back) => true,
+            Some(From::Left | From::Right) => !dies,
+        };
+        side || self.blow.1.is_some() || self.much != 1.0
+    }
+
     /// Who or what it is aimed at.
     pub(crate) fn target(&self) -> Option<&String> {
         match crate::act::ACTIONS[self.action].names[0] {
@@ -1080,6 +1157,8 @@ fn parse_motion(
                 pole: None,
                 wall: None,
                 held: false,
+                blow: (None, None),
+                much: 1.0,
             }))
         }
         "oyna" | "oynat" | "play" => {
@@ -1299,6 +1378,9 @@ fn parse_motion(
     if m.energy && (!returns || m.chain) {
         return Err("coşku/energy changes the size of every play, so each must come back to where it began: use it with zıpla, nabız, salla, titre, or with git-gel".into());
     }
+    if let Kind::Act(a) = &mut m.kind {
+        a.struck()?;
+    }
     Ok(m)
 }
 
@@ -1428,6 +1510,48 @@ fn face_side(kind: &mut Kind, side: usize) {
     }
 }
 
+/// `arkadan`, `kafa`: where a blow comes from and what it strikes; false for other words.
+fn blow(a: &mut Act, word: &str, verb: &str) -> Result<bool, String> {
+    match word {
+        "sert" | "hard" if verb == "sarsil" => a.much = 1.5,
+        "hafif" | "light" if verb == "sarsil" => a.much = 0.55,
+        _ => return part_struck(a, word, verb),
+    }
+    Ok(true)
+}
+
+fn part_struck(a: &mut Act, word: &str, verb: &str) -> Result<bool, String> {
+    let from = match word {
+        "onden" | "from-front" => Some(From::Front),
+        "arkadan" | "from-behind" | "from-back" => Some(From::Back),
+        "soldan" | "from-left" => Some(From::Left),
+        "sagdan" | "from-right" => Some(From::Right),
+        // How one lies that gets up.
+        "sirtustu" | "on-back" if verb == "dogrul" => Some(From::Front),
+        "yuzustu" | "face-down" if verb == "dogrul" => Some(From::Back),
+        _ => None,
+    };
+    let part = match word {
+        "kafa" | "bas" | "head" => Some(Part::Head),
+        "karin" | "belly" | "gut" => Some(Part::Belly),
+        "bacak" | "leg" if verb == "sarsil" => Some(Part::Leg),
+        "kol" | "omuz" | "arm" | "shoulder" if verb == "sarsil" => Some(Part::Arm),
+        "dizustu" | "diz-ustu" | "on-knees" | "bacak" | "leg" if verb == "ol" => Some(Part::Knees),
+        "savrularak" | "savrul" | "blown" if verb == "ol" => Some(Part::Blast),
+        _ => None,
+    };
+    if verb == "dogrul" && part.is_some() || from.is_none() && part.is_none() {
+        return Ok(false);
+    }
+    if from.is_some() && a.blow.0.is_some() || part.is_some() && a.blow.1.is_some() {
+        return Err(format!(
+            "'{word}': a blow comes from one side and strikes one part"
+        ));
+    }
+    a.blow = (a.blow.0.or(from), a.blow.1.or(part));
+    Ok(true)
+}
+
 /// Options of a character move; returns false for keys it does not know.
 fn act_option(kind: &mut Kind, key: &str, val: Option<&str>) -> Result<bool, String> {
     let Kind::Act(a) = kind else {
@@ -1493,12 +1617,22 @@ fn act_option(kind: &mut Kind, key: &str, val: Option<&str>) -> Result<bool, Str
             (a.upright, a.left, a.both) = (true, true, Some(false));
             a.string = Some(pair("kiriş", v)?);
         }
+        (k, None) if ["sarsil", "ol", "dogrul"].contains(&verb) && blow(a, k, verb)? => {}
         ("iska" | "miss", None)
             if a.target().is_some() && crate::act::ACTIONS[a.action].hits.is_some() =>
         {
             a.answer = Some(None);
         }
         (k, None) if a.target().is_some() && crate::act::ACTIONS[a.action].hits.is_some() => {
+            // How the other one takes it: `vur eda, kafa`, `vur eda, öl, arkadan`.
+            let told = match a.answer {
+                None => usual_answer(verb),
+                Some(Some(i)) => crate::act::ACTIONS[i].names[0],
+                Some(None) => "",
+            };
+            if ["sarsil", "ol"].contains(&told) && blow(a, k, told)? {
+                return Ok(true);
+            }
             let k = if k == "dodge" { "siyril" } else { k };
             let does =
                 crate::act::find(k).filter(|&i| ANSWERS.contains(&crate::act::ACTIONS[i].names[0]));
@@ -2153,6 +2287,15 @@ fn mind_the_saddle(motions: &mut [Motion], figures: &[Figure]) -> Result<(), Str
 /// What can be done about a blow.
 const ANSWERS: [&str; 6] = ["sarsil", "sendele", "ol", "savun", "siyril", "comel"];
 
+/// What it makes the other one do when the line does not say.
+fn usual_answer(verb: &str) -> &'static str {
+    match verb {
+        "ittir" => "sendele",
+        "yere-ser" => "ol",
+        _ => "sarsil",
+    }
+}
+
 /// Moves two figures do together: the other one gets its own part of it.
 fn bring_partners(
     motions: &mut Vec<Motion>,
@@ -2265,12 +2408,10 @@ fn answer_blows(
         if let Kind::Act(a) = &mut motions[i].kind {
             let name = |n: &str| called(figures, n).to_string();
             a.names = Some((name(&m.node), name(&other), lands));
+            // How hard it strikes is for the other one to show.
+            a.much = 1.0;
         }
-        let usual = match ACTIONS[a.action].names[0] {
-            "ittir" => "sendele",
-            "yere-ser" => "ol",
-            _ => "sarsil",
-        };
+        let usual = usual_answer(ACTIONS[a.action].names[0]);
         let Some(mut does) = a.answer.unwrap_or(find(usual)) else {
             continue;
         };
@@ -2316,11 +2457,12 @@ fn answer_blows(
         (b.object, b.limbs, b.dir, b.answer) = (None, Limbs::default(), dir, None);
         (b.at, b.toss) = (None, None);
         (b.left, b.action, b.verb) = (false, does, ACTIONS[does].names[0].into());
+        b.struck().map_err(at)?;
         let natural = match ACTIONS[does].names[0] {
             "comel" => 0.9,
             // Two steps of it.
             "sendele" => 1.0,
-            _ => ACTIONS[does].seconds,
+            _ => ACTIONS[b.action].seconds,
         };
         motions.push(Motion {
             line: m.line + PARTNER,
@@ -2335,12 +2477,16 @@ fn answer_blows(
     Ok(())
 }
 
-/// `kalk` right after `öl` gets up from where that left the figure, not from a seat.
-fn up_from_the_ground(motions: &mut [Motion]) {
-    let named = |m: &Motion, name: &str| matches!(&m.kind, Kind::Act(a) if !a.beasts_only && crate::act::ACTIONS[a.action].names[0] == name);
+/// `kalk` right after `öl` gets up from where that left the figure, not from a seat; and who gets
+/// up does so from the way it fell.
+fn up_from_the_ground(motions: &mut [Motion]) -> Result<(), String> {
+    use crate::act::{find, ACTIONS};
+    let named = |m: &Motion, name: &str| matches!(&m.kind, Kind::Act(a) if !a.beasts_only && ACTIONS[a.action].names[0] == name);
     for i in 0..motions.len() {
         let m = &motions[i];
-        if !named(m, "kalk") || matches!(&m.kind, Kind::Act(a) if a.height.is_some()) {
+        let rises = named(m, "dogrul") && !matches!(&m.kind, Kind::Act(a) if a.blow.0.is_some());
+        let stands = named(m, "kalk") && !matches!(&m.kind, Kind::Act(a) if a.height.is_some());
+        if !rises && !stands {
             continue;
         }
         // The last thing the same figure did.
@@ -2349,13 +2495,34 @@ fn up_from_the_ground(motions: &mut [Motion]) {
             .filter(|o| o.node == m.node && o.start < m.start)
             .filter(|o| matches!(o.kind, Kind::Act(_) | Kind::Walk(_)))
             .max_by(|a, b| a.start.total_cmp(&b.start));
-        if before.is_some_and(|o| named(o, "ol")) {
-            if let Kind::Act(a) = &mut motions[i].kind {
-                a.action = crate::act::find("dogrul").expect("in the table");
-                a.verb = "dogrul".into();
+        let Some(Kind::Act(fell)) = before.filter(|o| named(o, "ol")).map(|o| &o.kind) else {
+            continue;
+        };
+        let how = ACTIONS[fell.action].names.get(1).copied();
+        let up = match how {
+            Some("ol-arka") => "dogrul-yuz",
+            Some("ol-diz") => "dogrul-diz",
+            Some("ol-yan") => "dogrul-yan",
+            Some("ol-karin") => "dogrul-karin",
+            Some("ol-kafa") => "dogrul-kafa",
+            Some("ol-savrul") => {
+                return Err(format!(
+                "line {}: savrularak/blown ends a good way off; write doğrul in a klip of its own",
+                m.line
+            ))
+            }
+            _ => "dogrul",
+        };
+        let left = fell.left;
+        if let Kind::Act(a) = &mut motions[i].kind {
+            a.action = find(up).expect("in the table");
+            a.verb = "dogrul".into();
+            if up != "dogrul" {
+                a.left = left;
             }
         }
     }
+    Ok(())
 }
 
 /// `konuş "...", elleriyle`: hands that go along for as long as it talks.
@@ -2400,7 +2567,7 @@ pub(crate) fn join_figures(sc: &mut Script) -> Result<(), String> {
             talk_with_hands(motions, whole);
             mind_the_saddle(motions, &figures)?;
             bring_partners(motions, whole, &figures)?;
-            up_from_the_ground(motions);
+            up_from_the_ground(motions)?;
         }
     }
     let clips = sc.clips.iter_mut().flat_map(|(_, c)| &mut c.motions);

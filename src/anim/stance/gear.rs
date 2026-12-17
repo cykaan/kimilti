@@ -110,7 +110,8 @@ impl Carried {
         let mut out: Vec<(f64, f64)> = Vec::new();
         let mut since = None;
         for k in 0..=steps {
-            let on = self.drawn(at(k)) >= THERE - 0.06;
+            let open = self.dies.is_some_and(|d| at(k) >= d.drops);
+            let on = !open && self.drawn(at(k)) >= THERE - 0.06;
             if on && since.is_none() {
                 since = Some(at(k));
             }

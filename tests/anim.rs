@@ -1553,7 +1553,9 @@ fn every_move_is_smooth_stays_above_the_floor_and_comes_back() {
             ]
             .contains(&a.names[0])
     }) {
-        let verb = a.names[0];
+        // A kind of its own of a move (`ol-arka`) goes by its second name.
+        let own = |n: &&&str| n.starts_with(&format!("{}-", a.names[0]));
+        let verb = *a.names.get(1).filter(own).unwrap_or(&a.names[0]);
         let n = 400;
         let p = Played::new(&format!("govde: {verb}"), n);
         assert!(
@@ -1563,7 +1565,7 @@ fn every_move_is_smooth_stays_above_the_floor_and_comes_back() {
         );
         // Getting up, from the ground or a seat, ends other than it begins: standing.
         let stand = Played::new("govde: atla", 1);
-        let first = if ["kalk", "dogrul"].contains(&verb) {
+        let first = if ["kalk", "dogrul"].contains(&a.names[0]) {
             &stand
         } else {
             &p
@@ -1577,7 +1579,14 @@ fn every_move_is_smooth_stays_above_the_floor_and_comes_back() {
                     let w = p.at(i, part, q);
                     // Shins this fat tip over their edges; their soles are checked below.
                     if !part.ends_with('b') {
-                        assert!(w[1] > -0.06, "{verb} #{i}: {part} in the floor {w:?}");
+                        // So do a head that is a cube, turned aside where it lies, and the knees.
+                        let deep = match part {
+                            _ if !verb.starts_with("ol-") && !verb.starts_with("dogrul-") => 0.06,
+                            "kafa" => 0.22,
+                            "su" | "ru" => 0.12,
+                            _ => 0.06,
+                        };
+                        assert!(w[1] > -deep, "{verb} #{i}: {part} in the floor {w:?}");
                     }
                     if i > 0 {
                         let d = len(sub(w, p.at(i - 1, part, q)));
@@ -1598,7 +1607,13 @@ fn every_move_is_smooth_stays_above_the_floor_and_comes_back() {
         for part in PARTS {
             let d = sub(p.at(n, part, SOLE), rest(part));
             if a.stays() {
-                let most = if a.sits { 2.8 } else { 0.8 };
+                // These arms are as thick as the body: it lies on them, on its side or its face.
+                let most = match verb {
+                    _ if a.sits => 2.8,
+                    "ol-yan" | "ol-karin" => 1.7,
+                    "ol-arka" | "ol-diz" => 1.1,
+                    _ => 0.8,
+                };
                 assert!(
                     p.at(n, "kafa", [0.5, 0.5, 0.5])[1] < most,
                     "{verb}: stays down"
@@ -5713,6 +5728,161 @@ fn weapons_are_drawn_and_put_back() {
     assert!(error("adam: duruş kılıç kilic\nadam: doldur").contains("in hand"));
     let twice = "adam: silah-çek tabanca silah, 0..1\nadam: silah-çek tabanca silah, 2..3";
     assert!(error(twice).contains("take turns"));
+}
+
+#[test]
+fn blows_tell_by_side_and_place() {
+    let scene = include_bytes!("../examples/vurulma.glb");
+    let head = "figür adam: otomatik\n";
+    let words = [
+        "",
+        ", arkadan",
+        ", soldan",
+        ", sağdan",
+        ", kafa",
+        ", karın",
+        ", arkadan, kafa",
+        ", from-left, head",
+    ];
+    let mut src = head.to_string();
+    for (i, w) in words.iter().enumerate() {
+        src += &format!("klip v{i}\nadam: sarsıl{w}\nklip o{i}\nadam: öl{w}\n");
+        let up = "adam: doğrul, 1.5..3.5, devam";
+        src += &format!("klip k{i}\nadam: öl{w}, 0..1.5\n{up}\n");
+    }
+    src +=
+        "klip diz\nadam: öl, dizüstü\nklip uç\nadam: die, blown\nklip sert\nadam: sarsıl, sert\n\
+            klip silah\nadam: duruş tüfek tufek\nadam: öl, sağdan\n";
+    let n = 105;
+    let all = clips(scene, &src, n);
+    let of = |name: &str| {
+        let c = all.iter().find(|c| c.0 == name);
+        &c.unwrap_or_else(|| panic!("{name}")).3
+    };
+    let names = &all[0].2;
+    let k = |b: &str| names.iter().position(|x| x == b).unwrap();
+    let at = |m: &[M4], b: &str| m_point(&m[k(b)], [0.0; 3]);
+    // Its front is +X, its right +Z. How far the head goes at most, each way.
+    let most = |name: &str, c: usize| {
+        let all = of(name)
+            .iter()
+            .map(|m| at(m, "kafa")[c] - at(&of(name)[0], "kafa")[c]);
+        all.fold(0.0f64, |a, b| if b.abs() > a.abs() { b } else { a })
+    };
+    assert!(most("v0", 0) < -0.1 && most("v1", 0) > 0.1);
+    assert!(most("v2", 2) > 0.1 && most("v3", 2) < -0.1);
+    assert!(most("v5", 1) < -0.15);
+    assert!(most("sert", 0) < 1.2 * most("v0", 0));
+    // Down they lie on the floor, the way they were struck.
+    for (name, x, z) in [
+        ("o0", -0.6, 0.0),
+        ("o1", 0.6, 0.0),
+        ("o2", 0.0, 0.6),
+        ("o3", 0.0, -0.6),
+        ("diz", 0.6, 0.0),
+        ("uç", -1.5, 0.0),
+    ] {
+        let m = &of(name)[n];
+        let (h, hips) = (at(m, "kafa"), at(m, "kalca"));
+        assert!(h[1] < 0.45 && hips[1] < 0.45, "{name} {h:?} {hips:?}");
+        assert!(h[0] * x >= x * x && h[2] * z >= z * z, "{name} {h:?}");
+    }
+    // And get up from there with no jump, to stand where they stood.
+    for i in 0..words.len() {
+        let frames = of(&format!("k{i}"));
+        for (a, b) in frames.iter().zip(&frames[1..]) {
+            for part in ["kalca", "kafa", "sol_alt_kol", "sag_alt_kol"] {
+                let d = len(sub(at(a, part), at(b, part)));
+                assert!(d < 0.28, "k{i} {part} {d}");
+            }
+        }
+        assert!(len(sub(at(&frames[n], "kafa"), at(&frames[0], "kafa"))) < 0.02);
+    }
+    // The rifle leaves the hands and lies flat.
+    let gun = |m: &[M4]| m_point(&m[k("tufek")], [0.0, 0.2, 0.9]);
+    let frames = of("silah");
+    assert!(gun(&frames[0])[1] > 1.1 && gun(&frames[n])[1] < 0.12);
+    assert!(m_dir(&frames[n][k("tufek")], [1.0, 0.0, 0.0])[1].abs() < 0.02);
+
+    let error = |line: &str| {
+        let src = format!("{head}klip a\n{line}");
+        animate(scene, &src, &Options::default()).err().unwrap()
+    };
+    assert!(error("adam: sarsıl, soldan, sağdan").contains("one side"));
+    assert!(error("adam: sarsıl, savrularak").contains("savrularak"));
+    assert!(error("adam: öl, arkadan, savrularak").contains("blast in front"));
+    let far = "adam: öl, savrularak, 0..1.6\nadam: doğrul, 1.6..3.6, devam";
+    assert!(error(far).contains("klip of its own"));
+}
+
+#[test]
+fn blows_tell_on_partners_riders_and_beasts() {
+    let figures = |script: &str| {
+        let lines = script.split("--- hareket ---").nth(1).unwrap().lines();
+        let lines = lines.filter(|l| l.starts_with("figür"));
+        lines.map(|l| l.to_string() + "\n").collect::<String>()
+    };
+    let at = |all: &[Clip], name: &str, part: &str, frame: usize, p: V3| {
+        let c = all.iter().find(|c| c.0 == name).unwrap();
+        let k = c.2.iter().position(|x| x == part).unwrap();
+        m_point(&c.3[frame][k], p)
+    };
+    // The one who is struck takes it the way the line says.
+    let scene = include_bytes!("../examples/ikili.glb");
+    let head = figures(include_str!("../examples/ikili.kimilti"));
+    let src = format!(
+        "{head}klip a\ngovde: vur govde2, öl\nklip b\ngovde: vur govde2, öl, arkadan\n\
+         klip c\ngovde: vur govde2\nklip d\ngovde: vur govde2, karın, sert\n"
+    );
+    let all = clips(scene, &src, 60);
+    let top = |name: &str, f: usize| {
+        let of = |p: V3| at(&all, name, "govde2", f, p);
+        sub(of([0.0, 1.0, 0.0]), of([0.0; 3]))
+    };
+    // It faces -X: on its back with the head away, on its face with the head this way.
+    assert!(top("a", 60)[0] * top("b", 60)[0] < -0.5);
+    let low = |name: &str| (0..=60).map(|f| top(name, f)[1]).fold(1.0, f64::min);
+    assert!(low("d") < low("c") - 0.05, "{} {}", low("d"), low("c"));
+
+    // Out of the saddle, away from the side it is struck on (+Z is its right).
+    let scene = include_bytes!("../examples/binici.glb");
+    let head = figures(include_str!("../examples/binici.kimilti"));
+    let fall = |side: &str| {
+        format!("at_govde: bekle, 0..3\ngovde: bin at_govde, üstünde\ngovde: öl, {side}, 0.5..2\n")
+    };
+    let src = format!("{head}klip l\n{}klip r\n{}", fall("soldan"), fall("sağdan"));
+    let all = clips(scene, &src, 60);
+    let went = |name: &str| {
+        let z = |f| at(&all, name, "govde", f, [0.0, 0.9, 0.0])[2];
+        z(60) - z(0)
+    };
+    assert!(
+        went("l") > 0.5 && went("r") < -0.5,
+        "{} {}",
+        went("l"),
+        went("r")
+    );
+
+    // A beast goes down on the other side, and the rest is told to make no difference.
+    let scene = include_bytes!("../examples/kurt.glb");
+    let head = figures(include_str!("../examples/kurt.kimilti"));
+    let src = format!("{head}klip l\ngovde: öl, soldan\nklip r\ngovde: öl, sağdan\n");
+    let all = clips(scene, &src, 20);
+    let up = |name: &str| {
+        let of = |p: V3| at(&all, name, "govde", 20, p);
+        sub(of([0.0, 1.0, 0.0]), of([0.0; 3]))[2]
+    };
+    assert!(up("l") > 0.9 && up("r") < -0.9);
+    let warned = |line: &str| {
+        let src = format!("{head}govde: {line}");
+        let out = animate(scene, &src, &Options::default()).unwrap();
+        out.report
+            .warnings
+            .iter()
+            .any(|w| w.contains("no difference"))
+    };
+    assert!(warned("sarsıl, kafa") && warned("öl, arkadan") && warned("sarsıl, hafif"));
+    assert!(!warned("sarsıl") && !warned("öl, soldan"));
 }
 
 #[test]

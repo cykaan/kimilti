@@ -48,7 +48,7 @@ Measured on 14 December 2026, release build, one 2.3 GHz cloud CPU core:
 | --- | --- |
 | The room above: door, fan, ball, table ([`oda.kpr`](examples/oda.kpr)) | animated in **4 ms**, a 51 KB `.glb` |
 | Same, with the looping GIF preview | **450 ms**, an 84 KB GIF in true colours that opens on any phone |
-| The whole program | **3.1 MB**, one file, nothing else to install |
+| The whole program | **3.2 MB**, one file, nothing else to install |
 | Same input twice | the same bytes, every time |
 
 ## What it moves
@@ -126,6 +126,9 @@ Measured on 14 December 2026, release build, one 2.3 GHz cloud CPU core:
 - **Drawn, put away, reloaded.** `silah-çek` (`draw`) gets a pistol from the hip, a rifle from the back, a
   sword from its side; `kılıfla` (`holster`) puts it back, `kuşan` (`wear`) leaves it there, and `doldur`
   (`reload`) changes the magazine, also on the run.
+- **Where it hurts.** `sarsıl, arkadan, kafa` (`hit, from-behind, head`): a blow from any side, on head, belly,
+  shoulder or leg, light or hard. `öl` (`die`) falls back, forward, aside, to its knees or through the air, drops
+  its weapon, and `doğrul` gets up from wherever it lies.
 - **Horses and wolves.** Name fore and hind legs in the `figür` line and the same words move a
   beast: `yürü`, `tırıs`, `koş` (walk, trot, gallop), `saldır`, `şahlan`, `ye`, `ulu`, `öl` (bite,
   rear, eat, howl, die). Hooves stay where they land, on ramps and stairs too.
@@ -182,6 +185,8 @@ Measured on 14 December 2026, release build, one 2.3 GHz cloud CPU core:
 ![Raises a rifle and fires, runs aside aiming, walks with sword and shield](examples/silahli.gif)
 
 ![Slings the rifle and draws a pistol, changes a magazine, draws sword and shield](examples/kusam.gif)
+
+![Struck on head, belly and leg; falls on its face and gets up; dies and drops its rifle](examples/vurulma.gif)
 
 ![A deer, a pig and a fox play the clips of a wolf](examples/suru.gif)
 

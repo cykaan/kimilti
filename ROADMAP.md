@@ -33,6 +33,7 @@
 - [x] `kimilti convert karakter.fbx -o karakter.glb`: hareket eklemeden çevirir
 - [x] Mixamo karakterleri: `.fbx` model, kaplamaları ve kemikleriyle `.glb` olur
 - [x] Mixamo: `.fbx` dosyasındaki animasyon doğrudan oynar (`oyna "dans.fbx"`)
+- [x] Vurulma ve ölme çeşitleri: yöne ve yere göre `sarsıl` ve `öl`; silah düşer, `doğrul` düştüğü yerden kalkar
 - [x] Silah çekme ve şarjör: `silah-çek`, `kılıfla`, `kuşan`, `doldur`; tabanca belde, tüfek sırtta, kılıç yanda
 - [x] Silah tutuşları: `duruş` ile tabanca, tüfek, kılıç, kılıç-kalkan, yumruk; beklerken, koşarken, yana giderken
 - [x] Yön klipleri: `yön yürü koş, hepsi`; önüne bakarak yana, geriye ve çapraz yürür, koşar

@@ -221,7 +221,7 @@ masa: ölçekle 1 1.15, 3..4, sek, menteşe=alt
   govde: tekme govde2, öl, 1.5..2.3
   ```
 
-  Karşılık yazmazsan `ittir` sendeletir, `yere-ser` düşürür, ötekiler sarsar. Yazabileceklerin: `sarsıl`, `sendele`, `öl`, `savun` (bloklar), `sıyrıl` (geri kaçar), `çömel` (altından kaçar), `ıska` (hiçbir şey yapmaz). Aralarında 90-100 cm olsun; uzaksa program ne kadar yaklaşması gerektiğini söyler. `ittir` öbürünü geriye götürür, sonraki vuruştan önce yaklaş. Yere düşen önce kalkmalı: `doğrul` ya da `kaldır govde2`. Dört ayaklılar da saldırır: `kurt: saldır govde2`.
+  Karşılık yazmazsan `ittir` sendeletir, `yere-ser` düşürür, ötekiler sarsar. Yazabileceklerin: `sarsıl`, `sendele`, `öl`, `savun` (bloklar), `sıyrıl` (geri kaçar), `çömel` (altından kaçar), `ıska` (hiçbir şey yapmaz). Vuruşun nereye değdiğini de ekleyebilirsin: `vur govde2, kafa`, `vur govde2, öl, arkadan` (ekler aşağıda, "Vurulma ve ölme"). Aralarında 90-100 cm olsun; uzaksa program ne kadar yaklaşması gerektiğini söyler. `ittir` öbürünü geriye götürür, sonraki vuruştan önce yaklaş. Yere düşen önce kalkmalı: `doğrul` ya da `kaldır govde2`. Dört ayaklılar da saldırır: `kurt: saldır govde2`.
 
   Oyun için: her vuruşun değdiği an dosyaya yazılır (`extras.kimilti.hits`: `time`, `by`, `on`, `move`, `answer`). Can azaltma, ses ve kıvılcım o ana bağlanabilir. Kaçılan vuruş listede olmaz.
 
@@ -468,6 +468,28 @@ masa: ölçekle 1 1.15, 3..4, sek, menteşe=alt
 
   Örnek: `examples/kusam.kimilti`, `examples/kusam.gif`.
   *In English:* `draw` takes a weapon from the body into its stance, `holster` puts it back, `wear` keeps it there, `reload` changes the magazine.
+- Vurulma ve ölme: `sarsıl` ve `öl` satırına darbenin nereden geldiği ve nereye değdiği eklenir. Yönler, vurulanın kendisine göredir.
+
+  ```
+  adam: sarsıl, arkadan, kafa
+  adam: öl, soldan
+  ```
+
+  | Ek | İngilizcesi | Hangisinde |
+  |---|---|---|
+  | `önden` (yazılmazsa bu), `arkadan`, `soldan`, `sağdan` | `from-front`, `from-behind`, `from-left`, `from-right` | ikisinde |
+  | `kafa`, `karın` | `head`, `belly` | ikisinde |
+  | `bacak`, `omuz` | `leg`, `shoulder` | `sarsıl` (sağı; `soldan` ile solu) |
+  | `hafif`, `sert` | `light`, `hard` | `sarsıl` |
+  | `dizüstü` ya da `bacak` | `on-knees`, `leg` | `öl`: önce dizlerine çöker, sonra yüzüstü düşer |
+  | `savrularak` | `blown` | `öl`: patlamayla geriye uçar |
+
+  `öl` önden sırtüstü, arkadan yüzüstü, soldan sağ yanına düşürür; `kafa` bir anda, `karın` karnını tutarak. Elinde `duruş` ile silah varsa silah düşer ve yerde yatar; `kuşan` ile üstünde olan kalır. `sarsıl` silahlı nişanı sarsar, silahı düşürmez; yürürken ve koşarken de oynar.
+
+  Ardından yazılan `doğrul, ..., devam` düştüğü gibi kalkar. Ayrı bir klipte nasıl yattığını söyle: `doğrul, yüzüstü` ya da `doğrul, soldan` (soldan vurulup sağ yanına düşen). `savrularak` uçan, başladığı yerden uzağa düştüğü için aynı klipte `doğrul` almaz.
+
+  At sırtındayken `öl, soldan` sağ yana, `öl, sağdan` sol yana düşürür. Dört ayaklılarda yalnız `öl, soldan` ve `öl, sağdan` fark eder (hangi yanına devrileceğini söyler); öbür ekleri yazarsan program etkisi olmadığını söyler. Örnek: `examples/vurulma.kimilti`, `examples/vurulma.gif`.
+  *In English:* `hit` and `die` take where the blow comes from and what it strikes; a weapon in hand drops when its holder dies, and `get-up` starts from the way one fell.
 - Geçiş klipleri: bir klipten ötekine sıçramadan geçmek için tek satır yeter.
 
   ```text
@@ -538,7 +560,7 @@ masa: ölçekle 1 1.15, 3..4, sek, menteşe=alt
 - Esnek deri: tek parça bir gövde kemiklerle bükülür. `kemik ust_kol (0,0,1.1) (1.35,0,1.1)`, `kemik on_kol (1.35,0,1.1) (2.7,0,1.1) -> ust_kol`, `deri kol: ust_kol on_kol` — ağırlıklar otomatik hesaplanır, kol dirsekten kıvrılır. Örnek: `examples/kol.kpr`, `examples/kol.gif`.
 - Kamera: sculta-tr'nin `camera(...)` ile koyduğu kameralar da hareket ettirilebilir; `kam: bak araba` ile hep bir nesneye (ya da noktaya) bakar. `--camera kam` önizlemeyi o kameranın gözünden çizer. Örnek: `examples/pist_kamera.kpr`, `examples/pist_kamera.gif`.
 - Hareketli GIF önizleme (`--gif`, `--gif-fps`, `--gif-size`): döngüde oynar, telefonda da açılır. Hem GIF hem PNG modeli kendi renkleriyle gösterir: kaplama resimleri (PNG, JPEG), nokta renkleri, saydamlık. WebP ve KTX2 kaplamalar önizlemede görünmez, program bunu uyarıyla söyler; `.glb` içinde yerlerinde dururlar. Örnekler: `examples/oda.gif`, `examples/pist.gif`.
-- Aynı girdi her zaman aynı baytları verir. Örnek sahne ~17 ms; program ~3,1 MB.
+- Aynı girdi her zaman aynı baytları verir. Örnek sahne ~17 ms; program ~3,2 MB.
 
 Yol örneği: `examples/pist.sculta` + `examples/pist.kpr` (pistte dönen araba, dalgalı rotada uçan kuş). Yol haritası: [ROADMAP.md](../ROADMAP.md).
 

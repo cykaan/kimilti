@@ -41,7 +41,14 @@ const NOD: usize = 18;
 const LOOK: usize = 19;
 /// How much the hands rest on the knees (only for a move that sits).
 const GRIP: usize = 20;
-const N: usize = 21;
+/// Body leaning over to its right, and moved there; feet put further out to the right.
+const ROLL: usize = 21;
+const ASIDE: usize = 22;
+const R_OUT: usize = 23;
+const L_OUT: usize = 24;
+/// Off the ground, while loose.
+const HOVER: usize = 25;
+const N: usize = 26;
 
 /// How long an arrow is in the air, however far it goes, in seconds.
 pub const ARROW: f64 = 0.3;
@@ -495,6 +502,322 @@ pub const ACTIONS: &[Action] = &[
         ..STILL
     },
     Action {
+        // Struck from behind: the chest goes ahead, the head stays.
+        names: &["sarsil", "sarsil-arka"],
+        seconds: 0.5,
+        keys: &[
+            (
+                0.2,
+                &[
+                    (DROP, 0.09),
+                    (FWD, 0.15),
+                    (LEAN, 19.0),
+                    (TURN, -10.0),
+                    (NOD, -30.0),
+                    (r(SWING), -34.0),
+                    (r(SIDE), 24.0),
+                    (r(ELBOW), 30.0),
+                    (l(SWING), -26.0),
+                    (l(SIDE), 30.0),
+                    (l(ELBOW), 25.0),
+                ],
+            ),
+            (0.55, &[(LEAN, -4.0), (NOD, 9.0), (TURN, -3.0), (FWD, 0.04)]),
+            (1.0, &[]),
+        ],
+        ..STILL
+    },
+    Action {
+        // Struck on the left: over to the right.
+        names: &["sarsil", "sarsil-yan"],
+        seconds: 0.55,
+        keys: &[
+            (
+                0.2,
+                &[
+                    (DROP, 0.08),
+                    (ASIDE, 0.13),
+                    (ROLL, 15.0),
+                    (TURN, -14.0),
+                    (LOOK, -10.0),
+                    (NOD, 8.0),
+                    (LEAN, 3.0),
+                    (r(SWING), 10.0),
+                    (r(SIDE), 40.0),
+                    (r(ELBOW), 25.0),
+                    (l(SWING), 24.0),
+                    (l(SIDE), 16.0),
+                    (l(ELBOW), 48.0),
+                    (R_OUT, 0.0),
+                ],
+            ),
+            (
+                0.55,
+                &[(ROLL, -4.0), (ASIDE, 0.03), (TURN, -3.0), (LOOK, 0.0)],
+            ),
+            (1.0, &[]),
+        ],
+        ..STILL
+    },
+    Action {
+        // In the face.
+        names: &["sarsil", "sarsil-kafa"],
+        seconds: 0.65,
+        keys: &[
+            (
+                0.14,
+                &[
+                    (DROP, 0.05),
+                    (FWD, -0.1),
+                    (LEAN, -13.0),
+                    (NOD, -42.0),
+                    (TURN, 9.0),
+                    (LOOK, 12.0),
+                    (r(SWING), 20.0),
+                    (r(SIDE), 20.0),
+                    (r(ELBOW), 30.0),
+                    (l(SWING), 16.0),
+                    (l(SIDE), 24.0),
+                    (l(ELBOW), 26.0),
+                ],
+            ),
+            (
+                0.42,
+                &[
+                    (LEAN, 5.0),
+                    (NOD, 16.0),
+                    (LOOK, 4.0),
+                    (TURN, 3.0),
+                    (FWD, -0.04),
+                    (r(SWING), 58.0),
+                    (r(OUT), -22.0),
+                    (r(ELBOW), 112.0),
+                    (r(SIDE), 0.0),
+                ],
+            ),
+            (0.7, &[]),
+            (1.0, &[]),
+        ],
+        ..STILL
+    },
+    Action {
+        // On the back of the head.
+        names: &["sarsil", "sarsil-kafa-arka"],
+        seconds: 0.65,
+        keys: &[
+            (
+                0.14,
+                &[
+                    (DROP, 0.06),
+                    (FWD, 0.12),
+                    (LEAN, 20.0),
+                    (NOD, 38.0),
+                    (TURN, -6.0),
+                    (r(SWING), -18.0),
+                    (r(SIDE), 22.0),
+                    (r(ELBOW), 24.0),
+                    (l(SWING), -14.0),
+                    (l(SIDE), 26.0),
+                    (l(ELBOW), 20.0),
+                ],
+            ),
+            (
+                0.45,
+                &[
+                    (LEAN, 12.0),
+                    (NOD, 22.0),
+                    (FWD, 0.06),
+                    (r(SWING), 20.0),
+                    (l(SWING), 16.0),
+                    (r(ELBOW), 35.0),
+                    (l(ELBOW), 35.0),
+                ],
+            ),
+            (1.0, &[]),
+        ],
+        ..STILL
+    },
+    Action {
+        // On the side of the head, from the left.
+        names: &["sarsil", "sarsil-kafa-yan"],
+        seconds: 0.65,
+        keys: &[
+            (
+                0.14,
+                &[
+                    (DROP, 0.05),
+                    (ASIDE, 0.09),
+                    (ROLL, 12.0),
+                    (TURN, -20.0),
+                    (LOOK, -38.0),
+                    (NOD, 10.0),
+                    (r(SWING), 6.0),
+                    (r(SIDE), 36.0),
+                    (r(ELBOW), 22.0),
+                    (l(SWING), 18.0),
+                    (l(SIDE), 14.0),
+                    (l(ELBOW), 30.0),
+                ],
+            ),
+            (
+                0.45,
+                &[
+                    (ROLL, 3.0),
+                    (ASIDE, 0.03),
+                    (TURN, -6.0),
+                    (LOOK, -12.0),
+                    (NOD, 14.0),
+                    (l(SWING), 56.0),
+                    (l(OUT), -20.0),
+                    (l(ELBOW), 112.0),
+                    (l(SIDE), 0.0),
+                ],
+            ),
+            (0.72, &[]),
+            (1.0, &[]),
+        ],
+        ..STILL
+    },
+    Action {
+        // In the belly: doubles over, arms across it.
+        names: &["sarsil", "sarsil-karin"],
+        seconds: 1.0,
+        held: Some((0.3, 0.66)),
+        keys: &[
+            (
+                0.18,
+                &[
+                    (DROP, 0.16),
+                    (FWD, -0.14),
+                    (LEAN, 34.0),
+                    (NOD, -16.0),
+                    (r(SWING), 30.0),
+                    (r(OUT), -34.0),
+                    (r(ELBOW), 92.0),
+                    (l(SWING), 26.0),
+                    (l(OUT), -34.0),
+                    (l(ELBOW), 98.0),
+                ],
+            ),
+            (0.4, &[(DROP, 0.2), (LEAN, 44.0), (NOD, 8.0)]),
+            (0.66, &[(DROP, 0.15), (LEAN, 32.0), (NOD, 2.0)]),
+            (1.0, &[]),
+        ],
+        ..STILL
+    },
+    Action {
+        // In the right leg: it gives way.
+        names: &["sarsil", "sarsil-bacak"],
+        seconds: 0.8,
+        keys: &[
+            (
+                0.22,
+                &[
+                    (DROP, 0.24),
+                    (FWD, 0.02),
+                    (ROLL, 13.0),
+                    (ASIDE, 0.06),
+                    (LEAN, 22.0),
+                    (TURN, -12.0),
+                    (NOD, -8.0),
+                    (r(SWING), 34.0),
+                    (r(SIDE), 6.0),
+                    (r(ELBOW), 20.0),
+                    (l(SWING), -12.0),
+                    (l(SIDE), 52.0),
+                    (l(ELBOW), 25.0),
+                ],
+            ),
+            (
+                0.5,
+                &[(DROP, 0.18), (ROLL, 8.0), (LEAN, 16.0), (l(SIDE), 35.0)],
+            ),
+            (1.0, &[]),
+        ],
+        ..STILL
+    },
+    Action {
+        // In the right shoulder: it is thrown back.
+        names: &["sarsil", "sarsil-kol"],
+        seconds: 0.6,
+        keys: &[
+            (
+                0.17,
+                &[
+                    (DROP, 0.06),
+                    (FWD, -0.07),
+                    (LEAN, -9.0),
+                    (TURN, -36.0),
+                    (LOOK, 26.0),
+                    (ROLL, 5.0),
+                    (NOD, -6.0),
+                    (r(SWING), -34.0),
+                    (r(SIDE), 30.0),
+                    (r(ELBOW), 32.0),
+                    (l(SWING), 26.0),
+                    (l(SIDE), 14.0),
+                    (l(ELBOW), 42.0),
+                ],
+            ),
+            (
+                0.48,
+                &[
+                    (TURN, -12.0),
+                    (LOOK, 8.0),
+                    (LEAN, 8.0),
+                    (NOD, 8.0),
+                    (r(SWING), 14.0),
+                    (r(SIDE), 4.0),
+                    (r(ELBOW), 58.0),
+                    (l(SWING), 40.0),
+                    (l(OUT), -40.0),
+                    (l(ELBOW), 92.0),
+                    (l(SIDE), 0.0),
+                ],
+            ),
+            (0.7, &[]),
+            (1.0, &[]),
+        ],
+        ..STILL
+    },
+    Action {
+        // In the right shoulder from behind.
+        names: &["sarsil", "sarsil-kol-arka"],
+        seconds: 0.6,
+        keys: &[
+            (
+                0.17,
+                &[
+                    (DROP, 0.06),
+                    (FWD, 0.08),
+                    (LEAN, 12.0),
+                    (TURN, 34.0),
+                    (LOOK, -24.0),
+                    (NOD, -10.0),
+                    (r(SWING), 30.0),
+                    (r(SIDE), 24.0),
+                    (r(ELBOW), 25.0),
+                    (l(SWING), -24.0),
+                    (l(SIDE), 18.0),
+                    (l(ELBOW), 26.0),
+                ],
+            ),
+            (
+                0.5,
+                &[
+                    (TURN, 9.0),
+                    (LOOK, -5.0),
+                    (LEAN, 5.0),
+                    (r(SWING), 10.0),
+                    (r(SIDE), 6.0),
+                    (l(SWING), 0.0),
+                ],
+            ),
+            (1.0, &[]),
+        ],
+        ..STILL
+    },
+    Action {
         // Both hands against someone's chest.
         names: &["ittir", "shove"],
         seconds: 0.8,
@@ -699,6 +1022,462 @@ pub const ACTIONS: &[Action] = &[
                 ],
             ),
             (1.0, &[(TURN, 14.0)]),
+        ],
+        ..STILL
+    },
+    Action {
+        // Struck from behind: arches, its knees give, and it falls on its face.
+        names: &["ol", "ol-arka"],
+        seconds: 1.5,
+        keys: &[
+            (
+                0.13,
+                &[
+                    (DROP, 0.06),
+                    (FWD, 0.12),
+                    (LEAN, -14.0),
+                    (NOD, -26.0),
+                    (TURN, -8.0),
+                    (r(SWING), -30.0),
+                    (r(SIDE), 34.0),
+                    (r(ELBOW), 40.0),
+                    (l(SWING), -24.0),
+                    (l(SIDE), 40.0),
+                    (l(ELBOW), 45.0),
+                ],
+            ),
+            (
+                0.36,
+                &[
+                    (DROP, 0.42),
+                    (FWD, 0.22),
+                    (LEAN, 24.0),
+                    (NOD, -4.0),
+                    (r(SWING), 20.0),
+                    (r(SIDE), 30.0),
+                    (r(ELBOW), 40.0),
+                    (l(SWING), 30.0),
+                    (l(SIDE), 32.0),
+                    (l(ELBOW), 40.0),
+                ],
+            ),
+            (
+                0.46,
+                &[
+                    (DROP, 0.55),
+                    (FWD, 0.32),
+                    (LEAN, 52.0),
+                    (LOOSE, 0.5),
+                    (r(SWING), 75.0),
+                    (l(SWING), 85.0),
+                ],
+            ),
+            (
+                0.62,
+                &[
+                    (LEAN, 90.0),
+                    (FWD, 0.5),
+                    (LOOSE, 1.0),
+                    (TUCK, 0.1),
+                    (NOD, -14.0),
+                    (TURN, 0.0),
+                    (r(SWING), 118.0),
+                    (r(SIDE), 34.0),
+                    (r(ELBOW), 40.0),
+                    (l(SWING), 128.0),
+                    (l(SIDE), 26.0),
+                    (l(ELBOW), 55.0),
+                ],
+            ),
+            (
+                0.7,
+                &[
+                    (LEAN, 86.0),
+                    (NOD, -6.0),
+                    (r(SWING), 140.0),
+                    (l(SWING), 146.0),
+                ],
+            ),
+            (
+                0.84,
+                &[
+                    (LEAN, 90.0),
+                    (NOD, 0.0),
+                    (TUCK, 0.0),
+                    (LOOK, 48.0),
+                    (r(SWING), 168.0),
+                    (r(ELBOW), 30.0),
+                    (l(SWING), 158.0),
+                    (l(ELBOW), 50.0),
+                ],
+            ),
+            (1.0, &[]),
+        ],
+        ..STILL
+    },
+    Action {
+        // Struck on the left: down on its right side.
+        names: &["ol", "ol-yan"],
+        seconds: 1.5,
+        keys: &[
+            (
+                0.14,
+                &[
+                    (DROP, 0.1),
+                    (ASIDE, 0.12),
+                    (ROLL, 14.0),
+                    (TURN, -10.0),
+                    (NOD, 6.0),
+                    (r(SWING), 14.0),
+                    (r(SIDE), 34.0),
+                    (r(ELBOW), 30.0),
+                    (l(SWING), 24.0),
+                    (l(SIDE), 20.0),
+                    (l(ELBOW), 50.0),
+                    (R_OUT, 0.12),
+                ],
+            ),
+            (
+                0.38,
+                &[
+                    (DROP, 0.48),
+                    (ASIDE, 0.34),
+                    (ROLL, 36.0),
+                    (LEAN, 12.0),
+                    (NOD, 14.0),
+                    (LOOSE, 0.0),
+                    (R_OUT, 0.14),
+                    (r(SWING), 40.0),
+                    (r(SIDE), 30.0),
+                    (r(ELBOW), 50.0),
+                    (l(SWING), 34.0),
+                    (l(SIDE), 10.0),
+                    (l(ELBOW), 60.0),
+                ],
+            ),
+            (
+                0.6,
+                &[
+                    (ROLL, 90.0),
+                    (ASIDE, 0.6),
+                    (LEAN, 8.0),
+                    (LOOSE, 1.0),
+                    (TUCK, 0.18),
+                    (TURN, 0.0),
+                    (NOD, 10.0),
+                    (r(SWING), 88.0),
+                    (r(SIDE), -4.0),
+                    (r(ELBOW), 40.0),
+                    (l(SWING), 38.0),
+                    (l(SIDE), -6.0),
+                    (l(ELBOW), 62.0),
+                ],
+            ),
+            (0.69, &[(ROLL, 86.0)]),
+            (
+                0.82,
+                &[(ROLL, 90.0), (TUCK, 0.14), (NOD, 14.0), (R_OUT, 0.0)],
+            ),
+            (1.0, &[(TURN, 8.0)]),
+        ],
+        ..STILL
+    },
+    Action {
+        // In the head: gone at once, straight back like a plank, then limp.
+        names: &["ol", "ol-kafa"],
+        seconds: 1.2,
+        keys: &[
+            (
+                0.1,
+                &[
+                    (NOD, -40.0),
+                    (LEAN, -8.0),
+                    (FWD, -0.06),
+                    (r(SWING), 8.0),
+                    (r(SIDE), 10.0),
+                    (r(ELBOW), 14.0),
+                    (l(SWING), 8.0),
+                    (l(SIDE), 12.0),
+                    (l(ELBOW), 12.0),
+                ],
+            ),
+            (
+                0.3,
+                &[
+                    (LEAN, -30.0),
+                    (FWD, -0.36),
+                    (DROP, 0.12),
+                    (LOOSE, 1.0),
+                    (NOD, -20.0),
+                    (r(SWING), -6.0),
+                    (r(SIDE), 16.0),
+                    (l(SWING), -8.0),
+                    (l(SIDE), 18.0),
+                ],
+            ),
+            (
+                0.56,
+                &[
+                    (LEAN, -90.0),
+                    (FWD, -0.62),
+                    (DROP, 0.5),
+                    (NOD, 8.0),
+                    (r(SWING), 4.0),
+                    (r(SIDE), 44.0),
+                    (r(ELBOW), 20.0),
+                    (l(SWING), 6.0),
+                    (l(SIDE), 38.0),
+                    (l(ELBOW), 26.0),
+                ],
+            ),
+            (0.64, &[(LEAN, -85.0), (NOD, -6.0), (r(SIDE), 50.0)]),
+            (
+                0.76,
+                &[
+                    (LEAN, -90.0),
+                    (NOD, 0.0),
+                    (LOOK, 12.0),
+                    (r(SWING), 0.0),
+                    (r(SIDE), 56.0),
+                    (r(ELBOW), 10.0),
+                    (l(SWING), 0.0),
+                    (l(SIDE), 48.0),
+                    (l(ELBOW), 15.0),
+                ],
+            ),
+            (1.0, &[(TURN, 6.0)]),
+        ],
+        ..STILL
+    },
+    Action {
+        // In the belly: holds it, down on its knees, over onto its side.
+        names: &["ol", "ol-karin"],
+        seconds: 2.6,
+        keys: &[
+            (
+                0.1,
+                &[
+                    (DROP, 0.16),
+                    (FWD, -0.1),
+                    (LEAN, 34.0),
+                    (NOD, -10.0),
+                    (r(SWING), 30.0),
+                    (r(OUT), -34.0),
+                    (r(ELBOW), 92.0),
+                    (l(SWING), 26.0),
+                    (l(OUT), -34.0),
+                    (l(ELBOW), 98.0),
+                ],
+            ),
+            (
+                0.28,
+                &[
+                    (DROP, 0.46),
+                    (FWD, -0.04),
+                    (LEAN, 40.0),
+                    (NOD, 4.0),
+                    (R_FOOT, -0.5),
+                    (L_FOOT, -0.42),
+                    (R_FOOT + 1, 0.06),
+                    (L_FOOT + 1, 0.06),
+                ],
+            ),
+            (0.36, &[(DROP, 0.5), (LEAN, 34.0)]),
+            (0.5, &[(LEAN, 26.0), (NOD, 16.0), (ROLL, 3.0)]),
+            (
+                0.62,
+                &[(ROLL, 34.0), (ASIDE, 0.2), (LEAN, 34.0), (LOOSE, 0.5)],
+            ),
+            (
+                0.76,
+                &[
+                    (ROLL, 90.0),
+                    (ASIDE, 0.5),
+                    (LEAN, 22.0),
+                    (LOOSE, 1.0),
+                    (TUCK, 0.4),
+                    (FWD, 0.05),
+                    (NOD, 22.0),
+                    (r(SWING), 38.0),
+                    (l(SWING), 34.0),
+                ],
+            ),
+            (0.82, &[(ROLL, 86.0)]),
+            (
+                0.9,
+                &[
+                    (ROLL, 90.0),
+                    (TUCK, 0.34),
+                    (R_FOOT, 0.0),
+                    (L_FOOT, 0.0),
+                    (R_FOOT + 1, 0.0),
+                    (L_FOOT + 1, 0.0),
+                ],
+            ),
+            (1.0, &[(TURN, 8.0)]),
+        ],
+        ..STILL
+    },
+    Action {
+        // Down on its knees, sways there, then falls on its face.
+        names: &["ol", "ol-diz"],
+        seconds: 2.6,
+        keys: &[
+            (
+                0.1,
+                &[
+                    (DROP, 0.12),
+                    (LEAN, -8.0),
+                    (NOD, -12.0),
+                    (r(SWING), 14.0),
+                    (r(SIDE), 16.0),
+                    (r(ELBOW), 20.0),
+                    (l(SWING), 16.0),
+                    (l(SIDE), 18.0),
+                    (l(ELBOW), 18.0),
+                ],
+            ),
+            (
+                0.3,
+                &[
+                    (DROP, 0.5),
+                    (FWD, 0.04),
+                    (LEAN, 8.0),
+                    (NOD, 10.0),
+                    (R_FOOT, -0.46),
+                    (L_FOOT, -0.46),
+                    (R_FOOT + 1, 0.06),
+                    (L_FOOT + 1, 0.06),
+                    (r(SWING), 10.0),
+                    (r(SIDE), 10.0),
+                    (r(ELBOW), 12.0),
+                    (l(SWING), 10.0),
+                    (l(SIDE), 10.0),
+                    (l(ELBOW), 12.0),
+                ],
+            ),
+            (0.36, &[(DROP, 0.47), (LEAN, 12.0)]),
+            (0.52, &[(LEAN, 3.0), (NOD, 22.0), (ROLL, -3.0)]),
+            (0.62, &[(LEAN, 18.0), (NOD, 18.0), (ROLL, 0.0)]),
+            (
+                0.78,
+                &[
+                    (LEAN, 90.0),
+                    (FWD, 0.5),
+                    (LOOSE, 1.0),
+                    (NOD, -10.0),
+                    (r(SWING), 4.0),
+                    (r(SIDE), 34.0),
+                    (r(ELBOW), 8.0),
+                    (l(SWING), 2.0),
+                    (l(SIDE), 30.0),
+                    (l(ELBOW), 10.0),
+                    (TUCK, 0.06),
+                ],
+            ),
+            (0.83, &[(LEAN, 86.0)]),
+            (
+                0.92,
+                &[
+                    (LEAN, 90.0),
+                    (TUCK, 0.0),
+                    (NOD, 0.0),
+                    (LOOK, -44.0),
+                    (R_FOOT, 0.0),
+                    (L_FOOT, 0.0),
+                    (R_FOOT + 1, 0.0),
+                    (L_FOOT + 1, 0.0),
+                    (r(SWING), -6.0),
+                    (l(SWING), -6.0),
+                    (r(ELBOW), 4.0),
+                    (l(ELBOW), 4.0),
+                ],
+            ),
+            (1.0, &[]),
+        ],
+        ..STILL
+    },
+    Action {
+        // Thrown off its feet, as by a blast: through the air, onto its back, and slides.
+        names: &["ol", "ol-savrul"],
+        seconds: 1.6,
+        keys: &[
+            (
+                0.08,
+                &[
+                    (DROP, 0.1),
+                    (FWD, -0.12),
+                    (LEAN, -14.0),
+                    (NOD, 18.0),
+                    (r(SWING), 60.0),
+                    (r(SIDE), 36.0),
+                    (r(ELBOW), 20.0),
+                    (l(SWING), 66.0),
+                    (l(SIDE), 32.0),
+                    (l(ELBOW), 25.0),
+                ],
+            ),
+            (
+                0.2,
+                &[
+                    (FWD, -0.7),
+                    (LEAN, -36.0),
+                    (HOVER, 0.42),
+                    (LOOSE, 1.0),
+                    (TUCK, 0.2),
+                    (DROP, 0.0),
+                    (NOD, 26.0),
+                    (r(SWING), 86.0),
+                    (r(SIDE), 44.0),
+                    (l(SWING), 94.0),
+                    (l(SIDE), 40.0),
+                ],
+            ),
+            (
+                0.36,
+                &[
+                    (FWD, -1.45),
+                    (LEAN, -72.0),
+                    (HOVER, 0.34),
+                    (TUCK, 0.26),
+                    (r(SWING), 70.0),
+                    (l(SWING), 80.0),
+                ],
+            ),
+            (
+                0.48,
+                &[
+                    (FWD, -1.9),
+                    (LEAN, -92.0),
+                    (HOVER, 0.0),
+                    (TUCK, 0.14),
+                    (NOD, 4.0),
+                    (r(SWING), 30.0),
+                    (r(SIDE), 70.0),
+                    (l(SWING), 34.0),
+                    (l(SIDE), 64.0),
+                ],
+            ),
+            (
+                0.56,
+                &[(FWD, -2.1), (LEAN, -86.0), (HOVER, 0.03), (NOD, -8.0)],
+            ),
+            (
+                0.66,
+                &[
+                    (FWD, -2.25),
+                    (LEAN, -90.0),
+                    (HOVER, 0.0),
+                    (TUCK, 0.05),
+                    (NOD, 0.0),
+                    (r(SWING), 6.0),
+                    (r(ELBOW), 14.0),
+                    (l(SWING), 8.0),
+                    (l(ELBOW), 18.0),
+                ],
+            ),
+            (0.84, &[(FWD, -2.35), (TUCK, 0.0), (TURN, 12.0)]),
+            (1.0, &[]),
         ],
         ..STILL
     },
@@ -1656,6 +2435,515 @@ pub const ACTIONS: &[Action] = &[
         ..STILL
     },
     Action {
+        // Up from lying on its face: pushes itself up, a knee under it, and stands.
+        names: &["dogrul", "dogrul-yuz"],
+        seconds: 2.0,
+        keys: &[
+            (
+                0.0,
+                &[
+                    (DROP, 0.5),
+                    (FWD, 0.5),
+                    (LEAN, 90.0),
+                    (LOOSE, 1.0),
+                    (LOOK, 48.0),
+                    (r(SWING), 168.0),
+                    (r(SIDE), 34.0),
+                    (r(ELBOW), 30.0),
+                    (l(SWING), 158.0),
+                    (l(SIDE), 26.0),
+                    (l(ELBOW), 50.0),
+                ],
+            ),
+            (
+                0.14,
+                &[
+                    (r(SWING), 62.0),
+                    (r(SIDE), 34.0),
+                    (r(ELBOW), 96.0),
+                    (l(SWING), 62.0),
+                    (l(SIDE), 34.0),
+                    (l(ELBOW), 96.0),
+                    (NOD, -10.0),
+                    (LOOK, 0.0),
+                ],
+            ),
+            (
+                0.36,
+                &[
+                    (LEAN, 56.0),
+                    (FWD, 0.36),
+                    (DROP, 0.6),
+                    (r(SWING), 84.0),
+                    (r(SIDE), 10.0),
+                    (r(ELBOW), 6.0),
+                    (l(SWING), 84.0),
+                    (l(SIDE), 10.0),
+                    (l(ELBOW), 6.0),
+                    (NOD, -14.0),
+                    (TUCK, 0.1),
+                ],
+            ),
+            (
+                0.53,
+                &[
+                    (LEAN, 46.0),
+                    (FWD, 0.14),
+                    (DROP, 0.6),
+                    (LOOSE, 0.4),
+                    (r(SWING), 70.0),
+                    (r(ELBOW), 10.0),
+                    (l(SWING), 60.0),
+                    (l(ELBOW), 20.0),
+                    (L_FOOT, 0.16),
+                    (R_FOOT, -0.3),
+                    (R_FOOT + 1, 0.05),
+                    (TUCK, 0.0),
+                ],
+            ),
+            (
+                0.68,
+                &[
+                    (LEAN, 30.0),
+                    (FWD, 0.02),
+                    (DROP, 0.46),
+                    (LOOSE, 0.0),
+                    (r(SWING), 34.0),
+                    (r(ELBOW), 30.0),
+                    (l(SWING), 42.0),
+                    (l(ELBOW), 50.0),
+                    (NOD, -8.0),
+                    (r(SIDE), 8.0),
+                    (l(SIDE), 6.0),
+                ],
+            ),
+            (
+                0.85,
+                &[
+                    (DROP, 0.16),
+                    (LEAN, 14.0),
+                    (R_FOOT, -0.1),
+                    (R_FOOT + 1, 0.06),
+                    (L_FOOT, 0.08),
+                    (r(SWING), 16.0),
+                    (l(SWING), 16.0),
+                    (r(ELBOW), 18.0),
+                    (l(ELBOW), 20.0),
+                ],
+            ),
+            (1.0, &[]),
+        ],
+        ..STILL
+    },
+    Action {
+        // The same after falling from its knees.
+        names: &["dogrul", "dogrul-diz"],
+        seconds: 2.0,
+        keys: &[
+            (
+                0.0,
+                &[
+                    (DROP, 0.5),
+                    (FWD, 0.5),
+                    (LEAN, 90.0),
+                    (LOOSE, 1.0),
+                    (LOOK, -44.0),
+                    (r(SWING), -6.0),
+                    (r(SIDE), 34.0),
+                    (r(ELBOW), 4.0),
+                    (l(SWING), -6.0),
+                    (l(SIDE), 30.0),
+                    (l(ELBOW), 4.0),
+                ],
+            ),
+            (
+                0.14,
+                &[
+                    (r(SWING), 62.0),
+                    (r(SIDE), 34.0),
+                    (r(ELBOW), 96.0),
+                    (l(SWING), 62.0),
+                    (l(SIDE), 34.0),
+                    (l(ELBOW), 96.0),
+                    (NOD, -10.0),
+                    (LOOK, 0.0),
+                ],
+            ),
+            (
+                0.36,
+                &[
+                    (LEAN, 56.0),
+                    (FWD, 0.36),
+                    (DROP, 0.6),
+                    (r(SWING), 84.0),
+                    (r(SIDE), 10.0),
+                    (r(ELBOW), 6.0),
+                    (l(SWING), 84.0),
+                    (l(SIDE), 10.0),
+                    (l(ELBOW), 6.0),
+                    (NOD, -14.0),
+                    (TUCK, 0.1),
+                ],
+            ),
+            (
+                0.53,
+                &[
+                    (LEAN, 46.0),
+                    (FWD, 0.14),
+                    (DROP, 0.6),
+                    (LOOSE, 0.4),
+                    (r(SWING), 70.0),
+                    (r(ELBOW), 10.0),
+                    (l(SWING), 60.0),
+                    (l(ELBOW), 20.0),
+                    (L_FOOT, 0.16),
+                    (R_FOOT, -0.3),
+                    (R_FOOT + 1, 0.05),
+                    (TUCK, 0.0),
+                ],
+            ),
+            (
+                0.68,
+                &[
+                    (LEAN, 30.0),
+                    (FWD, 0.02),
+                    (DROP, 0.46),
+                    (LOOSE, 0.0),
+                    (r(SWING), 34.0),
+                    (r(ELBOW), 30.0),
+                    (l(SWING), 42.0),
+                    (l(ELBOW), 50.0),
+                    (NOD, -8.0),
+                    (r(SIDE), 8.0),
+                    (l(SIDE), 6.0),
+                ],
+            ),
+            (
+                0.85,
+                &[
+                    (DROP, 0.16),
+                    (LEAN, 14.0),
+                    (R_FOOT, -0.1),
+                    (R_FOOT + 1, 0.06),
+                    (L_FOOT, 0.08),
+                    (r(SWING), 16.0),
+                    (l(SWING), 16.0),
+                    (r(ELBOW), 18.0),
+                    (l(ELBOW), 20.0),
+                ],
+            ),
+            (1.0, &[]),
+        ],
+        ..STILL
+    },
+    Action {
+        // Up from its right side, over its hand and knee.
+        names: &["dogrul", "dogrul-yan"],
+        seconds: 2.1,
+        keys: &[
+            (
+                0.0,
+                &[
+                    (DROP, 0.5),
+                    (ROLL, 90.0),
+                    (LOOSE, 1.0),
+                    (TURN, 8.0),
+                    (ASIDE, 0.6),
+                    (LEAN, 8.0),
+                    (TUCK, 0.14),
+                    (NOD, 14.0),
+                    (r(SWING), 88.0),
+                    (r(SIDE), -4.0),
+                    (r(ELBOW), 40.0),
+                    (l(SWING), 38.0),
+                    (l(SIDE), -6.0),
+                    (l(ELBOW), 62.0),
+                ],
+            ),
+            (
+                0.14,
+                &[
+                    (l(SWING), 70.0),
+                    (l(OUT), -20.0),
+                    (l(SIDE), 0.0),
+                    (l(ELBOW), 50.0),
+                    (TUCK, 0.3),
+                    (NOD, 0.0),
+                    (FWD, 0.0),
+                ],
+            ),
+            (
+                0.36,
+                &[
+                    (ROLL, 34.0),
+                    (ASIDE, 0.42),
+                    (LEAN, 34.0),
+                    (DROP, 0.62),
+                    (TUCK, 0.34),
+                    (TURN, 4.0),
+                    (r(SWING), 60.0),
+                    (r(OUT), 0.0),
+                    (r(SIDE), 26.0),
+                    (r(ELBOW), 12.0),
+                    (l(SWING), 66.0),
+                    (l(ELBOW), 20.0),
+                    (l(OUT), 0.0),
+                    (NOD, -8.0),
+                ],
+            ),
+            (
+                0.54,
+                &[
+                    (ROLL, 6.0),
+                    (ASIDE, 0.16),
+                    (LEAN, 44.0),
+                    (DROP, 0.6),
+                    (FWD, 0.04),
+                    (LOOSE, 0.4),
+                    (TUCK, 0.0),
+                    (r(SWING), 66.0),
+                    (r(SIDE), 8.0),
+                    (r(ELBOW), 10.0),
+                    (l(SWING), 56.0),
+                    (l(ELBOW), 26.0),
+                    (L_FOOT, 0.18),
+                    (R_FOOT, -0.3),
+                    (R_FOOT + 1, 0.05),
+                    (TURN, 0.0),
+                ],
+            ),
+            (
+                0.7,
+                &[
+                    (ROLL, 0.0),
+                    (ASIDE, 0.04),
+                    (LEAN, 28.0),
+                    (DROP, 0.44),
+                    (LOOSE, 0.0),
+                    (r(SWING), 34.0),
+                    (r(ELBOW), 30.0),
+                    (l(SWING), 42.0),
+                    (l(ELBOW), 50.0),
+                ],
+            ),
+            (
+                0.86,
+                &[
+                    (DROP, 0.16),
+                    (ASIDE, 0.0),
+                    (LEAN, 14.0),
+                    (R_FOOT, -0.1),
+                    (R_FOOT + 1, 0.06),
+                    (L_FOOT, 0.08),
+                    (r(SWING), 16.0),
+                    (l(SWING), 16.0),
+                    (r(ELBOW), 18.0),
+                    (l(ELBOW), 20.0),
+                ],
+            ),
+            (1.0, &[]),
+        ],
+        ..STILL
+    },
+    Action {
+        // The same after holding its belly.
+        names: &["dogrul", "dogrul-karin"],
+        seconds: 2.1,
+        keys: &[
+            (
+                0.0,
+                &[
+                    (DROP, 0.5),
+                    (ROLL, 90.0),
+                    (LOOSE, 1.0),
+                    (TURN, 8.0),
+                    (ASIDE, 0.5),
+                    (LEAN, 22.0),
+                    (FWD, 0.05),
+                    (TUCK, 0.34),
+                    (NOD, 22.0),
+                    (r(SWING), 38.0),
+                    (r(OUT), -34.0),
+                    (r(ELBOW), 92.0),
+                    (l(SWING), 34.0),
+                    (l(OUT), -34.0),
+                    (l(ELBOW), 98.0),
+                ],
+            ),
+            (
+                0.14,
+                &[
+                    (l(SWING), 70.0),
+                    (l(OUT), -20.0),
+                    (l(SIDE), 0.0),
+                    (l(ELBOW), 50.0),
+                    (TUCK, 0.3),
+                    (NOD, 0.0),
+                    (FWD, 0.0),
+                ],
+            ),
+            (
+                0.36,
+                &[
+                    (ROLL, 34.0),
+                    (ASIDE, 0.42),
+                    (LEAN, 34.0),
+                    (DROP, 0.62),
+                    (TUCK, 0.34),
+                    (TURN, 4.0),
+                    (r(SWING), 60.0),
+                    (r(OUT), 0.0),
+                    (r(SIDE), 26.0),
+                    (r(ELBOW), 12.0),
+                    (l(SWING), 66.0),
+                    (l(ELBOW), 20.0),
+                    (l(OUT), 0.0),
+                    (NOD, -8.0),
+                ],
+            ),
+            (
+                0.54,
+                &[
+                    (ROLL, 6.0),
+                    (ASIDE, 0.16),
+                    (LEAN, 44.0),
+                    (DROP, 0.6),
+                    (FWD, 0.04),
+                    (LOOSE, 0.4),
+                    (TUCK, 0.0),
+                    (r(SWING), 66.0),
+                    (r(SIDE), 8.0),
+                    (r(ELBOW), 10.0),
+                    (l(SWING), 56.0),
+                    (l(ELBOW), 26.0),
+                    (L_FOOT, 0.18),
+                    (R_FOOT, -0.3),
+                    (R_FOOT + 1, 0.05),
+                    (TURN, 0.0),
+                ],
+            ),
+            (
+                0.7,
+                &[
+                    (ROLL, 0.0),
+                    (ASIDE, 0.04),
+                    (LEAN, 28.0),
+                    (DROP, 0.44),
+                    (LOOSE, 0.0),
+                    (r(SWING), 34.0),
+                    (r(ELBOW), 30.0),
+                    (l(SWING), 42.0),
+                    (l(ELBOW), 50.0),
+                ],
+            ),
+            (
+                0.86,
+                &[
+                    (DROP, 0.16),
+                    (ASIDE, 0.0),
+                    (LEAN, 14.0),
+                    (R_FOOT, -0.1),
+                    (R_FOOT + 1, 0.06),
+                    (L_FOOT, 0.08),
+                    (r(SWING), 16.0),
+                    (l(SWING), 16.0),
+                    (r(ELBOW), 18.0),
+                    (l(ELBOW), 20.0),
+                ],
+            ),
+            (1.0, &[]),
+        ],
+        ..STILL
+    },
+    Action {
+        // Up from where a shot in the head leaves it.
+        names: &["dogrul", "dogrul-kafa"],
+        seconds: 2.0,
+        keys: &[
+            (
+                0.0,
+                &[
+                    (DROP, 0.5),
+                    (FWD, -0.62),
+                    (LEAN, -90.0),
+                    (TURN, 6.0),
+                    (LOOK, 12.0),
+                    (LOOSE, 1.0),
+                    (r(SIDE), 56.0),
+                    (r(ELBOW), 10.0),
+                    (l(SIDE), 48.0),
+                    (l(ELBOW), 15.0),
+                ],
+            ),
+            (0.1, &[]),
+            (
+                0.32,
+                &[
+                    (LEAN, -32.0),
+                    (TURN, 4.0),
+                    (LOOK, 0.0),
+                    (NOD, 12.0),
+                    (TUCK, 0.42),
+                    (FWD, -0.5),
+                    (r(SWING), -78.0),
+                    (r(SIDE), 18.0),
+                    (r(ELBOW), 12.0),
+                    (l(SWING), -78.0),
+                    (l(SIDE), 18.0),
+                    (l(ELBOW), 12.0),
+                ],
+            ),
+            (
+                0.5,
+                &[
+                    (LEAN, 12.0),
+                    (NOD, -6.0),
+                    (DROP, 0.64),
+                    (FWD, -0.36),
+                    (LOOSE, 0.5),
+                    (r(SWING), 45.0),
+                    (r(SIDE), 20.0),
+                    (r(ELBOW), 70.0),
+                    (l(SWING), 45.0),
+                    (l(SIDE), 20.0),
+                    (l(ELBOW), 70.0),
+                ],
+            ),
+            (
+                0.64,
+                &[
+                    (DROP, 0.62),
+                    (FWD, -0.3),
+                    (LEAN, 34.0),
+                    (TURN, 0.0),
+                    (NOD, -12.0),
+                    (LOOSE, 0.0),
+                    (TUCK, 0.0),
+                    (r(SWING), 48.0),
+                    (l(SWING), 48.0),
+                    (r(SIDE), 4.0),
+                    (l(SIDE), 4.0),
+                    (r(ELBOW), 30.0),
+                    (l(ELBOW), 30.0),
+                ],
+            ),
+            (
+                0.83,
+                &[
+                    (DROP, 0.3),
+                    (FWD, -0.1),
+                    (LEAN, 30.0),
+                    (r(SWING), 24.0),
+                    (l(SWING), 24.0),
+                    (r(ELBOW), 25.0),
+                    (l(ELBOW), 25.0),
+                ],
+            ),
+            (1.0, &[]),
+        ],
+        ..STILL
+    },
+    Action {
         // Takes hold of a thing and comes up with it (its arms: see `anim::hold`).
         names: &["tut", "hold", "take"],
         seconds: 1.5,
@@ -2076,7 +3364,7 @@ impl Action {
 
     /// Leaves the legs alone, so it can be done while walking or jumping.
     pub fn upper_body(&self) -> bool {
-        let legs = [LOOSE, R_FOOT, R_FOOT + 1, L_FOOT, L_FOOT + 1];
+        let legs = [LOOSE, R_FOOT, R_FOOT + 1, L_FOOT, L_FOOT + 1, R_OUT, L_OUT];
         let used = |&(c, v): &(usize, f64)| v != 0.0 && (legs.contains(&c) || c == DROP && v > 0.3);
         !self.loops
             && self.steps.is_none()
@@ -2127,6 +3415,8 @@ impl Action {
             }
             out[TURN] = -out[TURN];
             out[LOOK] = -out[LOOK];
+            (out[ROLL], out[ASIDE]) = (-out[ROLL], -out[ASIDE]);
+            (out[R_OUT], out[L_OUT]) = (-out[L_OUT], -out[R_OUT]);
         }
         out
     }
@@ -2227,6 +3517,8 @@ pub(crate) struct Performer {
     pub kick: (f64, f64),
     /// How much of its way ahead it goes.
     pub lunge: f64,
+    /// How much of everything it does (a light or a hard hit).
+    pub much: f64,
     /// How far its upper body turns to whoever it is for, done from a saddle.
     pub twist: f64,
     /// Getting on or off the back of an animal, or sitting there.
@@ -2310,17 +3602,27 @@ impl Performer {
     /// The body's lean and turn alone, for a move done over a walk: the hips stay where the
     /// walk has them.
     pub fn upper(&self, u: f64) -> M4 {
-        let mut p = ACTIONS[self.action].pose(self.held(u), self.left);
+        let mut p = self.table(u);
         p[TURN] += self.twist * self.hold(u);
         about(self.hips, &m_trs([0.0; 3], self.bend(&p), [1.0; 3]))
     }
 
+    fn table(&self, u: f64) -> [f64; N] {
+        let p = ACTIONS[self.action].pose(self.held(u), self.left);
+        match self.much == 1.0 {
+            true => p,
+            false => p.map(|v| v * self.much),
+        }
+    }
+
     /// Turn of the body in a pose.
     fn bend(&self, p: &[f64; N]) -> Q {
-        q_mul(
-            q_axis_angle([0.0, 1.0, 0.0], p[TURN]),
-            q_axis_angle(self.side(), -p[LEAN]),
-        )
+        let lean = q_axis_angle(self.side(), -p[LEAN]);
+        let lean = match p[ROLL] == 0.0 {
+            true => lean,
+            false => q_mul(q_axis_angle(self.front, p[ROLL]), lean),
+        };
+        q_mul(q_axis_angle([0.0, 1.0, 0.0], p[TURN]), lean)
     }
 
     /// How much of the arms such a move has taken over (0..1): it eases in and out of whatever
@@ -2504,7 +3806,7 @@ impl Performer {
 
     pub fn pose(&self, u: f64) -> Pose {
         let action = &ACTIONS[self.action];
-        let mut p = action.pose(self.held(u), self.left);
+        let mut p = self.table(u);
         for foot in [R_FOOT, L_FOOT] {
             p[foot] *= self.kick.0;
             p[foot + 1] *= self.kick.1;
@@ -2584,6 +3886,9 @@ impl Performer {
         let lean = about(self.hips, &m_trs([0.0; 3], turn, [1.0; 3]));
         let at = |y: f64| {
             let mut t = add(scale(self.front, p[FWD] * self.leg), [0.0, y, 0.0]);
+            if p[ASIDE] != 0.0 {
+                t = add(t, scale(self.side(), p[ASIDE] * self.leg));
+            }
             if let Some(a) = &self.aside {
                 t = add(t, scale(a.by, a.body(u)));
             }
@@ -2624,6 +3929,10 @@ impl Performer {
                     [0.0, p[c + 1] * self.leg + lift, 0.0],
                 );
                 let mut foot = add(leg.foot, step);
+                let out = p[if k == 0 { L_OUT } else { R_OUT }];
+                if out != 0.0 {
+                    foot = add(foot, scale(self.side(), out * self.leg));
+                }
                 if let Some(a) = &self.aside {
                     // The foot on the side it goes to goes first.
                     let right = dot(a.by, self.side()) > 0.0;
@@ -2719,7 +4028,7 @@ impl Performer {
         if loose > 0.0 && !action.floats {
             // Lying or rolling: whatever is lowest touches the ground.
             pose.body = at(0.0);
-            let rest = upper.max(self.floor - lowest(&pose, true));
+            let rest = upper.max(self.floor - lowest(&pose, true)) + p[HOVER] * self.leg;
             pose.body = at((y * (1.0 - loose) + rest * loose).max(upper));
         }
         if let Some(r) = &self.ride {

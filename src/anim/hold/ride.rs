@@ -5,6 +5,7 @@
 
 use super::*;
 use crate::beast::Pace;
+use crate::lang::From;
 use crate::ride::{Phase, Ride};
 
 /// A move of a figure that has to do with a back it sits on.
@@ -283,6 +284,12 @@ impl Plan {
                     let i = find_node(&self.nodes, &by.node)?;
                     let d = sub(m_point(&back, self.world_place(i, start)), saddle);
                     left = if dot(d, side) > 0.0 { 1.0 } else { -1.0 };
+                }
+                // Away from the side it says it is struck on.
+                match a.blow.0 {
+                    Some(From::Left) => left = -1.0,
+                    Some(From::Right) => left = 1.0,
+                    _ => {}
                 }
                 (
                     [0.05, (ground + tall - sits[1]) / leg, half + 0.4],
