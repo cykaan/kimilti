@@ -212,10 +212,26 @@ pub(crate) fn lend(script: &mut Script, files: &[(String, Vec<u8>)]) -> Result<L
 
 impl Source {
     fn read(bytes: &[u8]) -> Result<Source, String> {
-        if !bytes.starts_with(b"glTF") {
-            return Err("only .glb files can be played from; save it as .glb first (Blender: File > Export > glTF 2.0)".into());
+        if crate::fbx::is(bytes) {
+            // Of the ways it may stand at rest, the one that stands straightest.
+            let all = crate::fbx::read(bytes)?.into_iter().map(Source::of);
+            let all: Vec<_> = all.collect();
+            let best = |a: &Result<Source, String>| match a {
+                Ok(s) => s.body.upright(),
+                Err(_) => f64::NEG_INFINITY,
+            };
+            let all = all.into_iter().rev(); // between equals, as it is saved
+            return all
+                .max_by(|a, b| best(a).total_cmp(&best(b)))
+                .unwrap_or(Err("is empty".into()));
         }
-        let glb = Glb::parse(bytes)?;
+        if !bytes.starts_with(b"glTF") {
+            return Err("only .glb and .fbx files can be played from".into());
+        }
+        Source::of(Glb::parse(bytes)?)
+    }
+
+    fn of(glb: Glb) -> Result<Source, String> {
         let nodes = glb.nodes()?;
         let clips = clips(&glb, nodes.len())?;
         if !clips.iter().any(|c| !c.channels.is_empty()) {
@@ -508,6 +524,25 @@ impl Body {
             bones,
             world,
         })
+    }
+
+    /// How much it looks like a figure standing for its skin to be put on: legs straight down,
+    /// head up, and one side like the other.
+    fn upright(&self) -> f64 {
+        let way = |l: &Limb| [norm(sub(l.mid, l.top)), norm(sub(l.tip, l.mid))];
+        let mut sum: f64 = self.legs.iter().flat_map(way).map(|d| -d[1]).sum();
+        if let Some(h) = self.head {
+            sum += norm(sub(origin(&self.world[h]), self.middle))[1];
+        }
+        let across = cross(self.front, [0.0, 1.0, 0.0]);
+        let mirrored = |v: V3| sub(v, scale(across, 2.0 * dot(v, across)));
+        for pair in [&self.legs, &self.arms] {
+            if let [l, r] = pair.as_slice() {
+                let both = way(l).into_iter().zip(way(r));
+                sum += both.map(|(l, r)| dot(mirrored(l), r)).sum::<f64>();
+            }
+        }
+        sum
     }
 
     fn rest(&self, i: usize) -> Q {

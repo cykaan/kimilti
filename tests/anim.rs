@@ -5177,3 +5177,75 @@ fn bodies_of_parts_borrow_clips_and_stay_on_the_floor() {
         assert!(turned < 8.0, "{} leans {turned}", nodes[i].name);
     }
 }
+
+#[test]
+fn clips_come_out_of_fbx_files() {
+    // The wave of iskelet.glb, written as .fbx twice: packed, Y up; and as text, Z up. Every bone
+    // is turned in its own way at rest.
+    let model = include_bytes!("../examples/iskelet.glb");
+    let packed = include_bytes!("data/selam.fbx");
+    let text = include_bytes!("data/selam_yazi.fbx");
+    let opts = Options {
+        files: vec![
+            ("a.glb".into(), model.to_vec()),
+            ("b.fbx".into(), packed.to_vec()),
+            ("c.fbx".into(), text.to_vec()),
+        ],
+        ..Options::default()
+    };
+    // What its last animation turns and moves, number by number.
+    let play = |what: &str| -> Vec<Vec<f64>> {
+        let out = animate(model, &format!("figür k: otomatik\nk: oyna {what}"), &opts).unwrap();
+        let g = Glb::parse(&out.glb).unwrap();
+        let all = g.json["animations"].as_array().unwrap();
+        let a = &all[all.len() - 1];
+        let mut sums = Vec::new();
+        for c in a["channels"].as_array().unwrap() {
+            let s = &a["samplers"][c["sampler"].as_u64().unwrap() as usize];
+            let wide = if c["target"]["path"] == "rotation" {
+                4
+            } else {
+                3
+            };
+            let all = g.accessor_f32(s["output"].as_u64().unwrap() as usize, wide);
+            sums.extend(all.unwrap().chunks_exact(wide).map(<[f64]>::to_vec));
+        }
+        sums
+    };
+    let want = play("\"a.glb\" selamla");
+    for file in ["b.fbx", "c.fbx"] {
+        let got = play(&format!("\"{file}\""));
+        assert_eq!(got.len(), want.len());
+        let off = got.iter().zip(&want).map(|(a, b)| {
+            // A turn and its negative are the same.
+            let far = |s: f64| a.iter().zip(b).map(|(a, b)| (a - s * b).abs()).sum::<f64>();
+            far(1.0).min(far(if a.len() == 4 { -1.0 } else { 1.0 }))
+        });
+        let off = off.fold(0.0, f64::max);
+        // Every third moment is written: between them it is near enough.
+        assert!(off < 0.06, "{file}: {off}");
+    }
+    for file in [&packed[..], &text[..]] {
+        let clips = kimilti::clips(file);
+        assert_eq!(clips.len(), 1);
+        assert!(
+            clips[0].0 == "selam" && (clips[0].1 - 1.8).abs() < 1e-3,
+            "{clips:?}"
+        );
+        assert!(kimilti::node_names(file)
+            .unwrap()
+            .contains(&"sol_ayak".to_string()));
+        // It cannot be the model itself.
+        assert!(Glb::parse(file).err().unwrap().contains("oyna"));
+        // Broken anywhere, it is refused or comes out wrong, but never stops the program.
+        for k in (0..file.len()).step_by(211) {
+            let _ = kimilti::fbx::read(&file[..k]);
+            let mut bad = file.to_vec();
+            bad[k] ^= 0xFF;
+            let _ = kimilti::fbx::read(&bad);
+        }
+    }
+    let mut old = packed.to_vec();
+    old[23..27].copy_from_slice(&6100u32.to_le_bytes());
+    assert!(kimilti::fbx::read(&old).err().unwrap().contains("old"));
+}

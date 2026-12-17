@@ -70,7 +70,10 @@ impl Glb {
             return Err(format!("file is larger than {} MiB", MAX_BYTES >> 20));
         }
         if bytes.len() < 20 || u32_at(bytes, 0) != MAGIC {
-            return Err("not a .glb file (missing 'glTF' header)".into());
+            return Err(match crate::fbx::is(bytes) {
+                true => "an .fbx cannot be animated itself, only played from (oyna \"dans.fbx\"); save the model as .glb".into(),
+                false => "not a .glb file (missing 'glTF' header)".into(),
+            });
         }
         if u32_at(bytes, 4) != 2 {
             return Err("only glTF 2.0 .glb files are supported".into());
