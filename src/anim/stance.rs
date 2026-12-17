@@ -224,6 +224,29 @@ impl Table {
     }
 }
 
+/// Where a pistol or a rifle is drawn back to for a blow with its own end, and where it lands.
+fn struck_with(kind: usize) -> (Table, Table) {
+    let one = |at: V3, way: V3, up: V3| {
+        let (way, mut t) = (norm(way), table(kind, false));
+        let up = norm(sub(up, scale(way, dot(up, way))));
+        (t.right.at, t.right.along, t.right.palm) = (at, way, norm(cross(way, up)));
+        t.right.elbow = [-0.2, 0.8, -0.5];
+        (t.left.at, t.left.along) = (at, add(way, [0.0, 0.3, 0.0]));
+        (t.way, t.up) = (way, up);
+        t
+    };
+    match kind {
+        0 => (
+            one([0.3, 0.24, 0.42], [0.35, 0.0, 0.94], [-0.94, 0.0, 0.35]),
+            one([0.95, 0.04, 0.2], [0.85, 0.0, 0.5], [-0.5, 0.0, 0.85]),
+        ),
+        _ => (
+            one([0.3, 0.42, 0.0], [0.45, -0.35, 0.82], [-0.7, 0.2, 0.6]),
+            one([0.78, 0.12, 0.06], [-0.55, -0.72, 0.42], [0.1, 0.4, 0.9]),
+        ),
+    }
+}
+
 /// How far out of sight behind its cover it is at `t` (0..1).
 fn out_of_sight(low: &[Low], t: f64) -> f64 {
     let hides = |l: &Low, t: f64| match l.2.as_deref()? {
@@ -282,8 +305,9 @@ struct Thing {
     up: V3,
     /// How far from there it goes on ahead.
     ahead: f64,
-    /// The middle of its front end.
+    /// The middle of its front end; and how far it goes behind the hand.
     end: V3,
+    behind: f64,
     /// Half of how much it measures from side to side, and up and down.
     thick: f64,
     wide: f64,
@@ -308,6 +332,9 @@ pub(super) struct Carried {
     shots: Vec<f64>,
     /// The arms do something else meanwhile.
     busy: Vec<Busy>,
+    /// Blows with the other hand; and with the weapon's own end, and where they go.
+    other: Vec<Busy>,
+    butts: Vec<Butt>,
     /// Behind cover the weapon is held close, not aimed.
     low: Vec<Low>,
     /// How far it is drawn in for something in its way, moment by moment; or it minds nothing.
@@ -334,7 +361,7 @@ struct Low(f64, f64, Option<Arc<super::Show>>);
 
 /// From when to when, who, and how much of the arms it takes.
 #[derive(Debug, Clone)]
-struct Busy(f64, f64, Arc<super::Show>, f64);
+struct Busy(f64, f64, Arc<super::Show>, f64, usize);
 
 /// When it is struck down, when its hands open, and how high the floor is.
 #[derive(Debug, Clone, Copy)]
@@ -346,6 +373,9 @@ struct Dies {
 
 /// When the figure shoots, when its arms do something of their own, and when it dies.
 type Moves = (Vec<f64>, Vec<Busy>, Option<Dies>);
+
+/// A blow with the weapon's own end: from when to when, and where it goes if it is for someone.
+type Butt = (f64, f64, Option<V3>);
 
 impl Carried {
     /// How much of it there is at `t`.
@@ -373,6 +403,19 @@ impl Carried {
             x if x > 0.0 && self.kind < 4 => table.drawn_in(self.kind, x),
             _ => table,
         }
+    }
+
+    /// How much the hand without the weapon does something of its own.
+    fn other_hand(&self, t: f64) -> f64 {
+        let each = self.other.iter().filter(|b| b.0 <= t && t <= b.1);
+        let each = each.map(|b| b.2.hold((t - b.0) / (b.1 - b.0).max(1e-9)));
+        each.fold(0.0, f64::max)
+    }
+
+    /// The blow with the weapon's own end it is in, and how far in it.
+    fn butt(&self, t: f64) -> Option<(f64, Option<V3>)> {
+        let one = self.butts.iter().find(|b| b.0 < t && t < b.1)?;
+        Some(((t - one.0) / (one.1 - one.0).max(1e-9), one.2))
     }
 
     /// How much of the arms some other move has taken.
@@ -710,6 +753,7 @@ impl Thing {
             up: over_,
             ahead: tip - dot(grip, way_),
             end,
+            behind: long - (tip - dot(grip, way_)),
             thick,
             wide: 0.5 * high,
             flat: third,
@@ -757,6 +801,7 @@ impl Thing {
             up,
             ahead: 2.0 * half,
             end: mid,
+            behind: 0.0,
             flat: way,
             corners: corners(all, [way, up, side]),
             thick: half,
@@ -781,6 +826,7 @@ impl Thing {
             up,
             ahead: 0.0,
             end: mid,
+            behind: 0.0,
             thick: 0.0,
             wide: 0.0,
             flat: up,
@@ -889,6 +935,7 @@ impl Plan {
             );
         }
         let (shots, busy, dies) = self.arm_moves(body);
+        let (busy, other, butts) = self.one_handed(busy, s.kind, f.side == Some(0));
         let low = self.low_moves(body);
         // Struck down behind cover it has the weapon close: it lets go of it there and then.
         let dies = dies.map(|d| match out_of_sight(&low, d.from) > 0.3 {
@@ -919,6 +966,8 @@ impl Plan {
             long: self.duration,
             shots,
             busy,
+            other,
+            butts,
             low,
             near: Vec::new(),
             through: s.through,
@@ -1008,6 +1057,30 @@ impl Plan {
         }
     }
 
+    /// Tells what is done with the hand that has no weapon in it, and with the weapon's own end,
+    /// from what takes both arms.
+    fn one_handed(
+        &self,
+        busy: Vec<Busy>,
+        kind: usize,
+        left: bool,
+    ) -> (Vec<Busy>, Vec<Busy>, Vec<Butt>) {
+        const ONE: [&str; 6] = ["vur", "savur", "sapla", "firlat", "tut", "birak"];
+        let name = |b: &Busy| match &*b.2 {
+            super::Show::Person(p) => (ACTIONS[p.action].names[0], p.left),
+            _ => ("", false),
+        };
+        let (butts, busy): (Vec<Busy>, Vec<Busy>) = busy
+            .into_iter()
+            .partition(|b| kind <= 1 && name(b).0 == "dipcik");
+        let (other, busy) = busy
+            .into_iter()
+            .partition(|b| kind <= 2 && ONE.contains(&name(b).0) && name(b).1 != left);
+        let to = |line: usize| self.butts.iter().find(|b| b.0 == line).map(|b| b.1);
+        let butts = butts.iter().map(|b| (b.0, b.1, to(b.4))).collect();
+        (busy, other, butts)
+    }
+
     /// When the figure shoots, and when its arms do something of their own.
     fn arm_moves(&self, body: usize) -> Moves {
         let mine = |i: usize| self.moves_for(i) == body;
@@ -1016,7 +1089,11 @@ impl Plan {
         let segs = tracks.flat_map(|(i, tr)| tr.moves.iter().chain(&tr.over).map(|s| (*i, s)));
         for (node, seg) in segs {
             let Seg {
-                kind, start, end, ..
+                kind,
+                start,
+                end,
+                line,
+                ..
             } = seg;
             let (Kind::Act(a), Some(show)) = (kind, &seg.performer) else {
                 continue;
@@ -1049,7 +1126,7 @@ impl Plan {
                 } else {
                     1.0
                 };
-                busy.push(Busy(*start, *end, show.clone(), much));
+                busy.push(Busy(*start, *end, show.clone(), much, *line));
             }
         }
         (shots, busy, dies)
@@ -1059,7 +1136,9 @@ impl Plan {
     pub(crate) fn strike_stances(&mut self, glb: &Glb) -> Result<(), String> {
         let all: Vec<(Carried, [f64; 2])> =
             self.stances.iter().map(|s| (s.clone(), [1.0; 2])).collect();
-        self.strike(glb, &all, None)
+        self.strike(glb, &all, None)?;
+        self.regrip();
+        Ok(())
     }
 
     /// The same for a clip made from others: `a` at its beginning, `b` at its end.
@@ -1072,6 +1151,7 @@ impl Plan {
                 (s.to, s.long) = (self.duration, self.duration);
                 if b.is_some() {
                     (s.shots, s.busy) = (Vec::new(), Vec::new());
+                    (s.other, s.butts) = (Vec::new(), Vec::new());
                 }
                 all.push((s, if b.is_some() { share } else { [1.0; 2] }));
             }
@@ -1170,6 +1250,8 @@ impl Plan {
                     [0, 1].map(|k| {
                         let all = self.holds.iter().filter(|_| own);
                         let w = all.map(|h| h.opens(by, k, t)).fold(0.0, f64::max);
+                        let own = mine.iter().filter(|s| own && k == usize::from(s.0.left));
+                        let w = own.map(|s| s.0.other_hand(t)).fold(w, f64::max);
                         if w <= 0.0 {
                             return None;
                         }
@@ -1213,9 +1295,11 @@ impl Plan {
             let mut mine: Vec<(Carried, [f64; 2])> = mine.iter().map(|s| (*s).clone()).collect();
             for (s, _) in &mut mine {
                 let other = usize::from(s.left);
+                let busy = s.clone();
                 let off = |t: f64| {
                     let all = self.holds.iter();
-                    all.map(|h| h.opens(by, other, t)).fold(0.0, f64::max)
+                    let door = all.map(|h| h.opens(by, other, t)).fold(0.0, f64::max);
+                    door.max(busy.other_hand(t))
                 };
                 if s.kind <= 3 && own {
                     let much = [0.6, 1.0, 1.0, 1.0][s.kind];
@@ -1422,7 +1506,17 @@ fn aim(
     world: &[M4],
     near: f64,
 ) -> Aim {
-    let table = s.table(t, near);
+    let mut table = s.table(t, near);
+    let butt = s.butt(t);
+    let strikes = butt.map_or(0.0, |b| {
+        ease((b.0 - 0.25) / 0.2) * ease((0.95 - b.0) / 0.37)
+    });
+    if let Some((u, _)) = butt {
+        // Back over the shoulder, and round (or down) with the end one holds it by.
+        let (back, there) = struck_with(s.kind);
+        let wind = ease(u / 0.25) * ease((1.0 - u) / 0.25);
+        table = table.mix(&back, wind).mix(&there, strikes);
+    }
     let front = q_rot(faces, m.front);
     let right = scale(
         norm(cross(front, [0.0, 1.0, 0.0])),
@@ -1462,7 +1556,17 @@ fn aim(
         true => see(table.right.at),
         false => q_rot(q_axis_angle(right, pitch), see(table.right.at)),
     };
-    let held = add(add(mid, scale(rest_at, long)), shift);
+    let mut held = add(add(mid, scale(rest_at, long)), shift);
+    if let (Some((_, Some(to))), Some(gun)) = (butt, s.things.first()) {
+        // As far as the arms go to whom it is for.
+        let end = match s.kind {
+            0 => held,
+            _ => sub(held, scale(norm(dir(table.way)), gun.behind)),
+        };
+        let by = sub(to, end);
+        let far = len(by).max(1e-9);
+        held = add(held, scale(by, strikes * far.min(0.45 * long) / far));
+    }
     let (way, up) = (norm(dir(table.way)), norm(dir(table.up)));
     // On its way from the body it goes out first, then round to where it is held.
     let drawn = |k: usize, at: V3, (way, up): (V3, V3)| -> (V3, V3, V3, Q) {

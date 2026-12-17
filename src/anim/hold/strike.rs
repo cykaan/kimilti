@@ -146,7 +146,17 @@ impl Plan {
                 ));
         }
         let short_of;
-        if name == "tekme" {
+        if name == "dipcik" {
+            // The stance takes the stock there (or the fists go, with nothing in them).
+            let at = match &head {
+                Some(h) => on(h, 0.3, 0.0),
+                None => on(&trunk, 0.85, 0.0),
+            };
+            let at = m_point(&there, at);
+            let from = m_point(&self.swept(body, hit), m_point(&home, who.arms[0].shoulder));
+            short_of = len([at[0] - from[0], 0.0, at[2] - from[2]]) - 1.05 * leg;
+            self.butts.push((m.line, at));
+        } else if name == "tekme" {
             let k = usize::from(!a.left).min(who.legs.len() - 1);
             let l = &who.legs[k];
             // The foot as the table has it, and as far and high as the other's belly.

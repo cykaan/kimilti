@@ -325,6 +325,8 @@ pub struct Act {
     pub(crate) past: Option<bool>,
     /// Has it in hand from the beginning of the clip (`tut kutu, elde`): no move of its own.
     pub held: bool,
+    /// Hangs on its belt before (`tut`, `fırlat`) or after (`bırak`).
+    pub belt: bool,
     /// Where a blow comes from and what it strikes, and how hard (1: as usual).
     pub blow: (Option<From>, Option<Part>),
     pub much: f64,
@@ -408,7 +410,7 @@ impl Act {
     /// Who or what it is aimed at.
     pub(crate) fn target(&self) -> Option<&String> {
         match crate::act::ACTIONS[self.action].names[0] {
-            "ok-at" => self.at.as_ref(),
+            "ok-at" | "bicakla" => self.at.as_ref(),
             _ => self.object.as_ref(),
         }
     }
@@ -1049,7 +1051,7 @@ fn parse_motion(
                 }
                 _ if covers => Some(false),
                 "firlat" | "tirman" | "yanla" | "asili-yanla" if !beasts_only => Some(true),
-                "ok-at" if !beasts_only => Some(false),
+                "ok-at" | "bicakla" if !beasts_only => Some(false),
                 _ if hits => Some(true),
                 _ => None,
             };
@@ -1066,8 +1068,9 @@ fn parse_motion(
             };
             let args = if covers && shoots { &[][..] } else { args };
             let arrow = !beasts_only && crate::act::ACTIONS[action].names[0] == "ok-at";
+            let knife = !beasts_only && crate::act::ACTIONS[action].names[0] == "bicakla";
             let (at, args) = match args {
-                [name] if arrow && !is_vec(name) => {
+                [name] if (arrow || knife) && !is_vec(name) => {
                     (Some(name.trim_matches('"').to_string()), &args[1..])
                 }
                 _ => (None, args),
@@ -1179,6 +1182,7 @@ fn parse_motion(
                 cover: None,
                 past: None,
                 held: false,
+                belt: false,
                 blow: (None, None),
                 much: 1.0,
             }))
@@ -1653,6 +1657,21 @@ fn act_option(kind: &mut Kind, key: &str, val: Option<&str>) -> Result<bool, Str
         }
         ("iterek" | "push" | "pushing", None) if ["ac", "kapat"].contains(&verb) => {
             a.pull = Some(false);
+        }
+        ("kemerden" | "belinden" | "from-belt", None) if ["tut", "firlat"].contains(&verb) => {
+            if a.object.is_none() {
+                return Err(
+                    "kemerden/from-belt needs the thing: fırlat bomba (6,0,0), kemerden".into(),
+                );
+            }
+            (a.belt, a.both) = (true, Some(false));
+            if verb == "tut" {
+                a.action = crate::act::find("tut-kemer").expect("in the table");
+            }
+        }
+        ("kemere" | "beline" | "to-belt", None) if verb == "birak" => {
+            a.belt = true;
+            a.action = crate::act::find("birak-kemer").expect("in the table");
         }
         ("dik" | "upright", None) if verb == "tut" => a.upright = true,
         ("kalkan" | "shield", None) if verb == "tut" => {
@@ -2695,6 +2714,76 @@ fn talk_with_hands(motions: &mut Vec<Motion>, whole: Option<f64>) {
     motions.extend(more);
 }
 
+/// The second and third part of a move written as one line have its number and this.
+pub(crate) const BELT: usize = 1 << 26;
+
+/// `fırlat bomba (6,0,0), kemerden` and `bıçakla bicak eda`: the hand gets it from the belt first,
+/// and puts a knife back after. The hand is the one that has no weapon in it.
+fn from_the_belt(motions: &mut Vec<Motion>) -> Result<(), String> {
+    use crate::act::find;
+    let verb = |m: &Motion| match &m.kind {
+        Kind::Act(a) if !a.beasts_only => crate::act::ACTIONS[a.action].names[0],
+        _ => "",
+    };
+    for i in 0..motions.len() {
+        let name = verb(&motions[i]);
+        let m = motions[i].clone();
+        let Kind::Act(a) = &m.kind else { continue };
+        if name != "bicakla" && !(a.belt && m.line < BELT) {
+            continue;
+        }
+        let free =
+            crate::face::free_hand(motions, &m, a).map_err(|e| format!("line {}: {e}", m.line))?;
+        let left = a.left || free == Some(0);
+        if a.left && free == Some(1) {
+            return Err(format!("line {}: its left hand has the weapon", m.line));
+        }
+        if a.repeats(&m) {
+            return Err(format!("line {}: {} cannot repeat", m.line, a.verb));
+        }
+        // How long each part of it takes of the whole.
+        let parts: &[(&str, f64)] = match name {
+            "firlat" => &[("tut-kemer", 0.65), ("firlat", 0.9)],
+            "bicakla" => &[("tut-kemer", 0.65), ("sapla", 0.75), ("birak-kemer", 0.6)],
+            _ => {
+                if let Kind::Act(a) = &mut motions[i].kind {
+                    a.left = left;
+                }
+                continue;
+            }
+        };
+        let whole: f64 = parts.iter().map(|p| p.1).sum();
+        let k = m.end.map_or(1.0, |e| (e - m.start) / whole);
+        let mut at = m.start;
+        for (n, &(part, seconds)) in parts.iter().enumerate() {
+            let mut one = m.clone();
+            let mut b = a.clone();
+            b.action = find(part).expect("in the table");
+            b.verb = crate::act::ACTIONS[b.action].names[0].into();
+            (b.left, b.both) = (left, Some(false));
+            b.belt = part != "firlat" && part != "sapla";
+            if part != "firlat" {
+                b.toss = None;
+            }
+            if part == "sapla" {
+                (b.object, b.both) = (b.at.take(), None);
+            } else {
+                (b.at, b.answer, b.blow) = (None, None, (None, None));
+            }
+            one.kind = Kind::Act(b);
+            one.line = m.line + n * BELT;
+            (one.start, one.end) = (at, Some(at + k * seconds));
+            at += k * seconds;
+            if n == 0 {
+                motions[i] = one;
+            } else {
+                motions.push(one);
+            }
+        }
+    }
+    Ok(())
+}
+
 /// Walks and moves of a figure learn its parts, and what kind of figure it is.
 pub(crate) fn join_figures(sc: &mut Script) -> Result<(), String> {
     let figures = std::mem::take(&mut sc.figures);
@@ -2706,6 +2795,7 @@ pub(crate) fn join_figures(sc: &mut Script) -> Result<(), String> {
             .map(|(_, c)| (&mut c.motions, c.duration));
         for (motions, whole) in clips.chain([(&mut sc.motions, sc.duration)]) {
             talk_with_hands(motions, whole);
+            from_the_belt(motions)?;
             mind_the_saddle(motions, &figures)?;
             bring_partners(motions, whole, &figures)?;
             struck_down_low(motions);

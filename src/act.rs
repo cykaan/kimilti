@@ -3259,6 +3259,90 @@ pub const ACTIONS: &[Action] = &[
         ..STILL
     },
     Action {
+        // Off the belt, with the upper body only.
+        names: &["tut", "tut-kemer"],
+        seconds: 0.5,
+        keys: &[
+            (
+                0.45,
+                &[
+                    (LEAN, 4.0),
+                    (TURN, 8.0),
+                    (r(SWING), -12.0),
+                    (r(SIDE), 16.0),
+                    (r(ELBOW), 42.0),
+                ],
+            ),
+            (1.0, &[]),
+        ],
+        ..STILL
+    },
+    Action {
+        // And back onto it.
+        names: &["birak", "birak-kemer"],
+        seconds: 0.6,
+        keys: &[
+            (
+                0.54,
+                &[
+                    (LEAN, 4.0),
+                    (TURN, 8.0),
+                    (r(SWING), -12.0),
+                    (r(SIDE), 16.0),
+                    (r(ELBOW), 42.0),
+                ],
+            ),
+            (1.0, &[]),
+        ],
+        ..STILL
+    },
+    Action {
+        // With the stock of the rifle: round from the side, both hands on it.
+        names: &["dipcik", "butt", "butt-strike", "gun-butt"],
+        seconds: 0.75,
+        hits: Some(0.45),
+        keys: &[
+            (
+                0.25,
+                &[
+                    (DROP, 0.07),
+                    (TURN, -26.0),
+                    (LOOK, 22.0),
+                    (r(SWING), 10.0),
+                    (r(ELBOW), 100.0),
+                    (l(SWING), 60.0),
+                    (l(ELBOW), 70.0),
+                ],
+            ),
+            (
+                0.45,
+                &[
+                    (DROP, 0.1),
+                    (FWD, 0.14),
+                    (LEAN, 10.0),
+                    (TURN, 34.0),
+                    (LOOK, -28.0),
+                    (r(SWING), 85.0),
+                    (r(OUT), -20.0),
+                    (r(ELBOW), 25.0),
+                    (l(SWING), 60.0),
+                    (l(ELBOW), 100.0),
+                ],
+            ),
+            (0.58, &[]),
+            (1.0, &[]),
+        ],
+        ..STILL
+    },
+    Action {
+        // Off the belt, a thrust, and back: told as the three moves it is (`lang::from_the_belt`).
+        names: &["bicakla", "knife"],
+        seconds: 1.7,
+        hits: Some(0.46),
+        keys: &[(1.0, &[])],
+        ..STILL
+    },
+    Action {
         // Opens a door, a lid or a lever (see `anim::hold::swing`).
         names: &["ac", "open"],
         seconds: 1.6,
@@ -4215,6 +4299,8 @@ pub(crate) struct Performer {
     pub much: f64,
     /// How far its upper body turns to whoever it is for, done from a saddle.
     pub twist: f64,
+    /// How far it comes up for this out of a pose that leans over, in degrees.
+    pub raise: f64,
     /// Getting on or off the back of an animal, or sitting there.
     pub ride: Option<Box<crate::ride::Ride>>,
 }
@@ -4320,6 +4406,7 @@ impl Performer {
     pub fn upper(&self, u: f64) -> M4 {
         let mut p = self.table(u);
         p[TURN] += self.twist * self.hold(u);
+        p[LEAN] -= self.raise * self.hold(u);
         about(self.hips, &m_trs([0.0; 3], self.bend(&p), [1.0; 3]))
     }
 
@@ -4339,6 +4426,11 @@ impl Performer {
             false => q_mul(q_axis_angle(self.front, p[ROLL]), lean),
         };
         q_mul(q_axis_angle([0.0, 1.0, 0.0], p[TURN]), lean)
+    }
+
+    /// How far it leans over, in degrees.
+    pub fn leans(&self, u: f64) -> f64 {
+        self.channels(u).p[LEAN]
     }
 
     /// How much of the arms such a move has taken over (0..1): it eases in and out of whatever

@@ -43,6 +43,9 @@ pub(super) struct Hold {
     /// One hand: the thing as the hand sees it as it is taken.
     taken: M4,
     end: Option<End>,
+    /// On the belt before it is taken: where, for the body at rest; and after it is let go of.
+    hung: Option<M4>,
+    back: Option<M4>,
     /// It does not come along: it turns about its hinge, hands on it.
     swing: Option<Swing>,
     /// No thing at all but another figure's hand.
@@ -131,27 +134,6 @@ fn doing(a: &Act) -> Option<Doing> {
         _ if ACTIONS[a.action].hits.is_some() => Some(Doing::Strike),
         _ => None,
     }
-}
-
-/// The hand (0: the left) that has no weapon in it, for a figure that holds one (`duruş tüfek`).
-fn free_hand(script: &Script, m: &Motion, a: &Act) -> Option<usize> {
-    use crate::face::Doing::{Draw, Keep};
-    let same = |o: &Motion, called: &Option<String>| {
-        let mine = a.limbs.called.as_ref();
-        o.node == m.node || mine.is_some_and(|n| called.as_ref() == Some(n) || o.node == *n)
-    };
-    let mut all = script.motions.iter().filter_map(|o| {
-        let Kind::Face(f) = &o.kind else { return None };
-        let crate::face::FaceDoing::Stance(s) = &f.doing else {
-            return None;
-        };
-        let held = matches!(s.doing, Keep | Draw) && s.kind <= 2 && !s.things.is_empty();
-        // What is drawn stays in hand; a duruş line lasts as long as it says.
-        let until = o.end.filter(|_| s.doing == Keep).unwrap_or(f64::MAX);
-        let now = o.start <= m.start + 1e-6 && m.start < until;
-        (held && now && same(o, &f.limbs.called)).then_some(usize::from(f.side == Some(0)))
-    });
-    all.next_back()
 }
 
 fn smooth(t: f64, a: f64, b: f64) -> f64 {
@@ -324,6 +306,8 @@ impl Hold {
             carry: M_ID,
             taken: M_ID,
             end: None,
+            hung: None,
+            back: None,
             swing: None,
             meet: None,
             upright: false,
@@ -365,12 +349,28 @@ impl Hold {
         self.swing.is_some()
     }
 
-    /// How much an arm of a figure is busy with a door at `t` (0..1).
+    /// How much an arm of a figure is busy with a door, or a thing of its own, at `t` (0..1).
     pub(super) fn opens(&self, body: usize, arm: usize, t: f64) -> f64 {
         let hand = self.hands.iter().any(|h| h.k == arm);
-        match self.body == body && self.swing.is_some() && hand && self.start <= t {
-            true => self.weight(t),
-            false => 0.0,
+        if self.body != body || !hand || self.start > t {
+            return 0.0;
+        }
+        match (&self.swing, &self.meet, self.both) {
+            (Some(_), ..) => self.weight(t),
+            (_, None, false) => {
+                let on = if t < self.grab {
+                    smooth(t, self.start, self.grab)
+                } else {
+                    1.0
+                };
+                let off = self.end.as_ref().map_or(0.0, |e| match e.flight {
+                    // Lets the arm swing through.
+                    Some(_) => smooth(t, e.let_go + 0.1, e.let_go + 0.6),
+                    None => smooth(t, e.let_go, e.done + 0.2),
+                });
+                on * (1.0 - off)
+            }
+            _ => 0.0,
         }
     }
 
@@ -441,13 +441,18 @@ impl Plan {
             .iter()
             .rev()
             .filter(|h| h.object == ni && h.meet.is_none());
-        let h = all.find(|h| h.grab <= t)?;
+        let Some(h) = all.find(|h| h.grab <= t) else {
+            // Not yet in hand: on the belt, if that is where it comes from.
+            let mut all = self.holds.iter().filter(|h| h.object == ni);
+            let h = all.find(|h| h.hung.is_some())?;
+            return Some(self.before(h, t));
+        };
         if let Some(s) = &h.swing {
             return Some(s.at(t));
         }
         if let Some(e) = h.end.as_ref().filter(|e| t >= e.let_go) {
             let Some(f) = &e.flight else {
-                return Some(e.to);
+                return Some(self.after(h, e, t));
             };
             let x = ((t - e.let_go) / f.seconds).clamp(0.0, 1.0);
             let mut m = mix(&f.from, &e.to, x, h.mid);
@@ -497,6 +502,15 @@ impl Plan {
         Some(m)
     }
 
+    /// Where a thing is before it is taken, and after it is let go of.
+    fn before(&self, h: &Hold, t: f64) -> M4 {
+        h.hung.map_or(h.from, |m| m_mul(&self.swept(h.body, t), &m))
+    }
+
+    fn after(&self, h: &Hold, e: &End, t: f64) -> M4 {
+        h.back.map_or(e.to, |m| m_mul(&self.swept(h.body, t), &m))
+    }
+
     /// The part a thing in one hand goes with.
     fn hand(&self, h: &Hold, t: f64) -> M4 {
         let hand = &h.hands[0];
@@ -518,7 +532,7 @@ impl Plan {
         }
         let on = |m: &M4| m_point(m, hand.grip);
         if t < h.grab {
-            return on(&h.from);
+            return on(&self.before(h, t));
         }
         if h.both {
             return on(&self.held_at(h.object, t).unwrap_or(h.from));
@@ -530,7 +544,7 @@ impl Plan {
         };
         match &h.end {
             Some(e) if t >= e.let_go => since(&e.to, e.let_go),
-            Some(e) if t >= e.start => on(&e.to),
+            Some(e) if t >= e.start => on(&self.after(h, e, t)),
             _ => since(&h.from, h.grab),
         }
     }
@@ -599,7 +613,7 @@ impl Plan {
                 let other = script.motions.iter().find(|o| o.line == line);
                 let other = other.ok_or(format!("line {}: nobody to do it with", m.line))?;
                 self.add_meet(glb, (m, a), other, zup, warnings)
-                    .map_err(|e| format!("line {}: {e}", m.line))?;
+                    .map_err(|e| format!("line {}: {e}", m.line % crate::lang::BELT))?;
                 continue;
             }
             if what == Doing::Strike || what == Doing::Shoot {
@@ -610,12 +624,12 @@ impl Plan {
                 } else {
                     self.add_strike(glb, (m, a), other, zup, warnings)
                 };
-                done.map_err(|e| format!("line {}: {e}", m.line))?;
+                done.map_err(|e| format!("line {}: {e}", m.line % crate::lang::BELT))?;
                 continue;
             }
-            let hand = free_hand(script, m, a);
+            let hand = crate::face::free_hand(&script.motions, m, a).unwrap_or(None);
             self.add_hold(glb, (m, a, what), (body, hand), zup, warnings)
-                .map_err(|e| format!("line {}: {e}", m.line))?;
+                .map_err(|e| format!("line {}: {e}", m.line % crate::lang::BELT))?;
         }
         for h in &self.holds {
             let arms = h.hands.iter();
@@ -712,7 +726,27 @@ impl Plan {
                 "'{name}' is held in both hands; take it in one to throw it: tut {name}, tek-el"
             ));
         }
-        let end = self.let_go(a, what, k, &size, (start, &part), zup);
+        if what == Doing::Throw {
+            self.throws
+                .push(json!({ "time": short(part(THROWN)), "thing": name }));
+            // Crouching behind something it comes up to throw.
+            let t = part(THROWN);
+            if let (Some((p, u)), Some(mut own)) = (self.low(body, t, m.line), self.cast(m.line)) {
+                own.raise = p.leans(u) + 5.0;
+                self.recast(m.line, &own);
+            }
+        }
+        let mut end = self.let_go(a, what, k, &size, (start, &part), zup);
+        if a.belt && what == Doing::Put {
+            let h = &self.holds[k];
+            let home = self.nodes[body]
+                .parent
+                .map_or(M_ID, |p| rest_world(&self.nodes, p));
+            let left = h.hands.first().is_some_and(|h| h.k == 0);
+            let m = self.belt_place(&h.who, &home, (object, &size), left);
+            end.to = m_mul(&self.swept(body, end.let_go), &m);
+            self.holds[k].back = Some(m);
+        }
         self.holds[k].end = Some(end);
         // Now that the hand knows where it goes: the thing as it sees it there.
         let h = &self.holds[k];
@@ -782,9 +816,14 @@ impl Plan {
         let up = [0.0, 1.0, 0.0];
         // As the thing stands when it is taken, and how it is turned as the figure sees it.
         let taken = grab.max(0.0);
-        let from = match self.held_at(object, taken) {
-            Some(m) => m,
-            None => self.world_of(object, taken),
+        let hung = match a.belt {
+            true => Some(self.belt_place(&who, &home, (object, size), a.left)),
+            false => None,
+        };
+        let from = match (hung, self.held_at(object, taken)) {
+            (Some(m), _) => m_mul(&self.swept(body, taken), &m),
+            (_, Some(m)) => m,
+            (_, None) => self.world_of(object, taken),
         };
         let (_, turned, s) = m_decompose(&from);
         let faces = if grab.is_finite() {
@@ -913,6 +952,8 @@ impl Plan {
             carry,
             taken: carry,
             end: None,
+            hung,
+            back: None,
             swing: None,
             meet: None,
             upright: a.upright && !both,
@@ -962,6 +1003,104 @@ impl Plan {
         Ok(hands)
     }
 
+    /// How high the ground is under a figure that walks or runs at that moment: as low as its feet
+    /// get around then.
+    fn ground(&self, h: &Hold, a: &Act, t: f64) -> Option<f64> {
+        let mut own = self.tracks.iter().filter(|(i, _)| *i == h.body);
+        own.find(|(_, tr)| {
+            let now = active(&tr.moves, t).filter(|(s, _)| s.start <= t && t <= s.end);
+            matches!(now, Some((s, _)) if matches!(s.kind, Kind::Walk(_)))
+        })?;
+        let home = self.nodes[h.body]
+            .parent
+            .map_or(M_ID, |p| rest_world(&self.nodes, p));
+        let mut low = f64::INFINITY;
+        for (k, leg) in h.who.legs.iter().enumerate() {
+            let name = a.limbs.knees.get(k).or(a.limbs.legs.get(k))?;
+            let i = find_node(&self.nodes, name).ok()?;
+            let foot = [leg.foot[0], h.who.floor, leg.foot[2]];
+            for n in -12..=12 {
+                let at = (t + 0.03 * f64::from(n)).max(0.0);
+                low = low.min(m_point(&self.swept(i, at), m_point(&home, foot))[1]);
+            }
+        }
+        low.is_finite().then_some(low)
+    }
+
+    /// The move that has a figure crouch or lean over at that moment, and how far in it it is;
+    /// not counting the move on a line.
+    fn low(&self, body: usize, t: f64, line: usize) -> Option<(Performer, f64)> {
+        let mut base = self.tracks.iter().filter(|(i, _)| *i == body);
+        let (s, u) =
+            base.find_map(|(_, tr)| active(&tr.moves, t).filter(|(s, _)| s.line != line))?;
+        match s.performer.as_deref() {
+            Some(Show::Person(p)) if p.leans(u) > 15.0 => Some((p.clone(), u)),
+            _ => None,
+        }
+    }
+
+    /// The stances have moved the arms: things are taken and let go of where the hands are now.
+    pub(super) fn regrip(&mut self) {
+        for k in 0..self.holds.len() {
+            let h = &self.holds[k];
+            if h.both || h.swing.is_some() || h.meet.is_some() || !h.grab.is_finite() {
+                continue;
+            }
+            let seen = |t: f64| m_inverse(&self.hand(h, t)).unwrap_or(M_ID);
+            let taken = m_mul(&seen(h.grab), &self.before(h, h.grab));
+            let end = h.end.as_ref().map(|e| {
+                let given = m_mul(&seen(e.let_go), &self.after(h, e, e.let_go));
+                (given, m_mul(&self.hand(h, e.let_go), &h.carry))
+            });
+            let h = &mut self.holds[k];
+            h.taken = taken;
+            if let (Some(e), Some((given, from))) = (&mut h.end, end) {
+                e.given = given;
+                if let Some(f) = &mut e.flight {
+                    f.from = from;
+                }
+            }
+        }
+    }
+
+    /// Where a thing hangs on the belt of a body at rest, in the scene: at the hip on that side, a
+    /// long one pointing down.
+    fn belt_place(
+        &self,
+        who: &Performer,
+        home: &M4,
+        (object, size): (usize, &Size),
+        left: bool,
+    ) -> M4 {
+        let side = scale(who.side(), if left { -1.0 } else { 1.0 });
+        let hips = add(who.hips, [0.0, 0.1 * who.leg, 0.0]);
+        let own = who.shape.iter().filter(|p| p.0.is_none());
+        let wide = own
+            .map(|p| dot(sub(p.1, who.hips), side))
+            .fold(0.0, f64::max);
+        let out = norm(m_dir(home, side));
+        let front = norm(m_dir(home, who.front));
+        let (_, stood, s) = m_decompose(&rest_world(&self.nodes, object));
+        let mut turned = stood;
+        if size.long() {
+            let mut e = [0.0; 3];
+            e[size.order()[0]] = 1.0;
+            let way = q_rot(stood, e);
+            // The end it is held by stays up.
+            let flip = if way[1] > 0.0 { 1.0 } else { -1.0 };
+            let up = norm(add([0.0, 1.0, 0.0], scale(front, 0.25)));
+            turned = q_mul(turn_to(scale(way, flip), up), stood);
+        }
+        let thick = size.along(turned, out);
+        let down = size.along(turned, [0.0, 1.0, 0.0]);
+        let at = add(hips, scale(side, wide));
+        let mut at = add(m_point(home, at), scale(out, thick));
+        if size.long() {
+            at[1] -= 0.6 * down;
+        }
+        around(at, turned, s, size.mid)
+    }
+
     /// Where a held thing goes: down in front of the figure, or through the air.
     fn let_go(
         &self,
@@ -983,12 +1122,28 @@ impl Plan {
             norm(m_dir(&home, h.who.front)),
             norm(m_dir(&home, h.who.side())),
         );
-        let now = self.swept(h.body, start);
+        let mut now = self.swept(h.body, start);
+        if let (Doing::Throw, Some((p, u))) = (what, self.low(h.body, start, usize::MAX)) {
+            // From the ground, not from where its crouch has taken its feet to be.
+            let pose = m_mul(
+                &m_mul(&home, &p.pose(u).body),
+                &m_inverse(&home).unwrap_or(M_ID),
+            );
+            now = m_mul(&now, &m_inverse(&pose).unwrap_or(M_ID));
+        }
         let faces = heading(&now, front);
         let feet = m_point(
             &now,
             m_point(&home, [h.who.hips[0], h.who.floor, h.who.hips[2]]),
         );
+        let feet = match what {
+            Doing::Throw => [
+                feet[0],
+                self.ground(h, a, start).unwrap_or(feet[1]),
+                feet[2],
+            ],
+            _ => feet,
+        };
         // Standing as it stood when it was made, turned with the figure.
         let (_, stood, s) = m_decompose(&rest_world(&self.nodes, h.object));
         let turned = q_mul(faces, stood);
