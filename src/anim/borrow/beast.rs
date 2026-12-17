@@ -699,7 +699,10 @@ impl Source {
                 };
                 let q = match much < 1.0 {
                     true => {
-                        let most = 35.0 / q_angle(level, theirs).max(1e-9);
+                        // High in the air it goes with the leg.
+                        let up = ease(2.0 * (g[1] - l.tip[1]) / l.high() - 0.7);
+                        let much = much + (1.0 - much) * up;
+                        let most = (35.0 + 145.0 * up) / q_angle(level, theirs).max(1e-9);
                         q_norm(q_lerp(level, theirs, much.min(most)))
                     }
                     false => theirs,
@@ -812,7 +815,8 @@ impl Source {
                         let fold = (near - len(sub(hock, top))).max(0.0) / (0.15 * near);
                         (lean / 20.0).powi(2) + up * up + fold * fold
                     };
-                    let (mut lo, mut hi) = (-50.0, 50.0);
+                    // Toes up only: the other way it would come to lie on its back.
+                    let (mut lo, mut hi) = (-5.0, 45.0);
                     for _ in 0..24 {
                         let third = (hi - lo) / 3.0;
                         match cost(lo + third) < cost(hi - third) {

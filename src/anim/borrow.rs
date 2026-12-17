@@ -229,7 +229,8 @@ impl Source {
                 Ok(Source {
                     kin: Kin::Two(b), ..
                 }) => b.upright(),
-                _ => f64::NEG_INFINITY,
+                Ok(_) => f64::MIN,
+                Err(_) => f64::NEG_INFINITY,
             };
             let all = all.into_iter().rev(); // between equals, as it is saved
             return all
