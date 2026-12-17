@@ -97,9 +97,17 @@ impl Performer {
 
     /// Out of sight behind its cover (0..1), when that is what the move is for.
     pub fn hidden(&self, u: f64) -> Option<f64> {
-        self.cover.as_ref()?;
-        let p = self.table(u);
-        Some(p[IN] * (1.0 - p[PEEK]))
+        let own = self.cover.as_ref().map(|_| {
+            let p = self.table(u);
+            p[IN] * (1.0 - p[PEEK])
+        });
+        match self.leaves(u) {
+            Some((from, x)) if from.hidden > 0.0 => {
+                let own = own.unwrap_or(0.0);
+                Some(from.hidden + (own - from.hidden) * x)
+            }
+            _ => own,
+        }
     }
 
     fn head_over_hips(&self) -> f64 {

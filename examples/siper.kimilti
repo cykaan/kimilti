@@ -77,3 +77,27 @@ govde: sürün
 
 klip yattan_kalk
 govde: doğrul, yatarken
+
+# Siperden, yerden, koltuktan: kalkmayı yazmaya gerek yok.
+klip siperde_öldü
+govde: duruş tüfek tufek
+govde: siper sandik, 0..0.8
+govde: öl, 1.1..2.5
+
+klip siperden_koş
+govde: siper sandik, 0..0.8
+govde: koş (-2,0,0), 1.1..2.1
+
+klip siperden_sipere
+govde: duruş tüfek tufek
+govde: siper sandik, 0..0.8
+govde: sinsi (-2.35,0,0), alçak, 1.1..4
+govde: siper duvar, 4..4.6, devam
+
+klip yatarken_öldü
+govde: yat, döngü, 0..0.8
+govde: öl, 0.8..1.7
+
+klip otururken_öldü
+govde: otur, 0..1.2
+govde: öl, sağdan, 1.6..3

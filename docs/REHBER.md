@@ -510,6 +510,15 @@ masa: ölçekle 1 1.15, 3..4, sek, menteşe=alt
   `gözetle` ve `siperden-ateş` yan yazılmazsa nesnenin üstünden, üstüne yetişemezse yakın kenarından çıkar. `sol` ya da `sağ` (`left`, `right`) o kenarı seçtirir. Figür nesnenin yaklaşık 60 cm gerisinde dursun; nesne insan boyundaki bir figür için en az 80-85 cm yüksek olsun, alçaksa `yat`. Kenar uzaksa program ne kadar yaklaşacağını söyler. `gözetle` ve `siperden-ateş` siperde başlayıp siperde biter, yani ayrı klipler oyunda art arda eklenir.
 
   Silah için klibe `duruş tüfek tufek` ekle: saklanırken silahı göğsüne çeker, çıkınca nişan alır. Atış anları öteki `ateş` gibidir.
+- Siperden, yerden ya da oturduğu yerden doğrudan başka bir şeye geçer; araya `kalk` yazmak gerekmez:
+
+  ```
+  adam: siper sandik, 0..0.8
+  adam: koş (-4,0,0), 1.2..2.6
+  ```
+
+  `yürü` ve `koş` ilk adımlarda doğrulur, geri gidecekse dönerek kalkar. `öl` bulunduğu yerden düşürür: siperde nesnenin içine değil yana ya da geriye, yatarken olduğu yere yığılır, sandalyede öne ya da (`soldan`, `sağdan`) yana devrilir. `sarsıl`, `ateş`, `selamla` gibi üst beden hareketleri otururken, yatarken ve siperdeyken duruşu bozmadan oynar. Siperden sipere çömelik geçmek için `sinsi (-3,0,0), alçak` yaz (gideceği yöne döner), ardından `siper duvar, ..., devam`.
+  *In English:* from cover, the ground or a seat a figure goes straight into what comes next; `sneak (-3,0,0), low` turns and goes there crouched.
 - Yatma ve alçaktan gitme: `yat` (`prone`) yüzüstü yatırır, `yat, döngü` yatarak bekletir, `sürün` (`crawl`) yerinde ya da `sürün 2` ile 2 m süründürür. Aynı klipte sonra `doğrul, ..., devam` kalkar; ayrı klipte `doğrul, yatarken` (`get-up, from-prone`) yaz. Yatarken ateş: `yat, döngü` ile birlikte `duruş tüfek tufek` ve `ateş`. `sinsi, alçak` (`sneak, low`) iyice çömelerek yürür, `çömel, döngü` çömelmiş bekler. Örnek: `examples/siper.kimilti`, `examples/siper.gif`.
   *In English:* `cover crate` hides behind a thing, as deep as it is high; `peek` and `cover-fire` come out over it or round its side and go back. `prone`, `crawl` and `sneak, low` keep it down.
 - Geçiş klipleri: bir klipten ötekine sıçramadan geçmek için tek satır yeter.
@@ -582,7 +591,7 @@ masa: ölçekle 1 1.15, 3..4, sek, menteşe=alt
 - Esnek deri: tek parça bir gövde kemiklerle bükülür. `kemik ust_kol (0,0,1.1) (1.35,0,1.1)`, `kemik on_kol (1.35,0,1.1) (2.7,0,1.1) -> ust_kol`, `deri kol: ust_kol on_kol` — ağırlıklar otomatik hesaplanır, kol dirsekten kıvrılır. Örnek: `examples/kol.kpr`, `examples/kol.gif`.
 - Kamera: sculta-tr'nin `camera(...)` ile koyduğu kameralar da hareket ettirilebilir; `kam: bak araba` ile hep bir nesneye (ya da noktaya) bakar. `--camera kam` önizlemeyi o kameranın gözünden çizer. Örnek: `examples/pist_kamera.kpr`, `examples/pist_kamera.gif`.
 - Hareketli GIF önizleme (`--gif`, `--gif-fps`, `--gif-size`): döngüde oynar, telefonda da açılır. Hem GIF hem PNG modeli kendi renkleriyle gösterir: kaplama resimleri (PNG, JPEG), nokta renkleri, saydamlık. WebP ve KTX2 kaplamalar önizlemede görünmez, program bunu uyarıyla söyler; `.glb` içinde yerlerinde dururlar. Örnekler: `examples/oda.gif`, `examples/pist.gif`.
-- Aynı girdi her zaman aynı baytları verir. Örnek sahne ~17 ms; program ~3,2 MB.
+- Aynı girdi her zaman aynı baytları verir. Örnek sahne ~17 ms; program ~3,3 MB.
 
 Yol örneği: `examples/pist.sculta` + `examples/pist.kpr` (pistte dönen araba, dalgalı rotada uçan kuş). Yol haritası: [ROADMAP.md](../ROADMAP.md).
 

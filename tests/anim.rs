@@ -1610,10 +1610,11 @@ fn every_move_is_smooth_stays_above_the_floor_and_comes_back() {
             if a.stays() {
                 // These arms are as thick as the body: it lies on them, on its side or its face.
                 let most = match verb {
+                    "ol-oturan-yan" => 3.0,
                     _ if a.sits => 2.8,
                     "ol-yan" | "ol-karin" => 1.7,
                     "yat" | "surun" => 2.1,
-                    "ol-arka" | "ol-diz" => 1.1,
+                    "ol-arka" | "ol-diz" | "ol-yatan" => 1.1,
                     _ => 0.8,
                 };
                 assert!(
@@ -6016,6 +6017,76 @@ fn it_lies_down_crawls_and_gets_up() {
         all.iter().map(|m| at(m, "kafa")[1]).sum::<f64>() / all.len() as f64
     };
     assert!(mean("alçak") < mean("sinsi") - 0.1 && mean("çömel") < 1.5);
+}
+
+#[test]
+fn from_down_low_it_goes_straight_on() {
+    let scene = include_bytes!("../examples/siper.glb");
+    let script = include_str!("../examples/siper.kimilti");
+    let script = script.split("--- hareket ---").nth(1).unwrap();
+    let head = script.lines().find(|l| l.starts_with("figür")).unwrap();
+    let lows = [
+        ("siper", "siper sandik, 0..0.8"),
+        ("yat", "yat, 0..0.8"),
+        ("otur", "otur, 0..0.8"),
+        ("yere", "otur, yükseklik=0, 0..0.8"),
+        ("çömel", "çömel, döngü, 0..0.8"),
+    ];
+    let nexts = [
+        ("koş", "koş (-2.4,0,0), 1.2..2.4"),
+        ("yürü", "yürü (0,1.6,0), 1.2..3"),
+        ("sinsi", "sinsi (-1.6,0,0), alçak, 1.2..3"),
+        ("öl", "öl, 1.2..2.6"),
+        ("yan", "öl, sağdan, 1.2..2.7"),
+        ("yüz", "öl, arkadan, 1.2..2.7"),
+        ("atla", "atla, 1.2..2.2"),
+        ("sars", "sarsıl, bacak, 1.2..1.8"),
+        ("el", "selamla, 1.2..2.4"),
+    ];
+    let mut src = head.to_string() + "\n";
+    for (a, low) in lows {
+        for (b, next) in nexts {
+            src += &format!("klip {a}_{b}\nsüre 3\ngovde: {low}\ngovde: {next}\n");
+        }
+    }
+    let n = 360;
+    let all = clips(scene, &src, n);
+    let k = |p: &str| all[0].2.iter().position(|x| x == p).unwrap();
+    let parts = [
+        (k("kafa"), [0.0, 1.74, 0.0], 0.14),
+        (k("govde"), [0.0, 0.9, 0.0], 0.12),
+        (k("sol_baldir"), [0.0, 0.0, 0.12], 0.17),
+        (k("sag_baldir"), [0.0, 0.0, 0.12], 0.17),
+    ];
+    // Nothing jumps once it is down (the first moves are tested on their own).
+    for (name, _, _, frames) in &all {
+        for (f, w) in frames.windows(2).enumerate().skip(n * 8 / 30 + 1) {
+            for (i, p, most) in parts {
+                let d = len(sub(m_point(&w[0][i], p), m_point(&w[1][i], p)));
+                assert!(d < most, "{name} #{f}: {i} {d}");
+            }
+        }
+        for m in frames {
+            assert!(m_point(&m[k("govde")], [0.0, 1.2, 0.0])[1] > 0.05, "{name}");
+        }
+    }
+    let end = |name: &str| &all.iter().find(|c| c.0 == name).unwrap().3[n];
+    let top = |name: &str| m_point(&end(name)[k("kafa")], [0.0, 1.74, 0.0])[1];
+    // Up and away; down for good; still seated.
+    for (a, _) in lows {
+        let up = top(&format!("{a}_koş"));
+        assert!((up - 1.74).abs() < 0.02, "{a} {up}");
+        assert!(
+            top(&format!("{a}_öl")) < if a == "otur" { 1.2 } else { 0.5 },
+            "{a}"
+        );
+    }
+    let x = |name: &str| m_point(&end(name)[k("kafa")], [0.0, 1.74, 0.0])[0];
+    assert!((x("siper_koş") + 2.4).abs() < 0.05);
+    assert!((0.9..1.4).contains(&top("otur_el")), "{}", top("otur_el"));
+    assert!(top("siper_sars") < 1.0 && top("yat_el") < 0.7);
+    // It does not die into the crate.
+    assert!(x("siper_yüz") < 0.55, "{}", x("siper_yüz"));
 }
 
 #[test]

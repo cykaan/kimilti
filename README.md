@@ -48,7 +48,7 @@ Measured on 14 December 2026, release build, one 2.3 GHz cloud CPU core:
 | --- | --- |
 | The room above: door, fan, ball, table ([`oda.kpr`](examples/oda.kpr)) | animated in **4 ms**, a 51 KB `.glb` |
 | Same, with the looping GIF preview | **450 ms**, an 84 KB GIF in true colours that opens on any phone |
-| The whole program | **3.2 MB**, one file, nothing else to install |
+| The whole program | **3.3 MB**, one file, nothing else to install |
 | Same input twice | the same bytes, every time |
 
 ## What it moves
@@ -131,7 +131,7 @@ Measured on 14 December 2026, release build, one 2.3 GHz cloud CPU core:
   its weapon, and `doğrul` gets up from wherever it lies.
 - **Cover.** `siper sandık` (`cover crate`) ducks behind a thing just as deep as it is high; `gözetle` (`peek`)
   looks and `siperden-ateş` (`cover-fire`) shoots over it or round its side, then hides again. `yat`, `sürün`
-  (`prone`, `crawl`) go flat on the ground.
+  (`prone`, `crawl`) go flat on the ground. From any of these, or a seat, it runs off or dies without standing up first.
 - **Horses and wolves.** Name fore and hind legs in the `figür` line and the same words move a
   beast: `yürü`, `tırıs`, `koş` (walk, trot, gallop), `saldır`, `şahlan`, `ye`, `ulu`, `öl` (bite,
   rear, eat, howl, die). Hooves stay where they land, on ramps and stairs too.
@@ -189,7 +189,7 @@ Measured on 14 December 2026, release build, one 2.3 GHz cloud CPU core:
 
 ![Slings the rifle and draws a pistol, changes a magazine, draws sword and shield](examples/kusam.gif)
 
-![Hides behind a crate, shoots over it and round it; runs to a wall and looks past it](examples/siper.gif)
+![Hides behind a crate, shoots over it and round it; goes crouched from it to a wall; is struck down there, and on a seat](examples/siper.gif)
 
 ![Struck on head, belly and leg; falls on its face and gets up; dies and drops its rifle](examples/vurulma.gif)
 
