@@ -5140,6 +5140,9 @@ fn borrowed_clips_keep_their_pose_and_their_feet() {
     let all = still.json["animations"].as_array().unwrap();
     let speed = all[all.len() - 1]["extras"]["kimilti"]["speed"].as_f64();
     assert!(speed.unwrap() > 2.0, "{speed:?}");
+    let thrice = "figür a: otomatik\na: oyna \"verici.glb\" vur, tekrar=3";
+    let report = animate(lender, thrice, &opts).unwrap().report;
+    assert_eq!(report.nodes, [("a".to_string(), 1, 3)]);
     let error = |what: &str| play(lender, what).err().unwrap();
     assert!(error("\"yok.glb\"").contains("yok.glb"));
     assert!(error("\"verici.glb\"").contains("several clips"));

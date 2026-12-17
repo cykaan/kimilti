@@ -48,6 +48,7 @@ pub(super) struct Played {
     /// What hair and capes do not go through: the body, its head and legs.
     solid: Vec<usize>,
     name: String,
+    plays: usize,
     times: Vec<f64>,
     nodes: Vec<Moves>,
 }
@@ -693,7 +694,11 @@ impl Plan {
             };
             let name = limbs.called.clone().unwrap_or_else(|| m.node.clone());
             let (played, way) = source.play(p, &to, &self.nodes, (&times, &when));
-            let mut played = Played { name, ..played };
+            let mut played = Played {
+                name,
+                plays: plays as usize,
+                ..played
+            };
             if script.looped {
                 played.meet(m.start + one * plays, p.place);
             }
@@ -755,7 +760,8 @@ impl Plan {
     }
 
     pub(super) fn borrowers(&self) -> impl Iterator<Item = (String, usize, usize)> + '_ {
-        self.played.iter().map(|p| (p.name.clone(), 1, 1))
+        // One line a clip for each figure (see `lend`).
+        self.played.iter().map(|p| (p.name.clone(), 1, p.plays))
     }
 }
 
@@ -996,6 +1002,7 @@ impl Source {
             body: to.hips,
             solid,
             name: String::new(),
+            plays: 1,
             times: times.to_vec(),
             nodes: out,
         };
