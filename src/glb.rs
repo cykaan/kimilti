@@ -347,7 +347,15 @@ impl Glb {
             .get(bvi as usize)
             .ok_or("bufferView index out of range")?;
         if bv["buffer"].as_u64().unwrap_or(0) != 0 {
-            return Err("only the .glb's own buffer is supported".into());
+            let packed = self.arr("extensionsUsed").iter().any(|e| {
+                e.as_str()
+                    .is_some_and(|e| e.contains("meshopt") || e.contains("draco"))
+            });
+            return Err(if packed {
+                "the model is packed (meshopt/draco); save it without compression first: npx @gltf-transform/cli copy in.glb out.glb".into()
+            } else {
+                "only the .glb's own buffer is supported".into()
+            });
         }
         let esize = match ctype {
             5126 => 4,

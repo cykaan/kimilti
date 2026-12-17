@@ -297,6 +297,17 @@ masa: ölçekle 1 1.15, 3..4, sek, menteşe=alt
   govde: saldır
   ```
 
+  Hazır, iskeletli bir hayvan modelinde tek satır yeter: `figür at: otomatik`. Kemik adları `FrontUpperLeg.L`, `hind.L.lower`, `front_thigh.L`, `Bip01 L Thigh`, `sol_arka_ust` gibi olabilir; ayak kemikleri bacaktan ayrı duran modeller de olur. Binici ile at aynı dosyadaysa, dosyadaki sırayla birer satır yaz:
+
+  ```text
+  figür adam: otomatik
+  figür at: otomatik
+  at: koş
+  adam: bin at, üstünde
+  ```
+
+  Sıkıştırılmış (meshopt, draco) modeller önce sıkıştırmasız kaydedilmeli; program bunu söyler. Örnek: `examples/binek.kimilti`, `examples/binek.gif`.
+
   Yürüyüşler: `yürü` (ayaklar sırayla), `tırıs`/`trot` (çapraz bacaklar birlikte), `koş` (dörtnal; bir an dört ayak da havada). Mesafe ya da `yol` yazılırsa hayvan oraya gider; durarak başlar, durarak biter. Yazılmazsa yerinde bir adım döngüsü olur, oyun motoru için kusursuz döner. Her ayak bastığı yerde kaymadan durur; sırt rampaya ve merdivene göre eğilir (`basamak=` burada da geçerli).
 
   Hareketler: `bekle`, `saldır`/`bite` (atılıp ısırır), `şahlan`/`rear`, `ye`/`eat`, `ulu`/`howl`, `sarsıl`, `öl` (yana devrilir), `atla (2,0,0)`. `boyun`, `kafa`, `kuyruk` isteğe bağlıdır. Arka dizler geriye, ön dizler öne bükülür; model bükük bacakla yapılmışsa modeldeki yön kullanılır. Tek parça, iskeletli hayvanlar için yukarıdaki `otomatik` satırına bak. `saldır` iki ayaklı figürde yumruktur. Örnekler: `examples/kurt.kimilti` (11 klip), `examples/kurt.gif`, `examples/at.kimilti`, `examples/at.gif`.

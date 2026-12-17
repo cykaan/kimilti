@@ -94,6 +94,8 @@ Measured on 14 December 2026, release build, one 2.3 GHz cloud CPU core:
 - **Weapons.** A sword in the hand reaches whoever it is for and stops at a shield or another blade
   (`savur eda, savun`, `sapla eda`). `ok-at ok eda` takes an arrow from the quiver, draws the bow, string
   and all, and the arrow sticks where it hits.
+- **Animals with a skeleton.** `figür at: otomatik` finds the legs of ready-made animals by how they are
+  built and named: feet kept apart, three-part hind legs, `FrontUpperLeg.L`, `hind.L.lower`, `Bip01 L Thigh`.
 - **Riding.** `bin at` (`mount-up`) gets on a horse, `in at` off it. The rider goes where the horse goes,
   and can slash, shoot and block from the saddle, or be knocked out of it.
 - **Facts for the engine.** Each animation carries `extras.kimilti`: whether it loops, how fast its
@@ -139,6 +141,8 @@ Measured on 14 December 2026, release build, one 2.3 GHz cloud CPU core:
 ![An archer draws and shoots; the arrow sticks in a shield](examples/okcu.gif)
 
 ![Getting on a horse and off, a cut at full gallop, a fall](examples/binici.gif)
+
+![A one-piece rider on a one-piece horse, both with skeletons](examples/binek.gif)
 
 ![Strafes, shoots, climbs a ladder and walks along the top of the wall](examples/macera_tirman.gif)
 
