@@ -5329,6 +5329,7 @@ fn one_clip_leads_to_another_without_sliding() {
     };
     assert!(error("geçiş yürü -> uç").contains("no klip 'uç'"));
     assert!(error("geçiş git -> bekle").contains("stays in place"));
+    assert!(error("geçiş yürü -> koş, 2").contains("'yürü_koş' already"));
     assert!(error("geçiş yürü").contains("geçiş yürü -> koş"));
     assert!(error("geçiş yürü -> bekle, 90").contains("seconds"));
 }

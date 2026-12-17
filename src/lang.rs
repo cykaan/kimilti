@@ -1777,7 +1777,18 @@ pub fn parse_with(src: &str, song: Option<Tempo>) -> Result<Script, String> {
     if let Some((name, _)) = sc.clips.iter().find(|(_, c)| c.motions.is_empty()) {
         return Err(format!("clip '{name}' has no motions"));
     }
-    for c in &sc.changes {
+    for (k, c) in sc.changes.iter().enumerate() {
+        // The same again is no harm, but not another under the same name.
+        let same = |o: &&Change| (&o.from, &o.to, o.seconds) == (&c.from, &c.to, c.seconds);
+        let mut before = sc.changes[..k].iter().filter(|o| o.name() == c.name());
+        if let Some(o) = before.find(|o| !same(o)) {
+            return Err(format!(
+                "line {}: line {} makes a clip '{}' already",
+                c.line,
+                o.line,
+                c.name()
+            ));
+        }
         for name in [&c.from, &c.to] {
             if !sc.clips.iter().any(|(n, _)| n == name) {
                 return Err(format!(
