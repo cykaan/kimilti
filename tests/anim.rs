@@ -6276,6 +6276,14 @@ fn the_wounded_limp_and_are_helped() {
         let src = format!("{figures}\nklip a\n{lines}");
         animate(scene, &src, &Options::default())
     };
+    // With nothing told before, it lies there from the beginning.
+    let src = format!("{figures}\nklip a\ngovde: sürükle govde2 1, 2..");
+    let lies = clips(scene, &src, n);
+    let lies = &lies.iter().find(|c| c.0 == "a").unwrap().3;
+    for m in &lies[..n / 5] {
+        let p = body(m, [0.0, 1.2, 0.0]);
+        assert!(p[1] < 0.3 && p[0] < 1.2, "{p:?}");
+    }
     let error = |lines: &str| run(lines).err().unwrap();
     assert!(error("govde2: öl, arkadan\ngovde: sürükle govde2, 2..").contains("on its back"));
     assert!(error("govde2: bekle, 0..1\ngovde: sürükle govde2, 2..").contains("on its back"));

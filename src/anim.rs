@@ -1499,6 +1499,12 @@ fn face_partners(
             (None, Some((other, line))) => {
                 let at = |e: String| format!("line {line}: {e}");
                 let d = sub(place(&other).map_err(at)?, place(&m.node).map_err(at)?);
+                // Whoever is dragged lies with its feet away from the one who does it.
+                let lies = first.is_some_and(|o| match &o.kind {
+                    Kind::Act(a) => ACTIONS[a.action].names[0] == "suruklen",
+                    _ => false,
+                });
+                let d = if lies { scale(d, -1.0) } else { d };
                 // Along one of the axes, as figures are made.
                 let d = if d[0].abs() > d[2].abs() {
                     [d[0].signum(), 0.0, 0.0]
