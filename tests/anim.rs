@@ -3827,6 +3827,24 @@ fn rides_gets_on_and_off_and_falls() {
     }
     let opts = Options::default();
     let tell = |s: &str| animate(&glb, &format!("{figures}{s}"), &opts);
+    // Upright until the animal sets off; on the go from the start in a loop.
+    let src = format!(
+        "{figures}klip a\nat: koş (20,0,0), 1..3\ngovde: bin at, üstünde\n\
+         klip b, döngü\nat: koş\ngovde: bin at, üstünde"
+    );
+    let leans: Vec<Vec<f64>> = clips(&glb, &src, n)
+        .iter()
+        .map(|(_, _, names, frames)| {
+            let k = names.iter().position(|x| x == "govde").unwrap();
+            let up = |i: usize| m_dir(&frames[i][k], [0.0, 1.0, 0.0])[0];
+            vec![up(0), up(n / 2), up(n)]
+        })
+        .collect();
+    assert!(leans[0][0] < 0.08 && leans[0][1] > 0.15, "{leans:?}");
+    assert!(
+        leans[1][0] > 0.15 && (leans[1][0] - leans[1][2]).abs() < 1e-3,
+        "{leans:?}"
+    );
     let tr = "at: bekle\ngovde: bin at\ngovde: in at, 3..5";
     let en = "at: idle\ngovde: mount-up at\ngovde: let-go at, 3..5";
     assert!(tell(tr).unwrap().glb == tell(en).unwrap().glb);

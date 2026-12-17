@@ -62,7 +62,9 @@ impl Plan {
         let mut now = None;
         for s in &tr.moves {
             if now.is_none() || s.start <= t {
-                let before = now.unwrap_or(lean(s));
+                // At a pace from the beginning (a loop), or upright until it sets off.
+                let first = if s.start > 0.0 { 0.0 } else { lean(s) };
+                let before = now.unwrap_or(first);
                 let x = smooth(t, s.start, s.start + 0.4);
                 now = Some(before + (lean(s) - before) * x);
             }
