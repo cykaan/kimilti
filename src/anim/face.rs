@@ -402,12 +402,14 @@ fn thin(duration: f64, fps: f64, own: Vec<f64>, at: &dyn Fn(f64) -> Vec<f64>) ->
     let mut keep = vec![0];
     let mut from = 0;
     for to in 2..ts.len() {
-        let straight = (from + 1..to).all(|k| {
-            let x = (ts[k] - ts[from]) / (ts[to] - ts[from]);
-            let ends = values[from].iter().zip(&values[to]);
-            ends.zip(&values[k])
-                .all(|((a, b), v)| (a + (b - a) * x - v).abs() < 0.012)
-        });
+        // (A long rest gets a key now and then, or looking back over it would take ever longer.)
+        let straight = to - from < 200
+            && (from + 1..to).all(|k| {
+                let x = (ts[k] - ts[from]) / (ts[to] - ts[from]);
+                let ends = values[from].iter().zip(&values[to]);
+                ends.zip(&values[k])
+                    .all(|((a, b), v)| (a + (b - a) * x - v).abs() < 0.012)
+            });
         if !straight {
             from = to - 1;
             keep.push(from);
