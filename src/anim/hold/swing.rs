@@ -296,7 +296,7 @@ impl Plan {
         glb: &Glb,
         a: &Act,
         (body, object, size): (usize, usize, &Size),
-        (start, end): (f64, f64),
+        (start, end, hand): (f64, f64, Option<usize>),
         zup: bool,
         (line, warnings): (usize, &mut Vec<String>),
     ) -> Result<(), String> {
@@ -374,7 +374,9 @@ impl Plan {
             None => add(hinge.handle, scale(hinge.face, near)),
         };
         let mut grips = Vec::new();
-        let two = a.both.unwrap_or(hinge.along.is_some() && a.grip.is_none());
+        let two = a
+            .both
+            .unwrap_or(hinge.along.is_some() && a.grip.is_none() && hand.is_none());
         match hinge.along.filter(|_| two && who.arms.len() > 1) {
             Some(along) => {
                 for (k, arm) in who.arms.iter().enumerate() {
@@ -394,7 +396,9 @@ impl Plan {
                     } else {
                         aside < -0.05 * leg
                     };
-                let k = usize::from(!left).min(who.arms.len() - 1);
+                // Or the one that has no weapon in it.
+                let k = hand.filter(|_| !a.left).unwrap_or(usize::from(!left));
+                let k = k.min(who.arms.len() - 1);
                 grips.push((k, m_point(&back, handle)));
             }
         }

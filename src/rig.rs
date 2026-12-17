@@ -947,7 +947,7 @@ pub(crate) fn stand_in(glb: &mut Glb, script: &mut Script, zup: bool) -> Result<
             if matches!(m.kind, Kind::Play(_)) {
                 continue; // and so is what it plays from another model
             }
-            m.node.clone_from(&new);
+            let was = std::mem::replace(&mut m.node, new.clone());
             match &mut m.kind {
                 Kind::Walk(w) => {
                     w.dir = w.dir.or(Some(front));
@@ -959,6 +959,8 @@ pub(crate) fn stand_in(glb: &mut Glb, script: &mut Script, zup: bool) -> Result<
                 Kind::Act(a) => {
                     a.dir = a.dir.or(Some(front));
                     a.limbs = stood.clone();
+                    // Whose hands they are: its face and stances keep that name.
+                    a.limbs.called = limbs.called.clone().or(Some(was));
                 }
                 Kind::Beast(b) => {
                     b.dir = b.dir.or(Some(front));

@@ -6090,6 +6090,49 @@ fn from_down_low_it_goes_straight_on() {
 }
 
 #[test]
+fn through_a_door_and_up_the_stairs_with_a_gun() {
+    let scene = include_bytes!("../examples/baskin.glb");
+    let script = include_str!("../examples/baskin.kimilti");
+    let script = script.split("--- hareket ---").nth(1).unwrap();
+    let n = 240;
+    let all = clips(scene, script, n);
+    let k = |p: &str| all[0].2.iter().position(|x| x == p).unwrap();
+    let clip = |name: &str| &all.iter().find(|c| c.0 == name).unwrap().3;
+    // The rifle lies along X at rest, from its stock to its muzzle.
+    let on = |m: &[M4], x: f64| m_point(&m[k("tufek")], [x - 0.9, 0.045, 0.9]);
+    let up = |m: &[M4]| {
+        let d = sub(on(m, 0.52), on(m, -0.4));
+        (d[1] / len(d)).asin().to_degrees()
+    };
+    let raid = clip("baskın");
+    let frame = |t: f64| &raid[(t / 8.0 * n as f64).round() as usize];
+    let door = k("kapi");
+    for (f, m) in raid.iter().enumerate() {
+        let back = m_inverse(&m[door]).unwrap();
+        for i in 0..=20 {
+            let p = m_point(&back, on(m, -0.4 + 0.92 * f64::from(i) / 20.0));
+            let inside = (p[0] - 0.45).abs() < 0.025 && p[1] < 2.0 && (-0.7..0.2).contains(&p[2]);
+            assert!(!inside, "#{f}: in the door at {p:?}");
+        }
+    }
+    // The left hand opens it while the right one keeps the rifle low.
+    // (Both forearms are the same shape.)
+    let hand = |m: &[M4], p: &str| m_point(&m[k(p)], [0.0, 0.88, 0.28]);
+    let m = frame(0.6);
+    let knob = m_point(&m[door], [0.42, 0.95, 0.13]);
+    let left = len(sub(hand(m, "sol_on_kol"), knob));
+    let right = len(sub(hand(m, "sag_on_kol"), knob));
+    assert!(left < 0.05 && right > 0.15, "{left} {right}");
+    assert!(up(m) < -20.0, "{}", up(m));
+    // Level again past the door, along the stairs, and level at the top.
+    assert!(up(frame(2.4)).abs() < 6.0, "{}", up(frame(2.4)));
+    assert!((12.0..32.0).contains(&up(frame(4.5))), "{}", up(frame(4.5)));
+    assert!(up(frame(6.6)).abs() < 6.0, "{}", up(frame(6.6)));
+    let down = up(&clip("merdivenden_in")[n / 2]);
+    assert!((-32.0..-12.0).contains(&down), "{down}");
+}
+
+#[test]
 fn a_gun_does_not_go_through_walls() {
     let scene = include_bytes!("../examples/siper.glb");
     let script = include_str!("../examples/siper.kimilti");

@@ -33,6 +33,7 @@
 - [x] `kimilti convert karakter.fbx -o karakter.glb`: hareket eklemeden çevirir
 - [x] Mixamo karakterleri: `.fbx` model, kaplamaları ve kemikleriyle `.glb` olur
 - [x] Mixamo: `.fbx` dosyasındaki animasyon doğrudan oynar (`oyna "dans.fbx"`)
+- [x] Silahla kapıdan ve merdivenden geçme: boş el kapıyı açar, silah göğse iner; merdivende namlu eğimi izler
 - [x] Silah duvara girmez: namlu yer yokken göğse çekilir, düşen silah nesnenin yanına düşer
 - [x] Siperden, yerden ve koltuktan doğrudan koşma, ölme, siperden sipere geçme
 - [x] Siper: `siper`, `gözetle`, `siperden-ateş` nesnenin boyuna göre; `yat`, `sürün`, `sinsi, alçak`

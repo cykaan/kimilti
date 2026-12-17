@@ -133,6 +133,8 @@ Measured on 14 December 2026, release build, one 2.3 GHz cloud CPU core:
   looks and `siperden-ateş` (`cover-fire`) shoots over it or round its side, then hides again. `yat`, `sürün`
   (`prone`, `crawl`) go flat on the ground. From any of these, or a seat, it runs off or dies without standing up first. A gun never goes
   through a wall: it is drawn in to the chest where there is no room.
+- **Through the door, up the stairs.** With a weapon in hand `aç kapi` (`open door`) uses the free hand and keeps
+  the weapon low; past the door it aims again, and on stairs and ramps it points up or down along them.
 - **Horses and wolves.** Name fore and hind legs in the `figür` line and the same words move a
   beast: `yürü`, `tırıs`, `koş` (walk, trot, gallop), `saldır`, `şahlan`, `ye`, `ulu`, `öl` (bite,
   rear, eat, howl, die). Hooves stay where they land, on ramps and stairs too.
@@ -191,6 +193,8 @@ Measured on 14 December 2026, release build, one 2.3 GHz cloud CPU core:
 ![Slings the rifle and draws a pistol, changes a magazine, draws sword and shield](examples/kusam.gif)
 
 ![Hides behind a crate, shoots over it and round it; goes crouched from it to a wall; is struck down there, and on a seat](examples/siper.gif)
+
+![Opens a door with one hand and the rifle in the other, aims again past it and up the stairs; comes down; pulls a door open with a pistol](examples/baskin.gif)
 
 ![Struck on head, belly and leg; falls on its face and gets up; dies and drops its rifle](examples/vurulma.gif)
 
