@@ -133,6 +133,9 @@ Measured on 14 December 2026, release build, one 2.3 GHz cloud CPU core:
   looks and `siperden-ateş` (`cover-fire`) shoots over it or round its side, then hides again. `yat`, `sürün`
   (`prone`, `crawl`) go flat on the ground. From any of these, or a seat, it runs off or dies without standing up first. A gun never goes
   through a wall: it is drawn in to the chest where there is no room.
+- **Grenade, stock and knife.** `fırlat bomba (6,0,0), kemerden` (`throw grenade ..., from-belt`) gets it from the
+  belt with the free hand and throws it, on the run or from behind cover; `dipçik eda` (`butt eda`) strikes with the
+  gun itself, `bıçakla bicak eda` (`knife bicak eda`) stabs and puts the knife away. Then it aims again.
 - **Through the door, up the stairs.** With a weapon in hand `aç kapi` (`open door`) uses the free hand and keeps
   the weapon low; past the door it aims again, and on stairs and ramps it points up or down along them.
 - **Horses and wolves.** Name fore and hind legs in the `figür` line and the same words move a
@@ -193,6 +196,8 @@ Measured on 14 December 2026, release build, one 2.3 GHz cloud CPU core:
 ![Slings the rifle and draws a pistol, changes a magazine, draws sword and shield](examples/kusam.gif)
 
 ![Hides behind a crate, shoots over it and round it; goes crouched from it to a wall; is struck down there, and on a seat](examples/siper.gif)
+
+![Throws a grenade from behind a crate; strikes with the stock and stabs with a knife; throws on the run](examples/bomba.gif)
 
 ![Opens a door with one hand and the rifle in the other, aims again past it and up the stairs; comes down; pulls a door open with a pistol](examples/baskin.gif)
 

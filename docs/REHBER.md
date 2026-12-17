@@ -455,6 +455,27 @@ masa: ölçekle 1 1.15, 3..4, sek, menteşe=alt
 
   Örnek: `examples/baskin.kimilti`, `examples/baskin.gif`.
 
+  Silah eldeyken bomba, dipçik ve bıçak:
+
+  | Satır | İngilizcesi | Ne yapar |
+  |---|---|---|
+  | `fırlat bomba (6,0,0), kemerden` | `throw bomba (6,0,0), from-belt` | boş eliyle belinden alıp atar |
+  | `dipçik` ya da `dipçik eda` | `butt` | tüfeğin dipçiğiyle, tabancada kabzayla vurur |
+  | `bıçakla bicak` ya da `bıçakla bicak eda` | `knife bicak` | belinden çeker, saplar, yerine koyar |
+  | `tut bicak, kemerden` / `bırak bicak, kemere` | `hold ..., from-belt` / `put-down ..., to-belt` | alır, elinde tutar / geri takar |
+
+  Öbür el bu sırada silahı göğse yakın tutar, iş bitince yine nişan alır. Nesne klibin başından beri belinde asılı durur; silah yoksa sağ eliyle alır. `yürü` ve `koş` sürerken de olur. Siperden atmak için `gözetle` ile aynı zamana yaz; `gözetle` yazmazsan saklandığı yerden yalnızca atarken doğrulur:
+
+  ```
+  klip siperden_bomba
+  govde: duruş tüfek tufek
+  govde: siper sandik, 0..0.8
+  govde: gözetle sandik, 1..3, devam
+  govde: fırlat bomba (4,0,0), kemerden, 1..2.6
+  ```
+
+  `dipçik eda` ve `bıçakla bicak eda` sonuna `vur eda` gibi karşılık alır: `öl`, `savun`, `kafa`. Bombanın elden çıktığı an `extras.kimilti.throws` içindedir (`time`, `thing`); patlamayı oyun ona göre yapar. Örnek: `examples/bomba.kimilti`, `examples/bomba.gif`.
+
   Süre yazılırsa duruşlar birbirine yumuşakça geçer: `adam: duruş tüfek tufek, hazır, 0..0.4` ve altına `adam: duruş tüfek tufek, 0.4..`. Silah klip boyunca eldedir. `ateş 3` silahı her atışta geri teptirir. `savur`, `vur` gibi hareketler kolları kendi süresince alır, sonra duruş geri gelir. Aynı nesne için ayrıca `tut` yazılmaz.
 
   Böyle bir klipten `yön`, `dönüş` ve `geçiş` ile yapılan klipler de silahı tutar. Örnek: `examples/silahli.kimilti`, `examples/silahli.gif`.

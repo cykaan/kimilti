@@ -451,6 +451,10 @@ pub struct Plan {
     pub(crate) info: serde_json::Value,
     /// Blows that land: when, whose, on whom.
     hits: Vec<serde_json::Value>,
+    /// When something leaves a hand, for the engine.
+    throws: Vec<serde_json::Value>,
+    /// Where the stock of a rifle strikes, by the line that says so.
+    butts: Vec<(usize, V3)>,
     /// Things figures have in their hands.
     holds: Vec<Hold>,
     shots: Vec<hold::Shot>,
@@ -1086,6 +1090,8 @@ fn plan_all(glb: &Glb, script: &Script, zup: bool) -> Result<(Plan, Vec<String>)
         info: json!({"loop": script.looped, "speed": 0.0}),
         holds: Vec::new(),
         hits: Vec::new(),
+        throws: Vec::new(),
+        butts: Vec::new(),
         shots: Vec::new(),
         cords: Vec::new(),
         rides: Vec::new(),
@@ -1106,6 +1112,9 @@ fn plan_all(glb: &Glb, script: &Script, zup: bool) -> Result<(Plan, Vec<String>)
     }
     if !plan.hits.is_empty() {
         plan.info["hits"] = std::mem::take(&mut plan.hits).into();
+    }
+    if !plan.throws.is_empty() {
+        plan.info["throws"] = std::mem::take(&mut plan.throws).into();
     }
     Ok((plan, warnings))
 }
@@ -2445,6 +2454,7 @@ fn performer(
         lunge: 1.0,
         much: a.much,
         twist: 0.0,
+        raise: 0.0,
         ride: None,
         span: ACTIONS[a.action].seconds,
         strides: a.strides,

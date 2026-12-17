@@ -110,7 +110,7 @@ pub fn felt_in(action: &str) -> &'static [(usize, f64, f64, f64)] {
         "sendele" => &[(PAIN, 0.0, 0.55, 1.0)],
         // Its eyes stay shut where it lies.
         "ol" => &[(PAIN, 0.0, 0.45, 1.0), (ASLEEP, 0.35, 9.0, 1.0)],
-        "vur" | "tekme" | "savur" | "sapla" | "ittir" | "yere-ser" | "firlat" => {
+        "vur" | "tekme" | "savur" | "sapla" | "ittir" | "yere-ser" | "firlat" | "dipcik" => {
             &[(1, 0.05, 0.8, 0.8)]
         }
         "savun" | "kalkanla-savun" | "kilicla-savun" => &[(1, 0.05, 0.95, 0.5)],
@@ -750,6 +750,36 @@ pub fn targets(names: &[String]) -> Vec<(usize, Chan, f64)> {
         }));
     }
     out
+}
+
+/// The hand (0: the left) that has no weapon in it, for a figure that holds one (`duruş tüfek`).
+pub(crate) fn free_hand(
+    motions: &[crate::lang::Motion],
+    m: &crate::lang::Motion,
+    a: &crate::lang::Act,
+) -> Result<Option<usize>, String> {
+    let same = |o: &crate::lang::Motion, called: &Option<String>| {
+        let mine = a.limbs.called.as_ref();
+        o.node == m.node || mine.is_some_and(|n| called.as_ref() == Some(n) || o.node == *n)
+    };
+    let mut all = motions.iter().filter_map(|o| {
+        let crate::lang::Kind::Face(f) = &o.kind else {
+            return None;
+        };
+        let FaceDoing::Stance(s) = &f.doing else {
+            return None;
+        };
+        let held = matches!(s.doing, Doing::Keep | Doing::Draw) && !s.things.is_empty();
+        // What is drawn stays in hand; a duruş line lasts as long as it says.
+        let until = o.end.filter(|_| s.doing == Doing::Keep).unwrap_or(f64::MAX);
+        let now = o.start <= m.start + 1e-6 && m.start < until;
+        (held && now && same(o, &f.limbs.called)).then_some((s.kind, f.side == Some(0)))
+    });
+    match all.next_back() {
+        Some((3, _)) => Err("both its hands are full; put sword and shield away first".into()),
+        Some((0..=2, left)) => Ok(Some(usize::from(left))),
+        _ => Ok(None),
+    }
 }
 
 #[cfg(test)]

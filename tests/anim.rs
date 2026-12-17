@@ -1550,7 +1550,8 @@ fn every_move_is_smooth_stays_above_the_floor_and_comes_back() {
             && !a.walls
             && !a.covers
             && ![
-                "el-sik", "cak", "kaldir", "sendele", "ok-at", "bin", "binili", "attan-in",
+                "el-sik", "cak", "kaldir", "sendele", "ok-at", "bin", "binili", "attan-in", "tut",
+                "birak", "bicakla",
             ]
             .contains(&a.names[0])
     }) {
@@ -2398,7 +2399,8 @@ fn skeletons_play_the_moves() {
             && !a.walls
             && !a.covers
             && ![
-                "el-sik", "cak", "kaldir", "sendele", "ok-at", "bin", "binili", "attan-in",
+                "el-sik", "cak", "kaldir", "sendele", "ok-at", "bin", "binili", "attan-in", "tut",
+                "birak", "bicakla",
             ]
             .contains(&a.names[0])
     }) {
@@ -6130,6 +6132,88 @@ fn through_a_door_and_up_the_stairs_with_a_gun() {
     assert!(up(frame(6.6)).abs() < 6.0, "{}", up(frame(6.6)));
     let down = up(&clip("merdivenden_in")[n / 2]);
     assert!((-32.0..-12.0).contains(&down), "{down}");
+}
+
+#[test]
+fn throws_and_strikes_with_a_weapon_in_hand() {
+    let scene = include_bytes!("../examples/bomba.glb");
+    let script = include_str!("../examples/bomba.kimilti");
+    let script = script.split("--- hareket ---").nth(1).unwrap();
+    let n = 400;
+    let all = clips(scene, script, n);
+    let k = |p: &str| all[0].2.iter().position(|x| x == p).unwrap();
+    let clip = |name: &str| all.iter().find(|c| c.0 == name).unwrap();
+    let (bomb, knife, rifle) = (k("bomba"), k("bicak"), k("tufek"));
+    let hip = |m: &[M4]| m_point(&m[k("govde")], [0.0, 0.95, 0.0]);
+    let ball = |m: &[M4]| m_point(&m[bomb], [0.2, 0.05, -1.4]);
+    // On the belt till it is taken, over the crate, and down where it was told to.
+    let (_, info, _, frames) = clip("siperden_bomba");
+    let at = |t: f64| (t / 4.2 * n as f64).round() as usize;
+    for m in &frames[..at(2.2)] {
+        let d = len(sub(ball(m), hip(m)));
+        assert!(d < 0.45, "{d}");
+    }
+    let throw = &info["throws"][0];
+    assert_eq!(throw["thing"], "bomba");
+    let leaves = throw["time"].as_f64().unwrap();
+    assert!((2.9..3.4).contains(&leaves), "{leaves}");
+    for m in &frames[at(leaves)..] {
+        let p = ball(m);
+        let inside = (p[0] + 2.85).abs() < 0.25 && p[2].abs() < 0.6 && p[1] < 0.95;
+        assert!(!inside, "in the crate: {p:?}");
+    }
+    let end = ball(&frames[n]);
+    assert!(
+        (end[0] + 5.6).abs() < 0.15 && (end[1] - 0.05).abs() < 0.02,
+        "{end:?}"
+    );
+    // The rifle stays with the figure all along.
+    let far = |m: &[M4]| len(sub(m_point(&m[rifle], [-1.0, 0.04, 0.9]), hip(m)));
+    assert!(frames.iter().all(|m| far(m) < 0.9));
+    // The stock lands on the other one's head or neck, when the file says.
+    let (_, info, _, frames) = clip("dipçik_bıçak");
+    let seconds = info["hits"][1]["time"].as_f64().unwrap();
+    assert_eq!(info["hits"][0]["move"], "butt");
+    let hit = info["hits"][0]["time"].as_f64().unwrap();
+    let whole = 3.995;
+    let m = &frames[(hit / whole * n as f64).round() as usize];
+    let stock = m_point(&m[rifle], [-1.31, 0.02, 0.9]);
+    let head = m_point(&m[k("kafa2")], [0.0, 1.74, 0.0]); // one shape for both
+    assert!(len(sub(stock, head)) < 0.36, "{stock:?} {head:?}");
+    // The knife gets to its body, and back to the belt.
+    let point = |m: &[M4]| m_point(&m[knife], [-0.12, 0.015, -1.4]);
+    let m = &frames[(seconds / whole * n as f64).round() as usize];
+    let chest = m_point(&m[k("govde2")], [0.82, 1.2, 0.0]);
+    assert!(len(sub(point(m), chest)) < 0.25, "{:?} {chest:?}", point(m));
+    let (a, b) = (&frames[0], &frames[n]);
+    let rest = |m: &[M4]| sub(point(m), hip(m));
+    assert!(len(sub(rest(a), rest(b))) < 0.02);
+}
+
+#[test]
+fn a_thing_from_the_belt_needs_a_free_hand() {
+    let scene = include_bytes!("../examples/bomba.glb");
+    let script = include_str!("../examples/bomba.kimilti");
+    let script = script.split("--- hareket ---").nth(1).unwrap();
+    let head: Vec<&str> = script.lines().filter(|l| l.starts_with("figür")).collect();
+    let head = head.join("\n");
+    let error = |lines: &str| {
+        let src = format!("{head}\nklip a\n{lines}");
+        animate(scene, &src, &Options::default()).err().unwrap()
+    };
+    let e = error("govde: duruş tüfek tufek, sol\ngovde: fırlat bomba, kemerden, sol");
+    assert!(e.contains("line 5") && e.contains("left hand"), "{e}");
+    let e = error("govde: duruş kılıç-kalkan bicak sandik\ngovde: bıçakla bomba");
+    assert!(e.contains("both its hands"), "{e}");
+    assert!(error("govde: bıçakla").contains("name of a thing"));
+    // In English, and the same.
+    let one = |lines: &str| {
+        let src = format!("{head}\nklip a\n{lines}");
+        animate(scene, &src, &Options::default()).unwrap().glb
+    };
+    let tr = "govde: duruş tüfek tufek\ngovde: fırlat bomba (2,0,0), kemerden, 0..1.4";
+    let en = "govde: stance rifle tufek\ngovde: throw bomba (2,0,0), from-belt, 0..1.4";
+    assert_eq!(one(tr), one(en));
 }
 
 #[test]

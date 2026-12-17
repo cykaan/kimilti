@@ -1,0 +1,55 @@
+zemin = box(12, 7, 0.1) | mat("zemin", color=(0.78, 0.78, 0.74)) | move(-1.5, 0, -0.05)
+govde = box(0.26, 0.42, 0.66) | mat("yesil", color=(0.2, 0.55, 0.35)) | move(0, 0, 1.2)
+kafa = sphere(0.18) | mat("ten", color=(0.85, 0.68, 0.55)) | move(0, 0, 1.74)
+sol_uyluk = box(0.17, 0.17, 0.45) | mat("koyu", color=(0.2, 0.22, 0.26)) | move(0, 0.12, 0.645)
+sag_uyluk = box(0.17, 0.17, 0.45) | mat("koyu", color=(0.2, 0.22, 0.26)) | move(0, -0.12, 0.645)
+sol_baldir = box(0.15, 0.15, 0.42) | mat("gri", color=(0.6, 0.62, 0.66)) | move(0, 0.12, 0.21)
+sag_baldir = box(0.15, 0.15, 0.42) | mat("gri", color=(0.6, 0.62, 0.66)) | move(0, -0.12, 0.21)
+sol_kol = box(0.12, 0.12, 0.33) | mat("yesil", color=(0.2, 0.55, 0.35)) | move(0, 0.28, 1.365)
+sag_kol = box(0.12, 0.12, 0.33) | mat("yesil", color=(0.2, 0.55, 0.35)) | move(0, -0.28, 1.365)
+sol_on_kol = box(0.1, 0.1, 0.32) | mat("ten", color=(0.85, 0.68, 0.55)) | move(0, 0.28, 1.04)
+sag_on_kol = box(0.1, 0.1, 0.32) | mat("ten", color=(0.85, 0.68, 0.55)) | move(0, -0.28, 1.04)
+govde2 = box(0.26, 0.42, 0.66) | mat("yesil", color=(0.25, 0.35, 0.65)) | move(0.95, -0, 1.2)
+kafa2 = sphere(0.18) | mat("ten", color=(0.85, 0.68, 0.55)) | move(0.95, -0, 1.74)
+sol_uyluk2 = box(0.17, 0.17, 0.45) | mat("koyu", color=(0.2, 0.22, 0.26)) | move(0.95, -0.12, 0.645)
+sag_uyluk2 = box(0.17, 0.17, 0.45) | mat("koyu", color=(0.2, 0.22, 0.26)) | move(0.95, 0.12, 0.645)
+sol_baldir2 = box(0.15, 0.15, 0.42) | mat("gri", color=(0.6, 0.62, 0.66)) | move(0.95, -0.12, 0.21)
+sag_baldir2 = box(0.15, 0.15, 0.42) | mat("gri", color=(0.6, 0.62, 0.66)) | move(0.95, 0.12, 0.21)
+sol_kol2 = box(0.12, 0.12, 0.33) | mat("yesil", color=(0.25, 0.35, 0.65)) | move(0.95, -0.28, 1.365)
+sag_kol2 = box(0.12, 0.12, 0.33) | mat("yesil", color=(0.25, 0.35, 0.65)) | move(0.95, 0.28, 1.365)
+sol_on_kol2 = box(0.1, 0.1, 0.32) | mat("ten", color=(0.85, 0.68, 0.55)) | move(0.95, -0.28, 1.04)
+sag_on_kol2 = box(0.1, 0.1, 0.32) | mat("ten", color=(0.85, 0.68, 0.55)) | move(0.95, 0.28, 1.04)
+tufek = box(0.34, 0.045, 0.08) | add(box(0.26, 0.04, 0.07), at=(-0.28, 0, -0.03)) | add(box(0.36, 0.022, 0.022), at=(0.34, 0, 0.015)) | add(box(0.045, 0.03, 0.14), at=(0.06, 0, -0.1)) | add(box(0.035, 0.03, 0.09), at=(-0.12, 0, -0.07)) | mat("demir", color=(0.16, 0.17, 0.2)) | move(-0.9, -0.9, 0.03)
+silah = box(0.2, 0.03, 0.045) | add(box(0.045, 0.028, 0.11), at=(-0.07, 0, -0.07)) | mat("demir2", color=(0.16, 0.17, 0.2)) | move(-0.5, -0.9, 0.2)
+bicak = box(0.17, 0.008, 0.028) | add(box(0.1, 0.022, 0.026), at=(-0.13, 0, 0)) | mat("celik", color=(0.8, 0.84, 0.9)) | move(-0.2, 1.4, 0.015)
+bomba = sphere(0.05) | mat("haki", color=(0.22, 0.36, 0.14)) | move(0.2, 1.4, 0.05)
+sandik = box(0.5, 1.2, 0.95) | mat("tahta", color=(0.6, 0.42, 0.25)) | move(-2.85, 0, 0.475)
+camera("yandan", at=(0.6, -4.8, 1.8), target=(0.5, 0, 0.95), fov=34)
+camera("soldan", at=(0.9, 4.8, 1.8), target=(0.5, 0, 0.95), fov=34)
+camera("siperde", at=(-2.6, 9, 3), target=(-2.6, 0, 0.75), fov=38)
+
+--- hareket ---
+# Silah eldeyken boş elle bomba ve bıçak, silahın kendisiyle dipçik. `kemerden` nesneyi belden alır.
+figür govde: bacaklar=sol_uyluk sag_uyluk, dizler=sol_baldir sag_baldir, kollar=sol_kol sag_kol, dirsekler=sol_on_kol sag_on_kol, kafa=kafa
+figür govde2: bacaklar=sol_uyluk2 sag_uyluk2, dizler=sol_baldir2 sag_baldir2, kollar=sol_kol2 sag_kol2, dirsekler=sol_on_kol2 sag_on_kol2, kafa=kafa2
+
+klip siperden_bomba
+govde: duruş tüfek tufek
+govde: koş (-2,0,0), 0..1.1
+govde: siper sandik, 1.1..1.9, devam
+govde: gözetle sandik, 2.2..4.2, devam
+govde: fırlat bomba (-3.6,0.3,0), kemerden, 2.2..3.8
+
+klip dipçik_bıçak
+govde: duruş tüfek tufek, hazır
+govde: dipçik govde2, 0.3..1.05
+govde: bıçakla bicak govde2, öl, 1.6..3.6
+
+klip tabancayla
+govde: duruş tabanca silah
+govde: dipçik govde2, kafa, 0.3..1.05
+
+klip koşarken_bomba
+govde: duruş tüfek tufek
+govde: koş (-4.4,2.6,0), 0..2.4
+govde: fırlat bomba (-4,2.4,0), kemerden, 0.4..2

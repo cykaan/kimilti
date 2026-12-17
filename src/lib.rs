@@ -696,6 +696,10 @@ game character (one word each; each has its own length, a..b or a length changes
        given more time (a..b) these two, savun, çömel, otur, kucakla and iç hold the pose for longer
   evet|yes (nods)   hayır|no   omuz-silk|shrug   anlat|explain [times] (hands of one who talks)
   kullan|use (a door, a switch)   fırlat|throw   iç|drink   kutla|cheer   kucakla|carry
+  fırlat|throw THING (dx,dy,dz), kemerden|from-belt   the hand without the weapon gets it from the belt and
+       throws it, over a walk or from behind cover; extras.kimilti.throws says when it leaves the hand
+  dipçik|butt [OTHER]   with the stock of the rifle (or the pistol) in hand by a duruş line
+  bıçakla|knife KNIFE [OTHER]   from the belt, a stab, and back. tut THING, kemerden   bırak THING, kemere|to-belt
   otur|sit [, yükseklik=0.45] (down onto a seat that high behind it, and stays; 0: cross-legged
        on the ground)   otur, döngü|loop (sits and breathes)   kalk|stand-up [, yükseklik=0.45]
        otur ends as the seated loop and kalk begin, kalk ends as bekle begins
