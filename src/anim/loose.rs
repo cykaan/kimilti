@@ -772,12 +772,12 @@ fn named_end(name: &str) -> bool {
     let words = rig::words(name);
     words
         .iter()
-        .any(|w| ["end", "tip", "uc"].contains(&w.as_str()))
+        .any(|w| ["end", "tip", "uc"].contains(&crate::lang::fold(w).as_str()))
 }
 
 #[cfg(test)]
 mod tests {
-    use super::usual;
+    use super::{named_end, usual};
 
     #[test]
     fn what_swings_is_told_by_whole_words() {
@@ -793,6 +793,7 @@ mod tests {
         ] {
             assert!(usual(n).is_some(), "{n}");
         }
+        assert!(named_end("kuyruk_uç") && named_end("Hair3_end") && !named_end("Hair3"));
         for n in [
             "Chair_root",
             "Detail",
