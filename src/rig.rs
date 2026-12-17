@@ -238,7 +238,27 @@ pub(crate) fn find(
     nodes: &[Node],
     (which, of): (usize, usize),
 ) -> Result<(String, Limbs), String> {
+    find_among(glb, nodes, joints(glb, nodes.len()), (which, of))
+}
+
+/// The same in a file to borrow a clip from, which may hold a skeleton with no skin on it.
+pub(crate) fn find_lender(glb: &Glb, nodes: &[Node]) -> Result<(String, Limbs), String> {
     let mut bone = joints(glb, nodes.len());
+    if !bone.contains(&true) {
+        bone = nodes.iter().map(|n| n.mesh.is_none()).collect();
+    }
+    let all = skeletons(nodes, &bone);
+    let big = |g: &&Vec<bool>| g.iter().filter(|b| **b).count() > 5;
+    let many = all.iter().filter(big).count();
+    find_among(glb, nodes, bone, (0, many.max(1)))
+}
+
+fn find_among(
+    glb: &Glb,
+    nodes: &[Node],
+    mut bone: Vec<bool>,
+    (which, of): (usize, usize),
+) -> Result<(String, Limbs), String> {
     if of > 1 {
         // Odds and ends with a few bones are not figures.
         let mut all = skeletons(nodes, &bone);
@@ -803,15 +823,7 @@ pub(crate) fn stand_in(glb: &mut Glb, script: &mut Script, zup: bool) -> Result<
                 let (l, r) = (place(find(&limbs.legs[0])?), place(find(&limbs.legs[1])?));
                 cross([0.0, 1.0, 0.0], sub(r, l))
             };
-            let v = norm([v[0], 0.0, v[2]]);
-            // A model a hair off its axis is meant to be on it.
-            let near = [
-                [1.0, 0.0, 0.0],
-                [-1.0, 0.0, 0.0],
-                [0.0, 0.0, 1.0],
-                [0.0, 0.0, -1.0],
-            ];
-            near.into_iter().find(|n| dot(*n, v) > 0.98).unwrap_or(v)
+            towards(v)
         };
         // Boxes round the flesh each part carries: its own bone's and that of all below it.
         let part_of = |mut i: usize| loop {
@@ -919,6 +931,9 @@ pub(crate) fn stand_in(glb: &mut Glb, script: &mut Script, zup: bool) -> Result<
                 f.dir = f.dir.or(Some(front));
                 continue; // its face and fingers are its own, with no stand-in
             }
+            if matches!(m.kind, Kind::Play(_)) {
+                continue; // and so is what it plays from another model
+            }
             m.node.clone_from(&new);
             match &mut m.kind {
                 Kind::Walk(w) => {
@@ -944,6 +959,58 @@ pub(crate) fn stand_in(glb: &mut Glb, script: &mut Script, zup: bool) -> Result<
         }
     }
     Ok(links)
+}
+
+/// The hand or foot below a limb, its toes, and whether it is kept apart from the limb.
+pub(crate) fn limb_end(
+    nodes: &[Node],
+    upper: usize,
+    last: usize,
+    leg: bool,
+) -> (Option<usize>, Option<usize>, bool) {
+    let kid = |i: usize, what: &[&str]| {
+        let kids = (0..nodes.len()).filter(|&c| nodes[c].parent == Some(i));
+        let kids = kids.filter(|&c| nodes[c].mesh.is_none());
+        let named = |c: &usize| {
+            words(&nodes[*c].name)
+                .iter()
+                .any(|w| what.contains(&w.as_str()))
+        };
+        let all: Vec<usize> = kids.collect();
+        (all.iter().copied().find(named), all.first().copied())
+    };
+    let (named, first) = kid(last, FEET);
+    // Twist bones are no hands.
+    let first = first.filter(|&i| !helper(&words(&nodes[i].name)));
+    let mut apart = false;
+    let mut end = named;
+    if leg && end.is_none() {
+        let s = side(&words(&nodes[upper].name));
+        let other = (0..nodes.len()).find(|&i| {
+            let words = words(&nodes[i].name);
+            let foot = words.iter().any(|w| w == "foot" || w == "ankle");
+            foot && nodes[i].mesh.is_none() && side(&words) == s && !helper(&words)
+        });
+        apart = other.is_some();
+        end = other;
+    }
+    let end = end.or(first);
+    let toe = end
+        .filter(|_| leg)
+        .and_then(|e| kid(e, &["toe", "toes", "ball", "parmak"]).0);
+    (end, toe, apart)
+}
+
+/// A direction on the ground; one a hair off an axis is meant to be on it.
+pub(crate) fn towards(v: V3) -> V3 {
+    let v = norm([v[0], 0.0, v[2]]);
+    let near = [
+        [1.0, 0.0, 0.0],
+        [-1.0, 0.0, 0.0],
+        [0.0, 0.0, 1.0],
+        [0.0, 0.0, -1.0],
+    ];
+    near.into_iter().find(|n| dot(*n, v) > 0.98).unwrap_or(v)
 }
 
 /// Names of the fingers, the index first and the thumb last.

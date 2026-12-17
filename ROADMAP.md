@@ -30,6 +30,7 @@
 - [x] Günlük hareketler: `otur`, `kucakla`, `kullan`, `it`, `çek`, `sinsi`, `fırlat`, `iç`, `kutla`, `doğrul`
 - [x] Oturma: `otur`, `otur, döngü` (nefes), `kalk`; istenen yükseklikte ya da yerde bağdaş; `bekle` ile uç uca bağlanır
 - [x] Klip bilgisi `.glb` içinde: döngü mü, ayakların hızı, önü, adım süresi, oturma yüksekliği (`extras.kimilti`)
+- [x] Animasyon taşıma: `oyna "dans.glb"` ile başka modelin animasyonunu oynama
 - [x] Sıkıştırılmış modeller: meshopt ve küçültülmüş sayılar (`KHR_mesh_quantization`) okunurken açılır
 - [x] Gerçek renkli önizleme: kaplamalar, yumuşak gölge, pürüzsüz kenarlar, resme göre seçilen 255 renk
 - [x] Sarkan parçalar: `sarkan` ile pelerin, saç, kuyruk, kulak, bayrak; rüzgâr

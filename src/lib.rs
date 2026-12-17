@@ -53,6 +53,8 @@ pub struct Options {
     /// A song's beat and length (`--muzik`): times can count its beats (`8v`), and clips with
     /// no süre last as long as the song.
     pub song: Option<beat::Song>,
+    /// Other models whose clips the script plays (`oyna`), by the names it gives them (see `files`).
+    pub files: Vec<(String, Vec<u8>)>,
 }
 
 impl Default for Options {
@@ -66,6 +68,7 @@ impl Default for Options {
             camera: None,
             clip: None,
             song: None,
+            files: Vec::new(),
         }
     }
 }
@@ -171,6 +174,7 @@ pub fn animate(glb_bytes: &[u8], script_src: &str, opts: &Options) -> Result<Out
     }
     // Figures that are skeletons play their moves through a stand-in (in a copy to plan with).
     let mut stage = glb.clone();
+    let lent = anim::borrow::lend(&mut script, &opts.files)?;
     let links = rig::stand_in(&mut stage, &mut script, zup)?;
     let script = script;
     // Clips: the default one (lines before any `klip`) unless it is empty and named clips exist.
@@ -229,6 +233,7 @@ pub fn animate(glb_bytes: &[u8], script_src: &str, opts: &Options) -> Result<Out
             }
         })?;
         plan.follow(links.clone());
+        plan.add_borrowed(&glb, clip, &script.figures, &lent)?;
         let in_clip = |e: String| match clips.len() {
             1 => e,
             _ => format!("clip '{name}': {e}"),
@@ -429,6 +434,17 @@ fn follow_energy(
         }
     }
     Ok(out)
+}
+
+/// The files a script plays clips from (`oyna "dans.glb"`); whoever runs it reads them.
+pub fn files(script: &str, song: Option<beat::Tempo>) -> Vec<String> {
+    let script = lang::parse_with(script, song);
+    script.map_or(Vec::new(), |s| anim::borrow::files(&s))
+}
+
+/// The clips in a `.glb`, each with its length in seconds.
+pub fn clips(glb_bytes: &[u8]) -> Vec<(String, f64)> {
+    glb::Glb::parse(glb_bytes).map_or(Vec::new(), |g| anim::borrow::clip_names(&g))
 }
 
 /// Node names of a `.glb`, the names a script can move.

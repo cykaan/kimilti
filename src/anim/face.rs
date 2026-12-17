@@ -763,7 +763,7 @@ impl Plan {
     }
 
     /// Finds the finger bones of a figure, once.
-    fn finger_nodes(&mut self, body: usize, stand: Option<usize>) {
+    pub(super) fn finger_nodes(&mut self, body: usize, stand: Option<usize>) {
         if self.faces.hands.iter().any(|h| h.body == body) {
             return;
         }

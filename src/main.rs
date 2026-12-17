@@ -118,15 +118,20 @@ fn run(args: &[String]) -> Result<(), Fail> {
             let bytes = read_input(path).map_err(fail)?;
             let names = kimilti::node_names(&bytes).map_err(fail)?;
             let skeleton = kimilti::skeleton(&bytes);
+            let clips = kimilti::clips(&bytes);
             if json {
                 println!(
                     "{}",
-                    serde_json::json!({"ok": true, "nodes": names, "skeleton": skeleton})
+                    serde_json::json!({"ok": true, "nodes": names, "skeleton": skeleton,
+                        "clips": clips.iter().map(|(n, d)| serde_json::json!({"name": n, "duration": d})).collect::<Vec<_>>()})
                 );
             } else {
                 println!("{}", names.join("\n"));
                 if let Some(s) = skeleton {
                     eprintln!("# {s}");
+                }
+                for (n, d) in &clips {
+                    eprintln!("# a clip of {d:.1} s: \"{n}\"");
                 }
             }
             Ok(())
@@ -191,6 +196,8 @@ fn run(args: &[String]) -> Result<(), Fail> {
                     s => pos.push(s.to_string()),
                 }
             }
+            // Where the script is: files it names are beside it.
+            let home = pos.last().map(std::path::PathBuf::from);
             let (glb, src) = if build {
                 let (model, motion, dir) = match pos.as_slice() {
                     [one] => {
@@ -245,6 +252,17 @@ fn run(args: &[String]) -> Result<(), Fail> {
             }
             if gif_path.is_some() {
                 opts.gif = Some((gif_fps, gif_size));
+            }
+            for name in kimilti::files(&src, opts.song.as_ref().map(|s| s.tempo)) {
+                let beside = home
+                    .as_deref()
+                    .and_then(|h| h.parent())
+                    .map(|d| d.join(&name));
+                let path = beside
+                    .filter(|p| p.is_file())
+                    .unwrap_or_else(|| name.clone().into());
+                let bytes = read_input(&path.to_string_lossy()).map_err(fail)?;
+                opts.files.push((name, bytes));
             }
             let t0 = std::time::Instant::now();
             let res = kimilti::animate(&glb, &src, &opts).map_err(fail)?;

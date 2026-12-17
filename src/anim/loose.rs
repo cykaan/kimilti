@@ -75,6 +75,8 @@ struct Rod {
 
 /// A box of the figure's body to stay out of, as its node sees it.
 struct Solid {
+    /// From the scene to its own axes at rest, for a bone; its box is then as the scene has it.
+    still: M4,
     node: usize,
     lo: V3,
     hi: V3,
@@ -400,7 +402,22 @@ impl Plan {
                 let Some((lo, hi)) = own else { continue };
                 let (a, b) = box_through(&rest_world(&self.nodes, i), (lo, hi));
                 tall = (tall.0.min(a[1]), tall.1.max(b[1]));
-                out.push(Solid { node: i, lo, hi });
+                out.push(Solid {
+                    still: M_ID,
+                    node: i,
+                    lo,
+                    hi,
+                });
+            }
+            for (i, (lo, hi)) in self.borrowed_trunks(body, flesh) {
+                tall = (tall.0.min(lo[1]), tall.1.max(hi[1]));
+                let still = m_inverse(&world[i]).unwrap_or(M_ID);
+                out.push(Solid {
+                    still,
+                    node: i,
+                    lo,
+                    hi,
+                });
             }
         }
         let unit = (tall.1 - tall.0) / 1.75;
@@ -437,16 +454,30 @@ impl Plan {
                 mine.push(m_point(&stance, *p));
             }
         }
-        if mine.len() < 8 {
-            return None;
+        most_of(&mine)
+    }
+
+    /// The same for the bones of a figure that plays a borrowed clip, in the scene at rest.
+    fn borrowed_trunks(&self, body: usize, flesh: &[(usize, V3)]) -> Vec<(usize, (V3, V3))> {
+        let Some((all, solid)) = self.borrower(body) else {
+            return Vec::new();
+        };
+        let mut mine: Vec<Vec<V3>> = vec![Vec::new(); solid.len()];
+        for (b, p) in flesh {
+            let mut i = *b;
+            let swings = usual(&self.nodes[i].name).is_some();
+            while !all.contains(&i) {
+                let Some(up) = self.nodes[i].parent else {
+                    break;
+                };
+                i = up;
+            }
+            if let Some(k) = solid.iter().position(|s| *s == i).filter(|_| !swings) {
+                mine[k].push(*p);
+            }
         }
-        let edges = [0, 1, 2].map(|k| {
-            let mut all: Vec<f64> = mine.iter().map(|p| p[k]).collect();
-            all.sort_by(f64::total_cmp);
-            let n = (all.len() - 1) as f64;
-            (all[(0.08 * n) as usize], all[(0.92 * n) as usize])
-        });
-        Some((edges.map(|e| e.0), edges.map(|e| e.1)))
+        let boxes = solid.into_iter().zip(&mine);
+        boxes.filter_map(|(i, m)| Some((i, most_of(m)?))).collect()
     }
 
     fn swing_all(&mut self, rods: Vec<Rod>, solids: Vec<Solid>, unit: f64, looped: bool) {
@@ -514,7 +545,7 @@ impl Plan {
             .map(|k| {
                 solids
                     .iter()
-                    .map(|s| self.world_of(s.node, time(k)))
+                    .map(|s| m_mul(&self.world_of(s.node, time(k)), &s.still))
                     .collect()
             })
             .collect();
@@ -773,6 +804,20 @@ fn named_end(name: &str) -> bool {
     words
         .iter()
         .any(|w| ["end", "tip", "uc"].contains(&crate::lang::fold(w).as_str()))
+}
+
+/// A box round most of these points.
+fn most_of(points: &[V3]) -> Option<(V3, V3)> {
+    if points.len() < 8 {
+        return None;
+    }
+    let edges = [0, 1, 2].map(|k| {
+        let mut all: Vec<f64> = points.iter().map(|p| p[k]).collect();
+        all.sort_by(f64::total_cmp);
+        let n = (all.len() - 1) as f64;
+        (all[(0.08 * n) as usize], all[(0.92 * n) as usize])
+    });
+    Some((edges.map(|e| e.0), edges.map(|e| e.1)))
 }
 
 #[cfg(test)]

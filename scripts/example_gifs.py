@@ -40,6 +40,10 @@ ONE = {
 # Several side by side: how many in a row, size, frames (0: as long as the longest), and each
 # one's clip, label, camera; "+" before the clip plays it again and again.
 MANY = {
+    "aktar": (3, 266, 0, [
+        ("+selamla", 'oyna "iskelet.glb" "selamla"', "capraz"),
+        ("+koş", 'oyna ... "koş", yerinde', "capraz"),
+        ("+yuvarlan", 'oyna ... "yuvarlan"', "yandan")]),
     "asili": (3, 266, 0, [
         ("duvar", "asıl, yanla duvar, çık", "duvardan"), ("ip", "tırman ip, in ip", "ipten")]),
     "bakis": (3, 266, 0, [

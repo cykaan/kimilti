@@ -286,6 +286,31 @@ masa: ölçekle 1 1.15, 3..4, sek, menteşe=alt
   kımıltı kemikleri adlarından bulur (`LeftUpLeg`, `thigh.L`, `calf_l`, `sol_ust_bacak` gibi) ve bütün karakter hareketleri çalışır; dört ayak üstünde duran iskeletlerde dört ayaklı hareketler. Model hangi duruşta yapılmış olursa olsun (kollar iki yana açık da olsa) kollar yana iner, yüzü baktığı yöne gider, basan ayak düz durur ve kaymaz. Dosyaya yalnızca kemiklerin dönüşü yazılır, modelin kendisi ve varsa eski animasyonları değişmez.
 
   `kimilti nodes model.glb` iskeletin tanınıp tanınmadığını söyler. Adlardan anlaşılmıyorsa parçalı figürdeki gibi kendin yazarsın: `figür kalca: bacaklar=.. .., dizler=.. .., kollar=.. .., dirsekler=.. .., kafa=..`. İçinde iki nokta olan adlar tırnağa alınır: `"mixamorig:Head": döndür y 20`. Elle `kemik` ve `deri` ile kurulan iskeletlerde de çalışır. Örnek: `examples/iskelet.kimilti`, `examples/iskelet.gif`.
+- Başka modelin animasyonunu oynatma: elindeki bir `.glb` dosyasındaki animasyonu (Mixamo'dan bir dans, başka bir karakterin koşusu) senin figürün oynar. Kemik adları, boyları ve duruşları ayrı olabilir.
+
+  ```text
+  figür adam: otomatik
+
+  klip dans
+  adam: oyna "dans.glb"
+
+  klip koş, döngü
+  adam: oyna "asker.glb" "Run", yerinde
+  ```
+
+  Dosya, hareket dosyasının yanında aranır. İçinde birden çok animasyon varsa adını yaz; `kimilti nodes dans.glb` adlarını ve sürelerini gösterir. Seçenekler:
+
+  | Türkçe | English | Ne yapar |
+  | --- | --- | --- |
+  | `kes=1..4` | `cut=1..4` | animasyonun yalnız bu saniyelerini oynatır |
+  | `hız=1.2` | `speed=1.2` | daha hızlı ya da yavaş |
+  | `yerinde` | `in-place` | yol almaz; karakteri oyun motoru taşıyacaksa. Hızı `extras.kimilti.speed` alanına yazılır |
+  | `tekrar=3` | `repeat=3` | art arda; yol alan animasyon kaldığı yerden sürer |
+  | `0..2` | `0..2` | animasyonu bu aralığa sığdırır |
+
+  Gövde bacak boyu kadar yol alır, ayaklar kaynaktaki gibi yere basar ve ek olarak kaymaz. İki modelde de parmak kemiği varsa parmaklar da oynar. Yüz, el ve `sarkan` satırları aynı klibe eklenebilir; figürün öteki hareketlerini ayrı klibe yaz. Parçalı figürlerde de çalışır. `klip ..., döngü` içinde başı ile sonu tutmayan animasyonun son anları başına bağlanır.
+
+  Kaynak `.glb` olmalı: Mixamo `.fbx` verir, onu önce Blender'da açıp glTF olarak kaydet. Yalnız iki ayaklı figürler içindir. Animasyonun kullanım hakkına dikkat et: başkasının animasyonu taşınınca senin olmaz. Örnek: `examples/aktar.kimilti`, `examples/aktar.gif`.
 - Yüz ve eller: figür ne yapıyorsa yapsın, yanına ayrı satırlarla eklenir.
 
   ```text
@@ -383,7 +408,7 @@ masa: ölçekle 1 1.15, 3..4, sek, menteşe=alt
 - Esnek deri: tek parça bir gövde kemiklerle bükülür. `kemik ust_kol (0,0,1.1) (1.35,0,1.1)`, `kemik on_kol (1.35,0,1.1) (2.7,0,1.1) -> ust_kol`, `deri kol: ust_kol on_kol` — ağırlıklar otomatik hesaplanır, kol dirsekten kıvrılır. Örnek: `examples/kol.kpr`, `examples/kol.gif`.
 - Kamera: sculta-tr'nin `camera(...)` ile koyduğu kameralar da hareket ettirilebilir; `kam: bak araba` ile hep bir nesneye (ya da noktaya) bakar. `--camera kam` önizlemeyi o kameranın gözünden çizer. Örnek: `examples/pist_kamera.kpr`, `examples/pist_kamera.gif`.
 - Hareketli GIF önizleme (`--gif`, `--gif-fps`, `--gif-size`): döngüde oynar, telefonda da açılır. Hem GIF hem PNG modeli kendi renkleriyle gösterir: kaplama resimleri (PNG, JPEG), nokta renkleri, saydamlık. WebP ve KTX2 kaplamalar önizlemede görünmez, program bunu uyarıyla söyler; `.glb` içinde yerlerinde dururlar. Örnekler: `examples/oda.gif`, `examples/pist.gif`.
-- Aynı girdi her zaman aynı baytları verir. Örnek sahne ~17 ms; program ~2,3 MB.
+- Aynı girdi her zaman aynı baytları verir. Örnek sahne ~17 ms; program ~2,5 MB.
 
 Yol örneği: `examples/pist.sculta` + `examples/pist.kpr` (pistte dönen araba, dalgalı rotada uçan kuş). Yol haritası: [ROADMAP.md](../ROADMAP.md).
 
