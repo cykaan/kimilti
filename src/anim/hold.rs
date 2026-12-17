@@ -270,6 +270,26 @@ impl Plan {
         m_mul(&self.world_of(body, t), &back)
     }
 
+    /// Gives the move on a line of the script another performance.
+    fn recast(&mut self, line: usize, who: &Performer) {
+        let who = Arc::new(Show::Person(who.clone()));
+        for (_, tr) in &mut self.tracks {
+            for seg in tr.moves.iter_mut().chain(&mut tr.rots).chain(&mut tr.over) {
+                if seg.line != line {
+                    continue;
+                }
+                if seg.performer.is_some() {
+                    seg.performer = Some(who.clone());
+                }
+                if let Some(b) = &seg.body {
+                    let mut b = Seg::clone(b);
+                    b.performer = Some(who.clone());
+                    seg.body = Some(Arc::new(b));
+                }
+            }
+        }
+    }
+
     /// Where a held thing is in the scene, from the moment it is first taken.
     pub(super) fn held_at(&self, ni: usize, t: f64) -> Option<M4> {
         let mut all = self.holds.iter().rev().filter(|h| h.object == ni);

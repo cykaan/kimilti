@@ -70,6 +70,8 @@ pub struct Action {
     pub reaches: bool,
     /// Gets over a wall, or up onto it.
     pub walls: bool,
+    /// Starts at full speed and slows down.
+    slides: bool,
     keys: &'static [Key],
 }
 
@@ -110,6 +112,7 @@ const STILL: Action = Action {
     sits: false,
     reaches: false,
     walls: false,
+    slides: false,
     keys: &[],
 };
 
@@ -519,6 +522,53 @@ pub const ACTIONS: &[Action] = &[
                     (l(SWING), 12.0),
                     (r(ELBOW), 14.0),
                     (l(ELBOW), 14.0),
+                ],
+            ),
+            (1.0, &[]),
+        ],
+        ..STILL
+    },
+    Action {
+        // Down on one hip, feet first, and up again.
+        names: &["kay", "slide"],
+        seconds: 1.1,
+        travel: Some(3.2),
+        slides: true,
+        keys: &[
+            (
+                0.22,
+                &[
+                    (DROP, 0.8),
+                    (FWD, -0.12),
+                    (LEAN, -60.0),
+                    (NOD, 46.0),
+                    (R_FOOT, 0.8),
+                    (R_FOOT + 1, 0.04),
+                    (L_FOOT, 0.2),
+                    (L_FOOT + 1, 0.04),
+                    (r(SWING), 35.0),
+                    (r(SIDE), 28.0),
+                    (r(ELBOW), 45.0),
+                    (l(SWING), -20.0),
+                    (l(SIDE), 26.0),
+                    (l(ELBOW), 18.0),
+                ],
+            ),
+            (0.66, &[]),
+            (
+                0.84,
+                &[
+                    (DROP, 0.42),
+                    (FWD, 0.1),
+                    (LEAN, 30.0),
+                    (NOD, -8.0),
+                    (R_FOOT, 0.35),
+                    (R_FOOT + 1, 0.0),
+                    (L_FOOT, -0.15),
+                    (L_FOOT + 1, 0.0),
+                    (r(SIDE), 8.0),
+                    (l(SWING), 20.0),
+                    (l(SIDE), 8.0),
                 ],
             ),
             (1.0, &[]),
@@ -1525,6 +1575,10 @@ impl Action {
         if self.steps.is_some() {
             return (u.clamp(0.0, 1.0), 0.0);
         }
+        if self.slides {
+            let x = (u / 0.84).clamp(0.0, 1.0);
+            return (1.0 - (1.0 - x).powf(1.6), 0.0);
+        }
         match self.air {
             Some((a, b)) => {
                 let p = ((u - a) / (b - a)).clamp(0.0, 1.0);
@@ -1604,6 +1658,47 @@ pub(crate) struct Performer {
     pub distance: f64,
     /// What it gets over, and when its hands leave it.
     pub wall: Option<(crate::wall::Wall, f64)>,
+    /// Steps it takes out of the way and back, for a door.
+    pub aside: Option<Aside>,
+}
+
+/// A step away from its spot and back to it: where to, and the parts of the move it takes.
+#[derive(Debug, Clone, Copy)]
+pub(crate) struct Aside {
+    pub by: V3,
+    pub out: (f64, f64),
+    pub back: (f64, f64),
+}
+
+impl Aside {
+    /// How much of the way the body has gone at `u`.
+    fn body(&self, u: f64) -> f64 {
+        part(u, self.out) - part(u, self.back)
+    }
+
+    /// The same for a foot, and how high it is lifted (0..1). One foot goes after the other.
+    fn foot(&self, u: f64, first: bool) -> (f64, f64) {
+        let half = |(a, b): (f64, f64), first: bool| {
+            let mid = 0.5 * (a + b);
+            if first {
+                (a, mid)
+            } else {
+                (mid, b)
+            }
+        };
+        let (out, back) = (half(self.out, first), half(self.back, first));
+        let up = |w: (f64, f64)| {
+            let x = ((u - w.0) / (w.1 - w.0)).clamp(0.0, 1.0);
+            4.0 * x * (1.0 - x)
+        };
+        (part(u, out) - part(u, back), up(out) + up(back))
+    }
+}
+
+/// From 0 to 1, smoothly, over a part of a move.
+fn part(u: f64, (a, b): (f64, f64)) -> f64 {
+    let x = ((u - a) / (b - a)).clamp(0.0, 1.0);
+    x * x * (3.0 - 2.0 * x)
 }
 
 /// Where everything is at one moment.
@@ -1873,7 +1968,10 @@ impl Performer {
         let drop = if bends { p[DROP] * self.leg } else { 0.0 };
         let lean = about(self.hips, &m_trs([0.0; 3], turn, [1.0; 3]));
         let at = |y: f64| {
-            let t = add(scale(self.front, p[FWD] * self.leg), [0.0, y, 0.0]);
+            let mut t = add(scale(self.front, p[FWD] * self.leg), [0.0, y, 0.0]);
+            if let Some(a) = &self.aside {
+                t = add(t, scale(a.by, a.body(u)));
+            }
             m_mul(&m_trs(t, QI, [1.0; 3]), &lean)
         };
         let mut pose = Pose {
@@ -1911,6 +2009,13 @@ impl Performer {
                     [0.0, p[c + 1] * self.leg + lift, 0.0],
                 );
                 let mut foot = add(leg.foot, step);
+                if let Some(a) = &self.aside {
+                    // The foot on the side it goes to goes first.
+                    let right = dot(a.by, self.side()) > 0.0;
+                    let (way, up) = a.foot(u, (k == 1) == right);
+                    foot = add(foot, scale(a.by, way));
+                    foot[1] += 0.1 * self.leg * up;
+                }
                 if let Some((_, dir, long)) = way.filter(|_| !action.floats) {
                     let (off, up) = self.step(k, strides);
                     foot = add(foot, scale(dir, off * long));
@@ -1988,7 +2093,10 @@ impl Performer {
     }
 
     /// Getting over a wall: the hips, feet and hands where `w` has them.
-    fn over(&self, w: &crate::wall::Wall, let_go: f64, u: f64, p: [f64; N]) -> Pose {
+    fn over(&self, w: &crate::wall::Wall, let_go: f64, u: f64, mut p: [f64; N]) -> Pose {
+        if let Some((lean, nod)) = w.lean(u) {
+            (p[LEAN], p[NOD]) = (lean, nod);
+        }
         let unit = self.leg;
         let place = |(x, y): (f64, f64)| add(scale(self.front, x * unit), [0.0, y * unit, 0.0]);
         // The body's track takes it along in a straight line; all else is from there.
@@ -2059,7 +2167,7 @@ impl Performer {
         };
         (0..=60)
             .map(|i| on + (most - on) * f64::from(i) / 60.0)
-            .skip_while(|&u| u < 0.34 && !reaches(u))
+            .skip_while(|&u| u < 0.5 * (on + most) && !reaches(u))
             .take_while(|&u| reaches(u))
             .last()
             .unwrap_or(on)

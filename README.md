@@ -82,6 +82,8 @@ Measured on 14 December 2026, release build, one 2.3 GHz cloud CPU core:
 - **Walls.** `aş duvar` (`vault`) goes over a low wall with both hands on it, `çık kasa` (`climb-onto`)
   climbs up onto a crate, whatever their height and thickness. `aç kapi, çekerek` pulls a door open,
   `aç cekmece` a drawer.
+- **On the run.** After `koş`, `aş duvar` goes over without losing speed and `kay` (`slide`) under a
+  bar; `çık` on a wall higher than its chest jumps, hangs from the edge and pulls itself up.
 - **Facts for the engine.** Each animation carries `extras.kimilti`: whether it loops, how fast its
   feet go (m/s), which way it faces, how long a step takes, how high it sits.
 - **Characters you already have.** One piece with a skeleton, from Mixamo or anywhere else:
@@ -111,6 +113,8 @@ Measured on 14 December 2026, release build, one 2.3 GHz cloud CPU core:
 ![Through a door and shut behind, a chest opened and closed, a lever pulled](examples/kapi.gif)
 
 ![Over a low wall, up onto a crate and down again, a drawer, a door pulled open](examples/duvar.gif)
+
+![Running over a wall, sliding under a bar, pulling itself up a high wall, stepping out of a door's way](examples/parkur.gif)
 
 ![Strafes, shoots, climbs a ladder and walks along the top of the wall](examples/macera_tirman.gif)
 

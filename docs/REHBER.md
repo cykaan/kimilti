@@ -92,6 +92,7 @@ masa: ölçekle 1 1.15, 3..4, sek, menteşe=alt
   | `kapat kapi` | `close kapi` | açık olanı kapatır | 1.6 s |
   | `aş duvar` | `vault duvar` | önündeki alçak duvarın üstünden ellerine basıp atlar | 1.4 s |
   | `çık duvar` | `climb-onto duvar` | önündeki duvara, kasaya tırmanır, üstünde durur | 1.8 s |
+  | `kay` | `slide` | ayakları önde yere yatıp kayar, kalkar | 1.1 s |
   | `fırlat top (4,0,0)` | `throw top (4,0,0)` | elindekini fırlatır, nesne oraya düşer | 0.9 s + uçuş |
   | `it` | `push` | ağır bir şeye yaslanıp ite ite yürür | adımı 1.1 s, döngü |
   | `çek` | `pull` | ağır bir şeyi geri geri çeker | adımı 1.2 s, döngü |
@@ -144,13 +145,13 @@ masa: ölçekle 1 1.15, 3..4, sek, menteşe=alt
   govde: kapat kapi, 5..6.6, devam
   ```
 
-  Kendi klibinde tek başına yazılan `kapat kapak` nesneyi açık sayarak başlar. Öteye açılmış bir kapıya figür durduğu yerden yetişemez; kapatmak için kapının ucuna yürüt, yoksa program uyarır. Örnek: `examples/kapi.kimilti`, `examples/kapi.gif`.
+  Kendi klibinde tek başına yazılan `kapat kapak` nesneyi açık sayarak başlar. Kapı bir adımdan uzaktaysa önce yanına yürüt, yoksa program uyarır. Örnek: `examples/kapi.kimilti`, `examples/kapi.gif`.
 
-  Kapıyı kendine çekmek: `aç kapi, çekerek`. Kapı figüre doğru döndüğü için figür kapının ortasında değil, kolun yanında dursun; menteşe kendiliğinden öbür yanda olur. Kapı figürün içinden geçecekse program uyarır. Böyle açılmış kapıyı kapatmak `kapat kapi, iterek`; ama açık kapı figürden bir kol boyu uzakta kalır, önce ucuna yürüt. Bir kolu öteye itmek de `aç salter, iterek`.
+  Kapıyı kendine çekmek: `aç kapi, çekerek` (2.4 s). Figür kapının önünde nerede durursa dursun, kapı geçerken kenara bir adım atar, sonra yerine döner. Böyle açılmış kapıyı kendi klibinde kapatmak: `kapat kapi, iterek`. Kapatırken açık kapıya bir adım yaklaşır, kapıyla birlikte yerine döner; adım atmaya vakit kalsın diye `kapat kapi`ye de 2.4 saniye ver (`0..2.4`). Bir kolu öteye itmek de `aç salter, iterek`.
 
   Çekmece: adında `cekmece` (ya da `drawer`) geçen nesne döner değil, figüre doğru kayar: `aç cekmece`, `aç cekmece 0.3` (metre), `kapat cekmece`. Başka adlı nesne için `aç alt_goz, çekmece` yaz. Figür yaklaşık 65 cm önünde dursun ki çekmeceye yer kalsın.
 
-  Duvar: `aş duvar` üstünden geçip arkasında, `çık duvar` üstüne çıkıp orada durur. Yükseklik, kalınlık ve uzaklık nesneden ölçülür; figür duvarın yaklaşık yarım bacak boyu (insanda 45 cm) önünde, ona dönük dursun. İnsan boyundaki bir figür en çok 1 m kadar bir duvarı aşar, 1.3 m kadar bir yere çıkar; olmuyorsa program nedenini söyler. Ardından `devam` ile sürdür; aşağı atlamak için `atla`ya eksi yükseklik ver:
+  Duvar: `aş duvar` üstünden geçip arkasında, `çık duvar` üstüne çıkıp orada durur. Yükseklik, kalınlık ve uzaklık nesneden ölçülür; figür duvarın yaklaşık yarım bacak boyu (insanda 45 cm) önünde, ona dönük dursun. İnsan boyundaki bir figür en çok 1 m kadar bir duvarı aşar, 2.3 m kadar bir yere çıkar; olmuyorsa program nedenini söyler. Göğsünden yüksek bir duvarda sıçrayıp kenarına tutunur, asılır, kendini yukarı çeker; buna 2.6 saniye ver (`çık duvar, 0..2.6`). Ardından `devam` ile sürdür; aşağı atlamak için `atla`ya eksi yükseklik ver:
 
   ```text
   govde: çık kasa, 0..1.8
@@ -158,7 +159,18 @@ masa: ölçekle 1 1.15, 3..4, sek, menteşe=alt
   govde: atla (0.9,0,-0.9), 3..4.1, devam
   ```
 
-  Örnek: `examples/duvar.kimilti`, `examples/duvar.gif`.
+  Koşarken durmadan: `koş`un ardına `aş duvar, ..., devam` yaz ve duvara bir metre kadar kala başlat. Figür hızını kesmez, koştuğu hızla öbür yana iner; ardından yine `koş`. Daha yakından başlarsa durup aşar.
+
+  ```text
+  govde: koş (2.7,0,0), 0..0.7
+  govde: aş duvar, 0.7..1.4, devam
+  govde: koş (2.7,0,0), 1.4..2.1, devam
+  govde: kay, 2.1..3.2, devam
+  ```
+
+  `kay` baktığı yöne bacak boyunun üç katı kadar kayar; mesafeyi `kay (3,0,0)` diye yazabilirsin.
+
+  Örnek: `examples/duvar.kimilti`, `examples/duvar.gif`, `examples/parkur.kimilti`, `examples/parkur.gif`.
 
   `nişan-al`, `ateş`, `kucakla`, `iç`, `otur`, `savun` ve `çömel` daha uzun bir aralık alınca ağır çekime girmez, duruşu o kadar uzun tutar: `nişan-al, 0..5`. `ateş, 0..3` üç saniye boyunca nişan alıp sonunda ateş eder.
 

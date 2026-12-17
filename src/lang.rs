@@ -274,6 +274,8 @@ pub struct Act {
     /// Told to pull it (or to push it), and that it slides rather than turns.
     pub pull: Option<bool>,
     pub drawer: bool,
+    /// Over a wall without stopping.
+    pub running: bool,
     /// What it gets over, measured when its place is known.
     pub(crate) wall: Option<crate::wall::Wall>,
     /// Has it in hand from the beginning of the clip (`tut kutu, elde`): no move of its own.
@@ -864,6 +866,7 @@ fn parse_motion(
                 hinge: None,
                 pull: None,
                 drawer: false,
+                running: false,
                 wall: None,
                 held: false,
             }))
@@ -1176,6 +1179,7 @@ fn act_option(kind: &mut Kind, key: &str, val: Option<&str>) -> Result<bool, Str
         ("iterek" | "push" | "pushing", None) if ["ac", "kapat"].contains(&verb) => {
             a.pull = Some(false);
         }
+        ("kosarak" | "running", None) if verb == "as" => a.running = true,
         ("cekmece" | "drawer", None) if ["ac", "kapat"].contains(&verb) => a.drawer = true,
         ("kabza" | "grip", Some(v)) if a.object.is_some() => {
             a.grip = Some(vec3(v)?);
@@ -1547,7 +1551,9 @@ pub(crate) fn join_figures(sc: &mut Script) -> Result<(), String> {
         let natural = match &m.kind {
             Kind::Act(a) => {
                 let action = &crate::act::ACTIONS[a.action];
-                Some((action.loops, action.lasts(a.times)))
+                // A door that comes this way takes a step back as well.
+                let more = if a.pull.is_some() { 1.5 } else { 1.0 };
+                Some((action.loops, more * action.lasts(a.times)))
             }
             Kind::Beast(b) => match &b.doing {
                 BeastDoing::Act(a) => {

@@ -7,6 +7,7 @@
 //! lever (turns about its foot, towards the figure), anything else a lid (hinge at the far edge).
 
 use super::*;
+use crate::act::Aside;
 
 /// Parts of `aç` and `kapat` when the hand has the handle and when the thing has turned all the
 /// way.
@@ -42,6 +43,8 @@ struct Hinge {
     left: bool,
     /// A drawer: slides this way, and the angles are lengths.
     slide: Option<V3>,
+    /// How far a door reaches from its hinge; 0 for anything else.
+    reach: f64,
 }
 
 impl Swing {
@@ -113,6 +116,7 @@ impl Hinge {
                 face: [0.0; 3],
                 left: a.left,
                 slide: Some(way),
+                reach: 0.0,
             });
         }
         if !flat && size.long() {
@@ -139,6 +143,7 @@ impl Hinge {
                 face: [0.0; 3],
                 left: a.left,
                 slide: None,
+                reach: 0.0,
             });
         }
         if flat && edge(z)[1].abs() < 0.7 {
@@ -171,6 +176,7 @@ impl Hinge {
                 face: scale(away, size.real[z]),
                 left: !left,
                 slide: None,
+                reach: 2.0 * size.real[w],
             });
         }
         // A lid: the near edge comes up.
@@ -197,6 +203,69 @@ impl Hinge {
             face: [0.0; 3],
             left: a.left,
             slide: None,
+            reach: 0.0,
+        })
+    }
+}
+
+/// Where a figure steps while it moves a door, as it goes over the ground in the scene, and when:
+/// the parts of the move for the steps there, the door, and the steps back.
+struct Dodge {
+    by: V3,
+    out: (f64, f64),
+    turn: (f64, f64),
+    back: (f64, f64),
+}
+
+impl Hinge {
+    /// A door that comes towards the figure sweeps over where it stands, and one that stands
+    /// open is out of its reach: it steps aside, or up to it, and back when the door is past.
+    fn dodge(&self, opens: bool, wide: f64, feet: V3, leg: f64) -> Option<Dodge> {
+        if self.reach <= 0.0 {
+            return None;
+        }
+        let flat = |v: V3| [v[0], 0.0, v[2]];
+        let shut = norm(flat(sub(self.handle, self.at)));
+        let open = q_rot(q_axis_angle(self.axis, 90.0), shut);
+        let from = flat(sub(feet, self.at));
+        let (a, b) = (dot(from, shut), dot(from, open));
+        let edge = q_rot(
+            q_axis_angle(self.axis, wide),
+            scale(shut, 0.92 * self.reach),
+        );
+        let clear = self.reach + 0.3 * leg;
+        let (to, out, turn, back);
+        if b > 0.0 {
+            let r = len(from);
+            if opens {
+                if r >= clear - 0.03 * leg {
+                    return None;
+                }
+                to = scale(from, clear / r.max(1e-9));
+                (out, turn, back) = ((0.24, 0.48), (0.2, 0.76), (0.78, 0.98));
+            } else {
+                if r >= clear - 0.03 * leg && len(sub(edge, from)) < 0.9 * leg {
+                    return None;
+                }
+                let half = (0.5 * wide).to_radians();
+                to = scale(add(scale(shut, half.cos()), scale(open, half.sin())), clear);
+                (out, turn, back) = ((0.02, 0.28), (0.34, 0.8), (0.76, 0.98));
+            }
+        } else {
+            if opens || len(sub(edge, from)) < 0.9 * leg {
+                return None;
+            }
+            // Into the doorway, and out of it backwards with the door.
+            let a = a.clamp(0.35 * self.reach, 0.6 * self.reach);
+            to = add(scale(shut, a), scale(open, 0.12 * leg));
+            (out, turn, back) = ((0.02, 0.28), (0.34, 0.88), (0.42, 0.74));
+        }
+        let by = sub(to, from);
+        (len(by) < 0.95 * leg).then_some(Dodge {
+            by,
+            out,
+            turn,
+            back,
         })
     }
 }
@@ -235,22 +304,24 @@ impl Plan {
             return Err("to open something it needs arms; name them with kollar=/arms=".into());
         }
         let opens = ACTIONS[a.action].names[0] == "ac";
-        let who = performer(glb, &self.nodes, body, a, zup)?;
+        let mut who = performer(glb, &self.nodes, body, a, zup)?;
+        who.span = end - start;
         let up = self.nodes[body].parent;
         let home = up.map_or(M_ID, |p| rest_world(&self.nodes, p));
         let leg = who.leg * len(m_dir(&home, [0.0, 1.0, 0.0]));
         let part = |x: f64| start + (end - start) * x;
-        let (grab, done) = (part(OPEN.0), part(OPEN.1));
         let now = self.swept(body, start);
         let feet = m_point(&now, m_point(&home, [who.hips[0], who.floor, who.hips[2]]));
         let rest = norm(m_dir(&home, who.front));
         let front = q_rot(heading(&now, rest), rest);
         // As the last one to turn it left it; the first to close it finds it open.
         let before = self.holds.iter().rev().find(|h| h.object == object);
-        let (hinge, shut, from) = match before.and_then(|h| h.swing.as_ref()) {
+        let before = before.and_then(|h| h.swing.as_ref());
+        let first = before.is_none();
+        let (hinge, shut, from) = match before {
             Some(s) if s.to != 0.0 => (s.hinge.clone(), s.shut, s.to),
             _ => {
-                let shut = self.world_of(object, grab);
+                let shut = self.world_of(object, start);
                 let h = Hinge::find(a, size, &shut, feet, front, leg)?;
                 let from = if opens {
                     0.0
@@ -274,6 +345,19 @@ impl Plan {
         if (to - from).abs() < 1e-6 {
             let how = if opens { "open" } else { "shut" };
             return Err(format!("it is already {how}"));
+        }
+        let dodge = hinge.dodge(opens, to.max(from), feet, leg);
+        let (grab, done) = dodge.as_ref().map_or(OPEN, |d| d.turn);
+        let (grab, done) = (part(grab), part(done));
+        if let Some(d) = &dodge {
+            // As the figure sees it.
+            let back = m_inverse(&m_mul(&now, &home)).unwrap_or(M_ID);
+            who.aside = Some(Aside {
+                by: m_dir(&back, d.by),
+                out: d.out,
+                back: d.back,
+            });
+            self.recast(line, &who);
         }
         let pose = hinge.turned(&shut, from);
         // Which of its faces the figure is at, as it stands now.
@@ -315,7 +399,34 @@ impl Plan {
             }
         }
         let hands = self.hands(a, body, &who, grips)?;
-        if !opens && before.is_none_or(|h| h.swing.is_none()) {
+        // As deep as it takes to get there from where it stands then.
+        let frame = m_mul(&self.swept(body, start), &home);
+        let at = OPEN.0.max((grab - start) / (end - start));
+        let back = m_inverse(&frame).unwrap_or(M_ID);
+        let goals: Vec<(V3, V3, f64)> = hands
+            .iter()
+            .map(|h| {
+                let arm = &who.arms[h.k];
+                let joint = arm.elbow.unwrap_or(arm.hand);
+                let long = len(sub(joint, arm.shoulder)) + len(sub(arm.hand, joint));
+                (m_point(&back, m_point(&pose, h.grip)), arm.shoulder, long)
+            })
+            .collect();
+        let low = who.low;
+        // Nobody crouches for a door.
+        let most = if hinge.reach > 0.0 { low.max(0.4) } else { 1.0 };
+        for i in 0..=20 {
+            who.low = low + (most - low) * f64::from(i) / 20.0;
+            let body = who.pose(at).body;
+            let there = |g: &(V3, V3, f64)| len(sub(m_point(&body, g.1), g.0)) <= 0.99 * g.2;
+            if goals.iter().all(there) {
+                break;
+            }
+        }
+        if who.low != low {
+            self.recast(line, &who);
+        }
+        if !opens && first {
             // It stands the way it is from the beginning of the clip.
             self.holds.push(Hold {
                 body,

@@ -938,16 +938,24 @@ pub fn plan(glb: &Glb, script: &Script, zup: bool) -> Result<(Plan, Vec<String>)
         // `devam`: each chained movement starts where the one before it ended.
         let mut last = [0.0; 3];
         let mut facing: Option<(Q, V3)> = None;
+        // Speed of a run that goes on into the next movement.
+        let mut pace = None;
         for seg in &mut tr.moves {
+            pace = pace.filter(|_| seg.chain);
             if seg.chain {
                 seg.base = last;
                 if seg.own_facing(0.0).is_none() {
                     seg.turn = facing;
                 }
             }
-            face_wall(glb, &nodes, *ni, seg, zup).map_err(|e| format!("line {}: {e}", seg.line))?;
+            face_wall(glb, &nodes, *ni, seg, pace, zup)
+                .map_err(|e| format!("line {}: {e}", seg.line))?;
             last = seg.end_offset();
             facing = seg.end_facing();
+            pace = match &seg.kind {
+                Kind::Walk(w) if w.run => seg.walk_speed(),
+                _ => None,
+            };
         }
         // Walks and runs that follow on without a gap meet at their average speed.
         for i in 1..tr.moves.len() {
@@ -1381,6 +1389,10 @@ fn expand_act(
         };
         let f = a.dir.unwrap_or([1.0, 0.0, 0.0]);
         a.to = Some(scale(norm(f), far * leg));
+        if m.chain {
+            // The way it faces by then.
+            a.distance = Some(far * leg);
+        }
     }
     let mut base = Motion {
         ease: Ease::Linear,
@@ -1845,8 +1857,10 @@ fn face_wall(
     nodes: &[Node],
     body: usize,
     seg: &mut Seg,
+    pace: Option<f64>,
     zup: bool,
 ) -> Result<(), String> {
+    let span = seg.end - seg.start;
     let Kind::Act(a) = &mut seg.kind else {
         return Ok(());
     };
@@ -1891,11 +1905,32 @@ fn face_wall(
             "'{name}' is not in front of the figure where it starts"
         ));
     }
+    let (near, far) = (near / who.leg, far / who.leg);
+    let onto = action.names[0] == "cik";
+    // Coming at a run with room for it, it does not stop; it lands as far on as it runs.
+    let run = (a.running || pace.is_some() && near >= 0.8) && !onto;
+    let lands = match pace {
+        Some(v) => v.abs() * span / who.leg,
+        None => near + far,
+    };
+    let hands = |arm: &crate::act::Arm| {
+        let joint = arm.elbow.unwrap_or(arm.hand);
+        let long = len(sub(joint, arm.shoulder)) + len(sub(arm.hand, joint));
+        arm.shoulder[1] + long - who.floor
+    };
+    let reach = who.arms.iter().map(hands).fold(f64::MAX, f64::min);
     let wall = crate::wall::Wall {
-        near: near / who.leg,
-        far: far / who.leg,
+        near,
+        far,
         top: (high[1] - who.floor) / who.leg,
-        onto: action.names[0] == "cik",
+        onto,
+        run: run.then(|| lands.clamp(far + 0.7, far + 2.4)),
+        // Without arms it gets no higher than a hop.
+        reach: if who.arms.is_empty() {
+            1.25
+        } else {
+            reach / who.leg
+        },
     };
     let unit = who.leg * len(m_dir(&home, [0.0, 1.0, 0.0]));
     wall.check(unit).map_err(|e| format!("'{name}': {e}"))?;
@@ -2037,6 +2072,7 @@ fn performer(
             0.0
         },
         wall: None,
+        aside: None,
         span: ACTIONS[a.action].seconds,
         strides: a.strides,
         times: a.times,

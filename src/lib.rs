@@ -471,11 +471,15 @@ game character (one word each; each has its own length, a..b or a length changes
        hinge: a thin upright one is a door (opens away from the figure, hinge on its left;
        menteşe|hinge=sağ|right or sol|left turns that round), a rod is a lever (comes towards
        the figure), anything else a lid (the near edge comes up). kabza|grip=(x,y,z): the handle
-       çekerek|pull: the door comes towards the figure, hinge on the side it does not stand at
+       çekerek|pull: the door comes towards the figure, hinge on the side it does not stand at;
+       it steps out of its way and back
        (iterek|push: closes one that came that way, or pushes a lever away)
        çekmece|drawer, or a name with that in it: slides out towards the figure, by metres
-  aş|vault THING   over a wall right in front of it, hands on top, and stands behind it
-  çık|climb-onto THING   up onto it, and stands there; go on with ..., devam
+  aş|vault THING   over a wall right in front of it, hands on top, and stands behind it;
+       after koş (devam), from a run-up of about a metre, without stopping (koşarak|running)
+  çık|climb-onto THING   up onto it, and stands there; go on with ..., devam. One higher than
+       its chest it jumps for, hangs from and pulls itself up (give it 2.6 s)
+  kay|slide [(dx,dy,dz)]   down on one hip, feet first, and up again; best after koş
   it|push [distance]   çek|pull [distance]   sinsi|sneak [distance]
   gerile|back-up [distance]   yanla|strafe [distance] (to its right; sol: left)
   tırman|climb [distance] (up a ladder)   yüz|swim [distance] (breaststroke)
