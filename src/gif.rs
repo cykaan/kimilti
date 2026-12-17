@@ -1,55 +1,110 @@
 // SPDX-License-Identifier: MIT OR Apache-2.0
 // kımıltı (kimilti) — Copyright (C) 2026 Kaan (github.com/cykaan)
-//! A small animated-GIF writer: one fixed 256-colour palette (6x6x6 colour cube plus 40 greys),
-//! LZW-compressed frames, looping forever.
+//! A small animated-GIF writer: up to 255 colours picked from the pictures themselves,
+//! LZW-compressed frames that only say what changed, looping forever.
+
+/// The place in the table that means "as it was".
+const SAME: u8 = 255;
+
+/// Counts colours, to pick the ones that matter.
+pub struct Colours {
+    /// How many pixels of each colour, five bits a channel, and their sums.
+    seen: Vec<[u64; 4]>,
+}
+
+fn cell(c: [u8; 3]) -> usize {
+    (c[0] as usize >> 3) << 10 | (c[1] as usize >> 3) << 5 | c[2] as usize >> 3
+}
+
+impl Default for Colours {
+    fn default() -> Self {
+        Colours {
+            seen: vec![[0; 4]; 1 << 15],
+        }
+    }
+}
+
+impl Colours {
+    pub fn add(&mut self, rgb: &[u8]) {
+        for c in rgb.as_chunks::<3>().0 {
+            let s = &mut self.seen[cell(*c)];
+            s[0] += 1;
+            for k in 0..3 {
+                s[k + 1] += c[k] as u64;
+            }
+        }
+    }
+
+    /// Up to 255 colours: the box of them that varies most is cut in two, over and over.
+    pub fn pick(&self) -> Vec<[u8; 3]> {
+        // Each colour with its weight; a large plain background does not take them all.
+        let all: Vec<([f64; 3], f64)> = self
+            .seen
+            .iter()
+            .filter(|s| s[0] > 0)
+            .map(|s| {
+                let n = s[0] as f64;
+                ([1, 2, 3].map(|k| s[k] as f64 / n), n.powf(0.6))
+            })
+            .collect();
+        // The way a box is cut, and how much there is to gain.
+        let spread = |b: &[([f64; 3], f64)]| -> (usize, f64, f64) {
+            let w: f64 = b.iter().map(|c| c.1).sum();
+            let mut most = (0, 0.0, 0.0);
+            for k in 0..3 {
+                let mid = b.iter().map(|c| c.0[k] * c.1).sum::<f64>() / w;
+                let var: f64 = b.iter().map(|c| (c.0[k] - mid).powi(2) * c.1).sum();
+                if var > most.1 {
+                    most = (k, var, mid);
+                }
+            }
+            most
+        };
+        let mut boxes = vec![(spread(&all), all)];
+        while boxes.len() < SAME as usize {
+            let next = (0..boxes.len())
+                .max_by(|&a, &b| boxes[a].0 .1.total_cmp(&boxes[b].0 .1))
+                .expect("has one");
+            let (k, var, mid) = boxes[next].0;
+            if var < 1.0 {
+                break;
+            }
+            let (_, b) = boxes.swap_remove(next);
+            let (lo, hi): (Vec<_>, Vec<_>) = b.into_iter().partition(|c| c.0[k] <= mid);
+            boxes.push((spread(&lo), lo));
+            boxes.push((spread(&hi), hi));
+        }
+        let mean = |b: &[([f64; 3], f64)]| {
+            let w: f64 = b.iter().map(|c| c.1).sum();
+            [0, 1, 2].map(|k| (b.iter().map(|c| c.0[k] * c.1).sum::<f64>() / w).round() as u8)
+        };
+        let filled = boxes.iter().filter(|b| !b.1.is_empty());
+        let mut out: Vec<[u8; 3]> = filled.map(|b| mean(&b.1)).collect();
+        out.sort_unstable();
+        out.dedup();
+        out
+    }
+}
 
 pub struct Gif {
     w: usize,
     h: usize,
     delay_cs: u16,
     out: Vec<u8>,
-}
-
-fn palette() -> Vec<[u8; 3]> {
-    let mut p = Vec::with_capacity(256);
-    for r in 0..6u8 {
-        for g in 0..6u8 {
-            for b in 0..6u8 {
-                p.push([r * 51, g * 51, b * 51]);
-            }
-        }
-    }
-    for i in 0..40u32 {
-        let v = (i * 255 / 39) as u8;
-        p.push([v, v, v]);
-    }
-    p
-}
-
-/// Palette index for a colour: the nearer of the closest cube entry and the closest grey.
-fn index(c: [u8; 3]) -> u8 {
-    let q = |v: u8| ((v as u32 + 25) / 51) as u8;
-    let (r, g, b) = (q(c[0]), q(c[1]), q(c[2]));
-    let cube = [r * 51, g * 51, b * 51];
-    let lum = (c[0] as u32 + c[1] as u32 + c[2] as u32) / 3;
-    let gi = ((lum * 39 + 127) / 255) as u8;
-    let gv = (gi as u32 * 255 / 39) as u8;
-    let d = |a: [u8; 3]| -> i32 { (0..3).map(|k| (a[k] as i32 - c[k] as i32).pow(2)).sum() };
-    if d([gv, gv, gv]) < d(cube) {
-        216 + gi
-    } else {
-        r * 36 + g * 6 + b
-    }
+    colours: Vec<[u8; 3]>,
+    /// The nearest colour of the table for each, six bits a channel, as they come up.
+    near: Vec<u8>,
+    last: Vec<u8>,
 }
 
 impl Gif {
-    pub fn new(w: usize, h: usize, delay_cs: u16) -> Gif {
+    pub fn new(w: usize, h: usize, delay_cs: u16, colours: Vec<[u8; 3]>) -> Gif {
         let mut out = b"GIF89a".to_vec();
         out.extend_from_slice(&(w as u16).to_le_bytes());
         out.extend_from_slice(&(h as u16).to_le_bytes());
         out.extend_from_slice(&[0xF7, 0, 0]); // global table, 256 colours
-        for c in palette() {
-            out.extend_from_slice(&c);
+        for k in 0..256 {
+            out.extend_from_slice(colours.get(k).unwrap_or(&[0; 3]));
         }
         // Loop forever.
         out.extend_from_slice(b"\x21\xFF\x0BNETSCAPE2.0\x03\x01\x00\x00\x00");
@@ -65,33 +120,61 @@ impl Gif {
             h,
             delay_cs: delay_cs.max(2),
             out,
+            colours,
+            near: vec![SAME; 1 << 18],
+            last: Vec::new(),
         }
+    }
+
+    fn index(&mut self, c: [u8; 3]) -> u8 {
+        let k = (c[0] as usize >> 2) << 12 | (c[1] as usize >> 2) << 6 | c[2] as usize >> 2;
+        if self.near[k] == SAME {
+            let far = |a: &[u8; 3]| -> i32 {
+                // Eyes are keenest for green.
+                let w = [3, 4, 2];
+                (0..3)
+                    .map(|k| w[k] * (a[k] as i32 - (c[k] & 0xFC | 2) as i32).pow(2))
+                    .sum()
+            };
+            let all = self.colours.iter().enumerate().take(SAME as usize);
+            self.near[k] = all.min_by_key(|a| far(a.1)).map_or(0, |a| a.0 as u8);
+        }
+        self.near[k]
     }
 
     /// Add one frame of `w * h` RGB pixels.
     pub fn frame(&mut self, rgb: &[u8]) {
+        let px: Vec<u8> = rgb
+            .as_chunks::<3>()
+            .0
+            .iter()
+            .map(|c| self.index(*c))
+            .collect();
+        // Only what is not as it was in the frame before.
+        let new: Vec<u8> = if self.last.is_empty() {
+            px.clone()
+        } else {
+            let both = px.iter().zip(&self.last);
+            both.map(|(a, b)| if a == b { SAME } else { *a }).collect()
+        };
         let o = &mut self.out;
-        o.extend_from_slice(&[0x21, 0xF9, 4, 0x04]);
+        // Left in place for the next one, with one colour clear.
+        o.extend_from_slice(&[0x21, 0xF9, 4, 0x05]);
         o.extend_from_slice(&self.delay_cs.to_le_bytes());
-        o.extend_from_slice(&[0, 0]);
+        o.extend_from_slice(&[SAME, 0]);
         o.push(0x2C);
         o.extend_from_slice(&[0, 0, 0, 0]);
         o.extend_from_slice(&(self.w as u16).to_le_bytes());
         o.extend_from_slice(&(self.h as u16).to_le_bytes());
         o.push(0);
-        let px: Vec<u8> = rgb
-            .as_chunks::<3>()
-            .0
-            .iter()
-            .map(|c| index([c[0], c[1], c[2]]))
-            .collect();
         o.push(8);
-        let data = lzw(&px);
+        let data = lzw(&new);
         for chunk in data.chunks(255) {
             o.push(chunk.len() as u8);
             o.extend_from_slice(chunk);
         }
         o.push(0);
+        self.last = px;
     }
 
     pub fn finish(mut self) -> Vec<u8> {

@@ -382,8 +382,8 @@ masa: ölçekle 1 1.15, 3..4, sek, menteşe=alt
 - Bağlı parçalar varsayılan olarak ebeveyniyle buluştukları yerden (eklemden) döner; menteşe yazmak gerekmez.
 - Esnek deri: tek parça bir gövde kemiklerle bükülür. `kemik ust_kol (0,0,1.1) (1.35,0,1.1)`, `kemik on_kol (1.35,0,1.1) (2.7,0,1.1) -> ust_kol`, `deri kol: ust_kol on_kol` — ağırlıklar otomatik hesaplanır, kol dirsekten kıvrılır. Örnek: `examples/kol.kpr`, `examples/kol.gif`.
 - Kamera: sculta-tr'nin `camera(...)` ile koyduğu kameralar da hareket ettirilebilir; `kam: bak araba` ile hep bir nesneye (ya da noktaya) bakar. `--camera kam` önizlemeyi o kameranın gözünden çizer. Örnek: `examples/pist_kamera.kpr`, `examples/pist_kamera.gif`.
-- Hareketli GIF önizleme (`--gif`, `--gif-fps`, `--gif-size`): döngüde oynar, telefonda da açılır. Örnekler: `examples/oda.gif`, `examples/pist.gif`.
-- Aynı girdi her zaman aynı baytları verir. Örnek sahne ~17 ms; program ~2,0 MB.
+- Hareketli GIF önizleme (`--gif`, `--gif-fps`, `--gif-size`): döngüde oynar, telefonda da açılır. Hem GIF hem PNG modeli kendi renkleriyle gösterir: kaplama resimleri (PNG, JPEG), nokta renkleri, saydamlık. WebP ve KTX2 kaplamalar önizlemede görünmez, program bunu uyarıyla söyler; `.glb` içinde yerlerinde dururlar. Örnekler: `examples/oda.gif`, `examples/pist.gif`.
+- Aynı girdi her zaman aynı baytları verir. Örnek sahne ~17 ms; program ~2,3 MB.
 
 Yol örneği: `examples/pist.sculta` + `examples/pist.kpr` (pistte dönen araba, dalgalı rotada uçan kuş). Yol haritası: [ROADMAP.md](../ROADMAP.md).
 

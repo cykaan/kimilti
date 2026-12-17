@@ -30,6 +30,7 @@
 - [x] Günlük hareketler: `otur`, `kucakla`, `kullan`, `it`, `çek`, `sinsi`, `fırlat`, `iç`, `kutla`, `doğrul`
 - [x] Oturma: `otur`, `otur, döngü` (nefes), `kalk`; istenen yükseklikte ya da yerde bağdaş; `bekle` ile uç uca bağlanır
 - [x] Klip bilgisi `.glb` içinde: döngü mü, ayakların hızı, önü, adım süresi, oturma yüksekliği (`extras.kimilti`)
+- [x] Gerçek renkli önizleme: kaplamalar, yumuşak gölge, pürüzsüz kenarlar, resme göre seçilen 255 renk
 - [x] Sarkan parçalar: `sarkan` ile pelerin, saç, kuyruk, kulak, bayrak; rüzgâr
 - [x] Bakış ve tepki: `izle`, `konuş ..., elleriyle`, `evet`, `hayır`, `omuz-silk`; vurulan yüzünü buruşturur
 - [x] Yüz ve eller: `göz-kırp`, `konuş "..."`, `ifade`, `el`; parmaklar tuttuğunu kavrar

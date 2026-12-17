@@ -240,17 +240,20 @@ fn path_pingpong_and_errors() {
 }
 
 /// Walk a GIF and LZW-decode every frame; returns (width, height, frames, delay_cs).
+/// Size, frames as palette indices (the clear colour taken from the frame before), delay.
 fn decode_gif(b: &[u8]) -> (usize, usize, Vec<Vec<u8>>, u16) {
     assert_eq!(&b[..6], b"GIF89a");
     let w = u16::from_le_bytes([b[6], b[7]]) as usize;
     let h = u16::from_le_bytes([b[8], b[9]]) as usize;
     let mut i = 13 + 3 * 256;
-    let (mut frames, mut delay) = (Vec::new(), 0);
+    let (mut frames, mut delay): (Vec<Vec<u8>>, _) = (Vec::new(), 0);
+    let mut clear = None;
     loop {
         match b[i] {
             0x21 => {
                 if b[i + 1] == 0xF9 {
                     delay = u16::from_le_bytes([b[i + 4], b[i + 5]]);
+                    clear = (b[i + 3] & 1 == 1).then_some(b[i + 6]);
                 }
                 i += 2;
                 while b[i] != 0 {
@@ -268,7 +271,11 @@ fn decode_gif(b: &[u8]) -> (usize, usize, Vec<Vec<u8>>, u16) {
                     i += b[i] as usize + 1;
                 }
                 i += 1;
-                frames.push(lzw_decode(&data, min, w * h));
+                let mut now = lzw_decode(&data, min, w * h);
+                for (k, v) in now.iter_mut().enumerate().filter(|v| Some(*v.1) == clear) {
+                    *v = frames.last().expect("nothing is clear in the first")[k];
+                }
+                frames.push(now);
             }
             0x3B => break,
             x => panic!("unexpected GIF block {x:#x}"),
@@ -351,6 +358,79 @@ fn animated_gif_decodes_and_moves() {
         "the picture should change as the node moves"
     );
     assert!(out.preview.is_none());
+}
+
+/// The colour in the middle of the first frame of a GIF.
+fn middle(gif: &[u8]) -> [u8; 3] {
+    let (w, h, frames, _) = decode_gif(gif);
+    let i = 13 + 3 * frames[0][h / 2 * w + w / 2] as usize;
+    [gif[i], gif[i + 1], gif[i + 2]]
+}
+
+#[test]
+fn previews_show_the_colours_a_model_wears() {
+    let opts = Options {
+        frames: 0,
+        gif: Some((5.0, 96)),
+        ..Options::default()
+    };
+    // One square facing the viewer, wearing a picture of one pixel.
+    let worn = |picture: &[u8], uv: bool, material: Value| {
+        let mut g = Glb::parse(&cubes(&[("kare", [0.0; 3])], false)).unwrap();
+        // Right and up as the preview sees them, so the square fills its middle.
+        let (r, u) = ([0.5, 0.0, -0.5], [-0.2, 0.9, -0.2]);
+        let at = |a: f64, b: f64| (0..3).map(move |k| (a * r[k] + b * u[k]) as f32);
+        let corners = [
+            (-1.0, -1.0),
+            (1.0, -1.0),
+            (1.0, 1.0),
+            (-1.0, -1.0),
+            (1.0, 1.0),
+            (-1.0, 1.0),
+        ];
+        let pos: Vec<f32> = corners.iter().flat_map(|&(a, b)| at(a, b)).collect();
+        let pa = g.push_floats(&pos, "VEC3", true);
+        let ua = g.push_floats(&[0.5; 12], "VEC2", false);
+        while !g.bin.len().is_multiple_of(4) {
+            g.bin.push(0);
+        }
+        let from = g.bin.len();
+        g.bin.extend_from_slice(picture);
+        let views = g.json["bufferViews"].as_array_mut().unwrap();
+        views.push(json!({"buffer": 0, "byteOffset": from, "byteLength": picture.len()}));
+        let view = views.len() - 1;
+        g.json["images"] = json!([{"bufferView": view, "mimeType": "image/png"}]);
+        g.json["textures"] = json!([{"source": 0}]);
+        g.json["materials"] = json!([material]);
+        let mut at = json!({"POSITION": pa});
+        if uv {
+            at["TEXCOORD_0"] = json!(ua);
+        }
+        g.json["meshes"] = json!([{"primitives": [{"attributes": at, "material": 0}]}]);
+        animate(&g.to_bytes(), "süre 1\nkare: git (0,0,0.01)", &opts).unwrap()
+    };
+    let skin = kimilti::render::png(1, 1, &[200, 140, 100]);
+    let textured = json!({"pbrMetallicRoughness": {"baseColorTexture": {"index": 0}}});
+    let out = worn(&skin, true, textured.clone());
+    let c = middle(out.gif.as_ref().unwrap());
+    // Lighter or darker by the light on it, but the same colour.
+    let part = |k: usize| c[k] as f64 / c[0] as f64;
+    assert!(
+        (part(1) - 0.70).abs() < 0.03 && (part(2) - 0.50).abs() < 0.03,
+        "{c:?}"
+    );
+    assert!(out.report.warnings.is_empty(), "{:?}", out.report.warnings);
+    // A picture that cannot be read leaves the plain colour, and the report says so.
+    let out = worn(b"RIFF\0\0\0\0WEBPVP8 ", true, textured);
+    let c = middle(out.gif.as_ref().unwrap());
+    assert!(c[0].abs_diff(c[1]) < 4 && c[0].abs_diff(c[2]) < 4, "{c:?}");
+    let told = out.report.warnings.join("\n");
+    assert!(told.contains("WebP") && told.contains("preview"), "{told}");
+    // Clear by its alpha: what is behind shows.
+    let glass = json!({"alphaMode": "BLEND",
+        "pbrMetallicRoughness": {"baseColorFactor": [1.0, 0.0, 0.0, 0.3]}});
+    let c = middle(worn(&skin, false, glass).gif.as_ref().unwrap());
+    assert!(c[0] > c[1] + 20 && c[1] > 120, "{c:?}");
 }
 
 #[test]

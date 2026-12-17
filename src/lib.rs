@@ -14,6 +14,7 @@ pub mod credit;
 pub mod face;
 pub mod gif;
 pub mod glb;
+pub mod image;
 pub mod lang;
 pub mod math;
 pub mod render;
@@ -245,21 +246,33 @@ pub fn animate(glb_bytes: &[u8], script_src: &str, opts: &Options) -> Result<Out
         Some(c) => render::View::Camera(c.clone()),
         None => render::View::Iso(ISO_VIEW),
     };
-    let preview = if opts.frames > 0 {
-        Some(render::contact_sheet(
-            &glb,
-            &plan,
-            opts.frames,
-            opts.cell,
-            &view,
-        )?)
+    let stage = if opts.frames > 0 || opts.gif.is_some() {
+        Some(render::Stage::new(&glb, &plan, &view)?)
     } else {
         None
     };
-    let gif = match opts.gif {
-        Some((fps, size)) => Some(render::animated_gif(&glb, &plan, fps, size, &view)?),
-        None => None,
+    let preview = match &stage {
+        Some(s) if opts.frames > 0 => Some(render::contact_sheet(s, opts.frames, opts.cell)),
+        _ => None,
     };
+    let gif = match (&stage, opts.gif) {
+        (Some(s), Some((fps, size))) => Some(render::animated_gif(s, fps, size)),
+        _ => None,
+    };
+    let mut warnings = warnings;
+    if let Some(s) = &stage {
+        let mut kinds = s.unread.clone();
+        kinds.sort_unstable();
+        kinds.dedup();
+        if !kinds.is_empty() {
+            warnings.push(format!(
+                "the preview leaves out {} of the model's pictures ({}); they are still in the .glb",
+                s.unread.len(),
+                kinds.join(", ")
+            ));
+        }
+    }
+    drop(stage);
     let mut report = plan.report(written[shown].2, warnings, clips[shown].1);
     report.clips = written;
     report.tempo = script.tempo;

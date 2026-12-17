@@ -3,6 +3,7 @@
 //! Reading and writing binary glTF (`.glb`). The JSON is kept as it is; kımıltı only adds an
 //! animation, the data it needs, and a credit line.
 
+use crate::image::Wrap;
 use crate::math::*;
 use serde_json::{json, Value};
 
@@ -39,6 +40,19 @@ pub struct Prim {
     pub color: [f64; 4],
     /// Skinning: up to four joint slots (indices into the node's skin) and weights per vertex.
     pub skin: Option<Vec<([u16; 4], [f32; 4])>>,
+}
+
+/// What the preview needs to draw a primitive as it is meant to look.
+pub struct Look {
+    /// The texture on it, with a place in it for every point.
+    pub picture: Option<usize>,
+    pub uv: Vec<[f32; 2]>,
+    pub colour: Option<Vec<[f32; 4]>>,
+    pub normal: Option<Vec<V3>>,
+    /// See-through where its alpha is less than this.
+    pub cut: Option<f32>,
+    /// See-through by its alpha.
+    pub clear: bool,
 }
 
 fn u32_at(b: &[u8], o: usize) -> u32 {
@@ -488,7 +502,13 @@ impl Glb {
                 .filter(|c| c.iter().all(|&v| (v as usize) < pos.len()))
                 .map(|c| [c[0], c[1], c[2]])
                 .collect();
-            let mut color = [0.8, 0.8, 0.8, 1.0];
+            // Plain white, except that what has no colour at all is easier to see in grey.
+            let worn = p["attributes"]["COLOR_0"].is_u64()
+                || p["material"].as_u64().is_some_and(|m| {
+                    let m = self.arr("materials").get(m as usize);
+                    m.is_some_and(|m| m["pbrMetallicRoughness"]["baseColorTexture"].is_object())
+                });
+            let mut color = if worn { [1.0; 4] } else { [0.8, 0.8, 0.8, 1.0] };
             if let Some(mi) = p.get("material").and_then(Value::as_u64) {
                 if let Some(f) = self
                     .arr("materials")
@@ -538,6 +558,102 @@ impl Glb {
             });
         }
         Ok(out)
+    }
+
+    /// How each primitive `mesh_prims` gives looks: its material, and what its points have for it.
+    pub fn looks(&self, m: usize) -> Result<Vec<Look>, String> {
+        let mut out = Vec::new();
+        let prims = self.arr("meshes")[m]["primitives"].as_array();
+        for p in prims.into_iter().flatten() {
+            let at = &p["attributes"];
+            if p["mode"].as_u64().unwrap_or(4) != 4 || at["POSITION"].as_u64().is_none() {
+                continue;
+            }
+            // Whole numbers stand for parts of one here.
+            let read = |name: &str, comps: usize| -> Option<Vec<f32>> {
+                let i = at[name].as_u64()? as usize;
+                let most = match self.arr("accessors").get(i)?["componentType"].as_u64()? {
+                    5121 => 255.0,
+                    5123 => 65535.0,
+                    _ => 1.0,
+                };
+                let all = self.accessor_f32(i, comps).ok()?;
+                Some(all.into_iter().map(|v| (v / most) as f32).collect())
+            };
+            let none = Value::Null;
+            let mat = p["material"].as_u64();
+            let mat = mat.and_then(|i| self.arr("materials").get(i as usize));
+            let mat = mat.unwrap_or(&none);
+            let base = &mat["pbrMetallicRoughness"]["baseColorTexture"];
+            let shift = &base["extensions"]["KHR_texture_transform"];
+            let set = shift["texCoord"].as_u64().or(base["texCoord"].as_u64());
+            let picture = base["index"].as_u64().map(|i| i as usize);
+            let uv = picture.and_then(|_| read(&format!("TEXCOORD_{}", set.unwrap_or(0)), 2));
+            let pair = |v: &Value, d: f64| [0, 1].map(|k| v[k].as_f64().unwrap_or(d) as f32);
+            let (by, size) = (pair(&shift["offset"], 0.0), pair(&shift["scale"], 1.0));
+            let (sin, cos) = (shift["rotation"].as_f64().unwrap_or(0.0) as f32).sin_cos();
+            let uv = uv.map(|all| {
+                let all = all.as_chunks::<2>().0.iter();
+                all.map(|c| {
+                    let (u, v) = (c[0] * size[0], c[1] * size[1]);
+                    [cos * u + sin * v + by[0], cos * v - sin * u + by[1]]
+                })
+                .collect::<Vec<[f32; 2]>>()
+            });
+            let colour = at["COLOR_0"].as_u64().and_then(|i| {
+                let comps = match self.arr("accessors").get(i as usize)?["type"].as_str()? {
+                    "VEC3" => 3,
+                    _ => 4,
+                };
+                let all = read("COLOR_0", comps)?;
+                let all = all.chunks_exact(comps);
+                Some(
+                    all.map(|c| [c[0], c[1], c[2], c.get(3).copied().unwrap_or(1.0)])
+                        .collect::<Vec<[f32; 4]>>(),
+                )
+            });
+            let normal = read("NORMAL", 3).map(|all| {
+                let all = all.as_chunks::<3>().0.iter();
+                all.map(|c| c.map(f64::from)).collect::<Vec<V3>>()
+            });
+            let n = self
+                .accessor_f32(at["POSITION"].as_u64().unwrap_or(0) as usize, 3)?
+                .len()
+                / 3;
+            out.push(Look {
+                picture: picture.filter(|_| uv.as_ref().is_some_and(|u| u.len() == n)),
+                uv: uv.unwrap_or_default(),
+                colour: colour.filter(|c| c.len() == n),
+                normal: normal.filter(|c| c.len() == n),
+                cut: match mat["alphaMode"].as_str() {
+                    Some("MASK") => Some(mat["alphaCutoff"].as_f64().unwrap_or(0.5) as f32),
+                    _ => None,
+                },
+                clear: mat["alphaMode"].as_str() == Some("BLEND"),
+            });
+        }
+        Ok(out)
+    }
+
+    /// The file of the picture of texture `i`, and how it goes on beyond its edges.
+    pub fn picture(&self, i: usize) -> Option<(&[u8], [Wrap; 2])> {
+        let tex = self.arr("textures").get(i)?;
+        let source = tex["source"].as_u64().or_else(|| {
+            let mut more = tex["extensions"].as_object()?.values();
+            more.find_map(|e| e["source"].as_u64())
+        })?;
+        let view = self.arr("images").get(source as usize)?["bufferView"].as_u64()?;
+        let view = self.arr("bufferViews").get(view as usize)?;
+        let from = view["byteOffset"].as_u64().unwrap_or(0) as usize;
+        let to = from.checked_add(view["byteLength"].as_u64()? as usize)?;
+        let sampler = tex["sampler"].as_u64();
+        let sampler = sampler.and_then(|s| self.arr("samplers").get(s as usize));
+        let wrap = ["wrapS", "wrapT"].map(|k| match sampler.and_then(|s| s[k].as_u64()) {
+            Some(33071) => Wrap::Clamp,
+            Some(33648) => Wrap::Mirror,
+            _ => Wrap::Repeat,
+        });
+        Some((self.bin.get(from..to)?, wrap))
     }
 
     /// Bounds of mesh `m` in mesh space, from the POSITION accessors' min/max (or the data).
@@ -811,6 +927,7 @@ impl Glb {
         }
         let comps = match kind {
             "SCALAR" => 1,
+            "VEC2" => 2,
             "VEC3" => 3,
             "MAT4" => 16,
             _ => 4,
