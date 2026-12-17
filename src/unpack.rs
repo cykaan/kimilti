@@ -313,7 +313,13 @@ fn attributes(data: &[u8], count: usize, size: usize) -> Option<Vec<u8>> {
                 }
             };
             let head = from.take(groups.div_ceil(4))?;
-            for (g, to) in to.chunks_exact_mut(16).take(groups).enumerate() {
+            for (g, to) in to
+                .as_chunks_mut::<16>()
+                .0
+                .iter_mut()
+                .take(groups)
+                .enumerate()
+            {
                 let bits = bits[(head[g / 4] >> (2 * (g % 4)) & 3) as usize];
                 match bits {
                     0 => {}
@@ -514,7 +520,7 @@ fn filter(d: &mut [u8], size: usize, name: &str) -> Option<()> {
         }
         // Turns, without their largest part.
         ("QUATERNION", 8) => {
-            for e in d.chunks_exact_mut(8) {
+            for e in d.as_chunks_mut::<8>().0 {
                 let w = short(e, 3);
                 let s = std::f32::consts::FRAC_1_SQRT_2 / (w | 3) as f32;
                 let [x, y, z] = [0, 1, 2].map(|k| short(e, k) as f32 * s);
