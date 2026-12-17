@@ -137,22 +137,62 @@ const HELPERS: &[&str] = &[
     "ball", "socket", "holster", "weapon",
 ];
 
+/// On which end of an animal a bone says it is: `FrontUpperLeg`, `hind.L.lower`, `sol_arka_ust`.
+fn end_of(words: &[String]) -> Option<Limb> {
+    let has = |w: &[&str]| {
+        words
+            .iter()
+            .any(|x| w.iter().any(|y| x == y || x.starts_with(y) && y.len() > 3))
+    };
+    match (
+        has(&["front", "fore", "foreleg", "on", "ön"]),
+        has(&["back", "hind", "rear", "arka"]),
+    ) {
+        (true, false) => Some(Limb::Arm),
+        (false, true) => Some(Limb::Leg),
+        _ => None,
+    }
+}
+
+fn helper(words: &[String]) -> bool {
+    let is = |w: &String| HELPERS.contains(&w.as_str()) || w.starts_with("ik") && w.len() > 3;
+    words.iter().any(is)
+}
+
+/// Ends of a limb that stand on the ground.
+const FEET: &[&str] = &[
+    "foot", "ankle", "ayak", "paw", "hoof", "pati", "toynak", "hand", "wrist",
+];
+
 fn limb(words: &[String]) -> Option<Limb> {
     let has = |w: &[&str]| {
         words
             .iter()
             .any(|x| w.iter().any(|y| x == y || x.ends_with(y) && y.len() > 2))
     };
-    if words.iter().any(|w| HELPERS.contains(&w.as_str())) {
-        None
-    } else if has(&[
-        "leg", "thigh", "calf", "shin", "knee", "foot", "ankle", "bacak", "diz", "ayak",
-    ]) {
-        Some(Limb::Leg)
-    } else if has(&["arm", "elbow", "hand", "wrist", "kol", "dirsek", "el"]) {
-        Some(Limb::Arm)
-    } else {
-        None
+    if helper(words) {
+        return None;
+    }
+    let leg = has(&[
+        "leg", "thigh", "calf", "shin", "knee", "foot", "ankle", "bacak", "diz", "ayak", "paw",
+        "hoof", "hock", "femur", "tibia", "tarsus", "cannon", "pati", "toynak",
+    ]);
+    let arm = has(&[
+        "arm", "elbow", "hand", "wrist", "kol", "dirsek", "el", "humerus", "radius", "carpus",
+    ]);
+    if let Some(end) = end_of(words) {
+        // An animal's fore legs are its arms here, whatever their bones are called.
+        let piece = [
+            "up", "upper", "low", "lower", "mid", "middle", "ust", "alt", "top", "bottom",
+        ];
+        if leg || arm || words.iter().any(|w| piece.contains(&w.as_str())) {
+            return Some(if arm && !leg { Limb::Arm } else { end });
+        }
+    }
+    match (leg, arm) {
+        (true, _) => Some(Limb::Leg),
+        (_, true) => Some(Limb::Arm),
+        _ => None,
     }
 }
 
@@ -243,8 +283,10 @@ pub(crate) fn find(
         all.sort_by_key(|&i| depth(i));
         let has = |i: usize, w: &[&str]| names[i].iter().any(|x| w.iter().any(|y| x.ends_with(y)));
         let end = match kind {
-            Limb::Leg => &["foot", "ankle", "ayak"][..],
-            Limb::Arm => &["hand", "wrist", "el"],
+            Limb::Leg => &["foot", "ankle", "ayak", "paw", "hoof", "pati", "toynak"][..],
+            Limb::Arm => &[
+                "hand", "wrist", "el", "foot", "paw", "hoof", "ayak", "pati", "toynak",
+            ],
         };
         // Feet may hang elsewhere than from the legs; a limb never starts with one.
         let top = *all.iter().find(|&&i| !has(i, end))?;
@@ -278,7 +320,68 @@ pub(crate) fn find(
             .or(between.first().copied())?;
         Some((top, lower, last))
     };
-    let legs = [chain(Limb::Leg, 0), chain(Limb::Leg, 1)];
+    let y = |i: usize| origin(&w[i])[1];
+    // On four legs: the fore ones say so, or the back lies flat between hips and shoulders.
+    let told = |s: usize| {
+        (0..nodes.len()).any(|i| {
+            bone[i]
+                && side(&names[i]) == Some(s)
+                && limb(&names[i]) == Some(Limb::Arm)
+                && end_of(&names[i]) == Some(Limb::Arm)
+                && !names[i].iter().any(|w| w.ends_with("arm"))
+        })
+    };
+    let mut legs = [chain(Limb::Leg, 0), chain(Limb::Leg, 1)];
+    let mut arms = [chain(Limb::Arm, 0), chain(Limb::Arm, 1)];
+    let mut four = told(0) && told(1);
+    if let ([Some(l), _], [Some(a), _]) = (legs, arms) {
+        let d = sub(origin(&w[a.0]), origin(&w[l.0]));
+        four |= d[0].hypot(d[2]) > 1.3 * d[1].abs();
+        let floor = (0..nodes.len())
+            .filter(|&i| bone[i])
+            .map(y)
+            .fold(f64::INFINITY, f64::min);
+        // Hands that stand on the ground at rest are fore feet.
+        four |= y(a.2.unwrap_or(a.1)) - floor < 0.4 * (y(l.0) - floor);
+    }
+    if four {
+        let ahead = match (legs, arms) {
+            ([Some(l), _], [Some(a), _]) => {
+                let d = sub(origin(&w[a.0]), origin(&w[l.0]));
+                norm([d[0], 0.0, d[2]])
+            }
+            _ => [0.0; 3],
+        };
+        // Its skin may still be to come (`deri`): then the lowest joint is near enough.
+        let skin = flesh(glb, nodes, &w).unwrap_or_default();
+        let low = skin.iter().map(|f| f.1[1]).reduce(f64::min);
+        let joint = (0..nodes.len())
+            .filter(|&i| bone[i])
+            .map(y)
+            .reduce(f64::min);
+        let floor = low.or(joint).unwrap_or(0.0);
+        for (kind, pair) in [(Limb::Leg, &mut legs), (Limb::Arm, &mut arms)] {
+            for (s, found) in pair.iter_mut().enumerate() {
+                let Some(c) = found else { continue };
+                // Every joint from the top down to the last one that is still of this limb.
+                let mine = |i: usize| {
+                    bone[i] && side(&names[i]) == Some(s) && limb(&names[i]) == Some(kind)
+                };
+                let low = (0..nodes.len())
+                    .filter(|&i| mine(i) && above(c.0, i))
+                    .max_by_key(|&i| (depth(i), std::cmp::Reverse(i)));
+                let mut way = vec![low.unwrap_or(c.1)];
+                while *way.last().expect("has one") != c.0 {
+                    match nodes[*way.last().expect("has one")].parent {
+                        Some(p) => way.push(p),
+                        None => break,
+                    }
+                }
+                way.reverse();
+                *found = Some(animal_leg(&way, &w, ahead, floor, kind));
+            }
+        }
+    }
     let [Some(ll), Some(rl)] = legs else {
         let some: Vec<&str> = (0..nodes.len())
             .filter(|&i| bone[i])
@@ -298,36 +401,42 @@ pub(crate) fn find(
         }
         body = nodes[b].parent;
     }
-    let body = body
+    let mut body = body
         .filter(|&b| bone[b])
         .ok_or("the legs do not hang from a common bone")?;
+    let exact = |what: &[&str]| {
+        (0..nodes.len())
+            .filter(|&i| {
+                bone[i]
+                    && side(&names[i]).is_none()
+                    && !helper(&names[i])
+                    && names[i].iter().any(|x| what.contains(&x.as_str()))
+            })
+            .min_by_key(|&i| depth(i))
+    };
+    if four {
+        // Some hang the tail or the chest beside the hips: what moves is the bone above them all.
+        let fore = arms.iter().flatten().map(|a| a.0);
+        let rest = [exact(&["head", "kafa"]), exact(&["tail", "kuyruk"])];
+        let all: Vec<usize> = fore.chain(rest.into_iter().flatten()).collect();
+        while all.iter().any(|&i| !above(body, i)) {
+            match nodes[body].parent.filter(|&p| bone[p]) {
+                Some(p) => body = p,
+                None => break,
+            }
+        }
+    }
     let mut limbs = Limbs {
         legs: vec![id(ll.0), id(rl.0)],
         knees: vec![id(ll.1), id(rl.1)],
         ..Limbs::default()
     };
-    if let (Some(a), Some(b)) = (chain(Limb::Arm, 0), chain(Limb::Arm, 1)) {
+    if let [Some(a), Some(b)] = arms {
         limbs.arms = vec![id(a.0), id(b.0)];
         limbs.elbows = vec![id(a.1), id(b.1)];
-        // Hands that stand on the ground at rest are fore feet.
-        let y = |i: usize| origin(&w[i])[1];
-        let floor = (0..nodes.len())
-            .filter(|&i| bone[i] && above(body, i))
-            .map(y)
-            .fold(f64::INFINITY, f64::min);
-        limbs.four = y(a.2.unwrap_or(a.1)) - floor < 0.4 * (y(ll.0) - floor);
+        limbs.four = four;
     }
-    let named = |what: &[&str]| {
-        (0..nodes.len())
-            .filter(|&i| {
-                bone[i]
-                    && side(&names[i]).is_none()
-                    && above(body, i)
-                    && !names[i].iter().any(|w| HELPERS.contains(&w.as_str()))
-                    && names[i].iter().any(|x| what.contains(&x.as_str()))
-            })
-            .min_by_key(|&i| depth(i))
-    };
+    let named = |what: &[&str]| exact(what).filter(|&i| above(body, i));
     let (head, neck) = (named(&["head", "kafa"]), named(&["neck", "boyun"]));
     // A neck of several bones and no head: its last one will do.
     let last_neck = neck.map(|n| {
@@ -342,6 +451,55 @@ pub(crate) fn find(
         limbs.tail = named(&["tail", "kuyruk"]).map(id);
     }
     Ok((id(body), limbs))
+}
+
+/// The joints of an animal's leg that matter: where it turns in the body, where it folds (the hock
+/// of a hind leg, the knee of a fore leg) and its foot, out of all its bones from the top down.
+fn animal_leg(
+    way: &[usize],
+    w: &[M4],
+    ahead: V3,
+    floor: f64,
+    kind: Limb,
+) -> (usize, usize, Option<usize>) {
+    let at = |i: usize| origin(&w[i]);
+    let mut way = way;
+    // A bone from the middle of the body out to the leg is not part of it.
+    while way.len() > 2 {
+        let d = sub(at(way[1]), at(way[0]));
+        if -d[1] > 0.3 * len(d) {
+            break;
+        }
+        way = &way[1..];
+    }
+    let (top, rest) = (way[0], &way[1..]);
+    let high = at(top)[1] - floor;
+    let Some((&last, _)) = rest.split_last() else {
+        return (top, top, None);
+    };
+    if rest.len() == 1 {
+        return (top, last, None);
+    }
+    let up = |i: usize| (at(i)[1] - floor) / high.max(1e-9);
+    // Joints it could fold at: not down by the ground.
+    let can: Vec<usize> = rest.iter().copied().filter(|&i| up(i) > 0.22).collect();
+    let fold = match kind {
+        // The hock is the one furthest back; the knee above it goes with the thigh.
+        Limb::Leg if can.len() > 1 => can
+            .iter()
+            .copied()
+            .min_by(|&a, &b| dot(at(a), ahead).total_cmp(&dot(at(b), ahead)))
+            .expect("not empty"),
+        // The knee of a fore leg is half way down it.
+        Limb::Arm if can.len() > 1 => can
+            .iter()
+            .copied()
+            .min_by(|&a, &b| (up(a) - 0.5).abs().total_cmp(&(up(b) - 0.5).abs()))
+            .expect("not empty"),
+        _ => *can.first().unwrap_or(&rest[0]),
+    };
+    let k = rest.iter().position(|&i| i == fold).unwrap_or(0);
+    (top, fold, rest.get(k + 1).copied())
 }
 
 /// Fills in `otomatik` figures: their bones, and the motions written for them.
@@ -363,7 +521,8 @@ pub(crate) fn resolve(glb: &Glb, script: &mut Script) -> Result<(), String> {
                 "'{name}' is a part of the scene; give the figure another name: figür adam: otomatik"
             )));
         }
-        let (body, limbs) = find(glb, &nodes, (which, of)).map_err(at)?;
+        let (body, mut limbs) = find(glb, &nodes, (which, of)).map_err(at)?;
+        limbs.called = Some(name.clone());
         which += 1;
         let clips = script.clips.iter_mut().flat_map(|(_, c)| &mut c.motions);
         for m in script.motions.iter_mut().chain(clips) {
@@ -447,10 +606,16 @@ pub(crate) fn stand_in(glb: &mut Glb, script: &mut Script, zup: bool) -> Result<
         let floor = flesh.iter().map(|f| f.1[1]).fold(f64::INFINITY, f64::min);
         let hips = find(&body)?;
         // Another figure's feet are not this one's.
-        let bone = skeletons(&nodes, &bone)
-            .into_iter()
-            .find(|g| g[hips])
-            .unwrap_or(bone);
+        let groups = skeletons(&nodes, &bone);
+        // Bones by themselves, as some rigs keep the feet.
+        let loose: Vec<bool> = (0..nodes.len())
+            .map(|i| {
+                groups
+                    .iter()
+                    .any(|g| g[i] && g.iter().filter(|b| **b).count() <= 5)
+            })
+            .collect();
+        let bone = groups.into_iter().find(|g| g[hips]).unwrap_or(bone);
         let mut parts = vec![Part {
             name: format!("{body} {mark}"),
             bone: hips,
@@ -475,24 +640,49 @@ pub(crate) fn stand_in(glb: &mut Glb, script: &mut Script, zup: bool) -> Result<
                 let hanging = arms && !limbs.four;
                 let last = l.unwrap_or(u);
                 // A foot kept apart from its leg in the skeleton.
-                let apart = (!arms)
-                    .then(|| side(&self::words(&nodes[last].name)))
-                    .flatten();
-                let apart = apart.and_then(|s| {
-                    (0..nodes.len()).find(|&i| {
+                let below = |i: usize| {
+                    let mut up = Some(i);
+                    while up.is_some_and(|p| p != u) {
+                        up = nodes[up.expect("checked")].parent;
+                    }
+                    up.is_some()
+                };
+                let apart = side(&self::words(&nodes[last].name)).and_then(|s| {
+                    let mine = |i: usize| {
                         let words = self::words(&nodes[i].name);
-                        let mut up = Some(i);
-                        while up.is_some_and(|p| p != u) {
-                            up = nodes[up.expect("checked")].parent;
-                        }
-                        bone[i]
-                            && up.is_none()
-                            && side(&words) == Some(s)
+                        (bone[i] || loose[i]) && side(&words) == Some(s) && !below(i)
+                    };
+                    let named = (0..nodes.len()).find(|&i| {
+                        let words = self::words(&nodes[i].name);
+                        !arms
+                            && !limbs.four
+                            && mine(i)
                             && words.iter().any(|w| w == "foot")
-                            && !words.iter().any(|w| HELPERS.contains(&w.as_str()))
-                    })
+                            && !helper(&words)
+                    });
+                    // An animal's: whatever is moved by itself right where the leg ends.
+                    let ends = child(last, FEET);
+                    if !limbs.four || ends.is_some_and(|e| bone[e]) {
+                        return named;
+                    }
+                    let e = ends.map_or(place(last), place);
+                    let off = |i: usize| {
+                        let d = sub(place(i), e);
+                        d[0].hypot(d[2])
+                    };
+                    let near = 0.25 * (place(u)[1] - floor);
+                    let mut all: Vec<usize> = (0..nodes.len())
+                        .filter(|&i| {
+                            let low = place(i)[1] < place(last)[1];
+                            let taken = feet.iter().any(|f| f.0 == i);
+                            mine(i) && low && !taken && off(i) < near
+                        })
+                        .collect();
+                    // The one the others hang from.
+                    all.sort_by(|&a, &b| place(b)[1].total_cmp(&place(a)[1]));
+                    named.or(all.first().copied())
                 });
-                let end = apart.or_else(|| child(last, &["foot", "hand", "ankle", "wrist"]));
+                let end = apart.or_else(|| child(last, FEET));
                 // Where the limb ends: the ankle or wrist, or with no bone there straight down on
                 // the floor (a leg) or as long again (an arm).
                 let tip = match (end, l) {
@@ -622,6 +812,12 @@ pub(crate) fn stand_in(glb: &mut Glb, script: &mut Script, zup: bool) -> Result<
                 );
             }
         }
+        let back = (limbs.four && limbs.arms.len() == 2).then(|| {
+            let mine = flesh.iter().filter(|(b, _)| part_of(*b) == Some(0));
+            let ends = [&limbs.legs[0], &limbs.arms[0]].map(|n| find(n).map(place));
+            let mine: Vec<V3> = mine.map(|f| f.1).collect();
+            back_of(&mine, [ends[0].clone().ok()?, ends[1].clone().ok()?], front)
+        });
         // Into the planning copy.
         let first = nodes.len();
         let list = glb.json["nodes"].as_array_mut().ok_or("no nodes")?;
@@ -631,6 +827,10 @@ pub(crate) fn stand_in(glb: &mut Glb, script: &mut Script, zup: bool) -> Result<
                 "kimilti_ends": [p.top, p.bottom], "kimilti_box": [b.0, b.1],
                 "kimilti_half": p.half, "kimilti_floor": floor
             }}));
+            if let Some(Some((at, half))) = back.filter(|_| p.parent.is_none()) {
+                let n = list.last_mut().expect("just pushed");
+                n["extras"]["kimilti_back"] = json!([at[0], at[1], at[2], half]);
+            }
         }
         for (k, p) in parts.iter().enumerate() {
             if let Some(up) = p.parent {
@@ -721,6 +921,51 @@ pub(crate) fn stand_in(glb: &mut Glb, script: &mut Script, zup: bool) -> Result<
         }
     }
     Ok(links)
+}
+
+/// Where a rider would sit on an animal, a little behind its shoulders, and half the width of its
+/// back there. `ends`: where a hind and a fore leg begin.
+fn back_of(flesh: &[V3], ends: [V3; 2], front: V3) -> Option<(V3, f64)> {
+    let side = cross(front, [0.0, 1.0, 0.0]);
+    let n = flesh.len() as f64;
+    if flesh.len() < 8 {
+        return None;
+    }
+    let middle = flesh.iter().map(|p| dot(*p, side)).sum::<f64>() / n;
+    let (from, to) = (dot(ends[0], front), dot(ends[1], front));
+    let long = (to - from).max(1e-9);
+    // The line of the back, in steps from the hind legs to the fore ones.
+    const STEPS: usize = 8;
+    let mut top = [f64::NEG_INFINITY; STEPS + 1];
+    for p in flesh {
+        let x = (dot(*p, front) - from) / long * STEPS as f64;
+        if (-0.5..STEPS as f64 + 0.5).contains(&x) {
+            let k = x.round().max(0.0) as usize;
+            top[k] = top[k].max(p[1]);
+        }
+    }
+    // Few points, where the model is made of few faces: between the ones there are.
+    let at = |x: f64| -> Option<f64> {
+        let known = |k: &usize| top[*k].is_finite();
+        let a = (0..=x.floor() as usize).rev().find(known)?;
+        let b = (x.ceil() as usize..=STEPS).find(known)?;
+        let u = if b > a {
+            (x - a as f64) / (b - a) as f64
+        } else {
+            0.0
+        };
+        Some(top[a] + (top[b] - top[a]) * u)
+    };
+    let sits = 0.6;
+    let high = at(sits * STEPS as f64)?;
+    let along = from + sits * long;
+    let half = flesh
+        .iter()
+        .filter(|p| (dot(**p, front) - along).abs() < 0.2 * long)
+        .map(|p| (dot(*p, side) - middle).abs())
+        .fold(0.0, f64::max);
+    let flat = add(scale(front, along), scale(side, middle));
+    Some(([flat[0], high, flat[2]], half))
 }
 
 /// Every vertex of the skinned meshes, where it is at rest, with the bone that holds it most.

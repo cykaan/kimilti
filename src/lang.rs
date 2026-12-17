@@ -146,6 +146,8 @@ pub struct Limbs {
     pub four: bool,
     /// `otomatik`: find the parts by the names of the bones.
     pub auto: bool,
+    /// What the script calls a figure whose parts were found that way.
+    pub called: Option<String>,
 }
 
 impl Limbs {
@@ -1590,6 +1592,19 @@ pub fn parse_with(src: &str, song: Option<Tempo>) -> Result<Script, String> {
 /// Added to the line of a move for what the other figure does in it.
 pub(crate) const PARTNER: usize = 1 << 28;
 
+/// A figure of the script: its line, its body and its parts.
+type Figure = (usize, String, Limbs);
+
+fn is_four(figures: &[Figure], body: &str) -> bool {
+    figures.iter().any(|f| f.1 == body && f.2.four)
+}
+
+/// What the script calls a body.
+fn called<'a>(figures: &'a [Figure], body: &'a str) -> &'a str {
+    let own = figures.iter().find(|f| f.1 == body);
+    own.and_then(|f| f.2.called.as_deref()).unwrap_or(body)
+}
+
 /// The line that put a figure in a saddle, if it still sits there.
 pub(crate) fn riding<'a>(motions: &'a [Motion], node: &str, t: f64) -> Option<&'a Motion> {
     use crate::act::ACTIONS;
@@ -1606,11 +1621,11 @@ pub(crate) fn riding<'a>(motions: &'a [Motion], node: &str, t: f64) -> Option<&'
 }
 
 /// `in at` gets off it, and what is done in the saddle can be done there.
-fn mind_the_saddle(motions: &mut [Motion], four: &[String]) -> Result<(), String> {
+fn mind_the_saddle(motions: &mut [Motion], figures: &[Figure]) -> Result<(), String> {
     use crate::act::{find, ACTIONS};
     for m in motions.iter_mut() {
         if let Kind::Act(a) = &mut m.kind {
-            let animal = a.object.as_ref().is_some_and(|o| four.contains(o));
+            let animal = a.object.as_ref().is_some_and(|o| is_four(figures, o));
             if animal && !a.beasts_only && ACTIONS[a.action].names[0] == "in" {
                 a.action = find("attan-in").expect("in the table");
                 a.verb = "attan-in".into();
@@ -1630,10 +1645,11 @@ fn mind_the_saddle(motions: &mut [Motion], four: &[String]) -> Result<(), String
             _ => continue,
         };
         let Kind::Act(on) = &on.kind else { continue };
-        let on = on.object.as_deref().unwrap_or("at");
+        let on = called(figures, on.object.as_deref().unwrap_or("at"));
         return Err(format!(
             "line {}: '{}' sits on '{on}' and cannot {what} there; write what '{on}' does, or have it get off first: in {on}",
-            m.line, m.node
+            m.line,
+            called(figures, &m.node)
         ));
     }
     Ok(())
@@ -1646,9 +1662,9 @@ const ANSWERS: [&str; 6] = ["sarsil", "sendele", "ol", "savun", "siyril", "comel
 fn bring_partners(
     motions: &mut Vec<Motion>,
     whole: Option<f64>,
-    four: &[String],
+    figures: &[Figure],
 ) -> Result<(), String> {
-    answer_blows(motions, whole, four)?;
+    answer_blows(motions, whole, figures)?;
     let mut more = Vec::new();
     for m in motions.iter() {
         let Kind::Act(a) = &m.kind else { continue };
@@ -1709,7 +1725,7 @@ fn bring_partners(
 fn answer_blows(
     motions: &mut Vec<Motion>,
     whole: Option<f64>,
-    four: &[String],
+    figures: &[Figure],
 ) -> Result<(), String> {
     use crate::act::{find, ACTIONS};
     let blow = |m: &Motion| match &m.kind {
@@ -1742,7 +1758,7 @@ fn answer_blows(
         let end = m.end.or(whole);
         // A beast's bite has its own time.
         let (seconds, hit) = match crate::beast::find(&a.verb) {
-            Some(k) if four.contains(&m.node) => (crate::beast::ACTIONS[k].seconds, 0.52),
+            Some(k) if is_four(figures, &m.node) => (crate::beast::ACTIONS[k].seconds, 0.52),
             _ => (ACTIONS[a.action].seconds, hit),
         };
         let end = end.unwrap_or(m.start + seconds);
@@ -1752,7 +1768,8 @@ fn answer_blows(
         }
         motions[i].end = Some(end);
         if let Kind::Act(a) = &mut motions[i].kind {
-            a.names = Some((m.node.clone(), other.clone(), lands));
+            let name = |n: &str| called(figures, n).to_string();
+            a.names = Some((name(&m.node), name(&other), lands));
         }
         let usual = match ACTIONS[a.action].names[0] {
             "ittir" => "sendele",
@@ -1788,7 +1805,8 @@ fn answer_blows(
             if let Kind::Act(o) = &motions[k].kind {
                 if ACTIONS[o.action].stays() && !ACTIONS[o.action].rides() {
                     return Err(at(format!(
-                        "'{other}' is not on its feet any more; have it stand up first (doğrul, kalk, or kaldır {other})"
+                        "'{other}' is not on its feet any more; have it stand up first (doğrul, kalk, or kaldır {other})",
+                        other = called(figures, &other)
                     )));
                 }
                 dir = o.dir;
@@ -1847,23 +1865,19 @@ fn up_from_the_ground(motions: &mut [Motion]) {
 
 /// Walks and moves of a figure learn its parts, and what kind of figure it is.
 pub(crate) fn join_figures(sc: &mut Script) -> Result<(), String> {
-    let four: Vec<String> = sc
-        .figures
-        .iter()
-        .filter(|f| f.2.four)
-        .map(|f| f.1.clone())
-        .collect();
-    mind_the_saddle(&mut sc.motions, &four)?;
-    bring_partners(&mut sc.motions, sc.duration, &four)?;
-    for (_, c) in &mut sc.clips {
-        mind_the_saddle(&mut c.motions, &four)?;
-        bring_partners(&mut c.motions, c.duration, &four)?;
-    }
-    up_from_the_ground(&mut sc.motions);
-    for (_, c) in &mut sc.clips {
-        up_from_the_ground(&mut c.motions);
-    }
     let figures = std::mem::take(&mut sc.figures);
+    // What they do together is seen to once it is known who has how many legs.
+    if !figures.iter().any(|f| f.2.auto) {
+        let clips = sc
+            .clips
+            .iter_mut()
+            .map(|(_, c)| (&mut c.motions, c.duration));
+        for (motions, whole) in clips.chain([(&mut sc.motions, sc.duration)]) {
+            mind_the_saddle(motions, &figures)?;
+            bring_partners(motions, whole, &figures)?;
+            up_from_the_ground(motions);
+        }
+    }
     let clips = sc.clips.iter_mut().flat_map(|(_, c)| &mut c.motions);
     for m in sc.motions.iter_mut().chain(clips) {
         let figure = figures.iter().find(|(_, b, _)| *b == m.node);

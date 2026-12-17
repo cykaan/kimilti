@@ -215,6 +215,15 @@ impl Plan {
         };
         let mut saddle = add(mid, scale(front, 0.12 * reach(front)));
         saddle[1] = hi[1];
+        let mut half = reach(side) / leg;
+        let back: Option<Vec<f64>> = glb.json["nodes"][horse]["extras"]["kimilti_back"]
+            .as_array()
+            .map(|a| a.iter().filter_map(serde_json::Value::as_f64).collect());
+        if let Some([x, y, z, wide]) = back.as_deref() {
+            // A one-piece animal's back as it is measured.
+            saddle = m_point(&frame(horse), [*x, *y, *z]);
+            half = wide / leg;
+        }
         // Its own seat is under the hips.
         let own = who.shape.iter().filter(|p| p.0.is_none());
         let low = own.map(|p| p.1[1]).fold(f64::MAX, f64::min);
@@ -250,7 +259,6 @@ impl Plan {
         let tall = hips[1] - floor;
         let before = self.rides.iter().rev().find(|r| r.body == body);
         let before = before.and_then(|r| self.cast(r.line)?.ride);
-        let half = reach(side) / leg;
         let (from, turned, left) = match phase {
             Phase::Up => {
                 let at = sub(m_point(&stands, hips), sits);

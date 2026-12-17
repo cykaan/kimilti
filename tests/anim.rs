@@ -2148,6 +2148,14 @@ fn skeleton(prefix: &str) -> Vec<u8> {
             [0.1, 0.08, 0.24],
         ),
     ];
+    rigged(&bones.map(|(n, p, at, mid, size)| (format!("{prefix}{n}"), p, at, mid, size)))
+}
+
+/// A bone: its name, the one it hangs from, its joint, and the middle and size of its flesh.
+type Bone = (String, Option<usize>, V3, V3, V3);
+
+/// A skinned file of boxes with these bones, as Blender writes them: centimetres, Z up.
+fn rigged(bones: &[Bone]) -> Vec<u8> {
     let mut g = Glb {
         json: json!({"asset": {"version": "2.0", "generator": "test"}}),
         bin: Vec::new(),
@@ -2156,8 +2164,12 @@ fn skeleton(prefix: &str) -> Vec<u8> {
     let armature = m_trs([0.0; 3], lying, [0.01; 3]);
     let place = |p: V3| m_trs(p, lying, [0.01; 3]);
     let (mut pos, mut joint, mut weight, mut ibm) = (vec![], vec![], vec![], vec![]);
+    let roots: Vec<usize> = (0..bones.len())
+        .filter(|&k| bones[k].1.is_none())
+        .map(|k| k + 2)
+        .collect();
     let mut nodes = vec![
-        json!({"name": "Armature", "rotation": lying, "scale": [0.01, 0.01, 0.01], "children": [2]}),
+        json!({"name": "Armature", "rotation": lying, "scale": [0.01, 0.01, 0.01], "children": roots}),
         json!({"name": "Body", "mesh": 0, "skin": 0}),
     ];
     for (i, (name, parent, at, middle, size)) in bones.iter().enumerate() {
@@ -2167,8 +2179,7 @@ fn skeleton(prefix: &str) -> Vec<u8> {
             .filter(|&k| bones[k].1 == Some(i))
             .map(|k| k + 2)
             .collect();
-        let mut n =
-            json!({"name": format!("{prefix}{name}"), "translation": t, "rotation": r, "scale": s});
+        let mut n = json!({"name": name, "translation": t, "rotation": r, "scale": s});
         if !kids.is_empty() {
             n["children"] = json!(kids);
         }
@@ -3762,6 +3773,219 @@ fn stable() -> (Vec<u8>, String) {
         "{FIGURE}figür at: ön-bacaklar=a1 a2, ön-dizler=a3 a4, arka-bacaklar=a5 a6, arka-dizler=a7 a8\n"
     );
     (g.to_bytes(), figures)
+}
+
+/// The skeleton of a horse, its front to +Z, as different people name and build them. Feet with
+/// no parent stand by themselves.
+fn animal(how: &str) -> Vec<u8> {
+    let mut bones: Vec<Bone> = Vec::new();
+    let mut bone = |name: String, up: Option<&str>, at: V3, size: V3, down: f64| {
+        let up = up.map(|u| bones.iter().position(|b| b.0 == u).unwrap());
+        let mid = [at[0], at[1] - 0.5 * down, at[2]];
+        bones.push((name, up, at, mid, size));
+    };
+    let own = |s: &str| s.to_string();
+    // Trunk: the hips, the chest, neck, head and tail.
+    let (hips, chest) = ("Hips", "Chest");
+    if how == "dots" {
+        bone(own("root"), None, [0.0, 1.2, -0.4], [0.1; 3], 0.0);
+    }
+    let root = (how == "dots").then_some("root");
+    bone(own(hips), root, [0.0, 1.3, -0.6], [0.5, 0.5, 0.8], 0.0);
+    bone(
+        own(chest),
+        Some(hips),
+        [0.0, 1.3, 0.1],
+        [0.5, 0.5, 0.9],
+        0.0,
+    );
+    bone(
+        own("Neck1"),
+        Some(chest),
+        [0.0, 1.5, 0.6],
+        [0.2, 0.5, 0.3],
+        -0.5,
+    );
+    bone(
+        own("Head"),
+        Some("Neck1"),
+        [0.0, 2.0, 0.9],
+        [0.2, 0.2, 0.5],
+        0.0,
+    );
+    let tail = if how == "dots" { "root" } else { hips };
+    bone(
+        own("Tail1"),
+        Some(tail),
+        [0.0, 1.4, -1.0],
+        [0.1, 0.6, 0.1],
+        0.6,
+    );
+    for (s, x) in [("L", 0.2), ("R", -0.2)] {
+        let long = if s == "L" { "Left" } else { "Right" };
+        // Top, knee, hock and foot of the hind leg; top, knee and foot of the fore leg.
+        let (hind, fore): (Vec<String>, Vec<String>) = match how {
+            "three" => (
+                ["BackLeg", "BackUpperLeg", "BackLowerLeg", "IKBackLeg"]
+                    .map(|n| format!("{n}.{s}"))
+                    .into(),
+                ["FrontUpperLeg", "FrontLowerLeg", "IKFrontLeg"]
+                    .map(|n| format!("{n}.{s}"))
+                    .into(),
+            ),
+            "dots" => (
+                ["upper", "lower", "paw"]
+                    .map(|n| format!("hind.{s}.{n}"))
+                    .into(),
+                ["upper", "lower", "paw"]
+                    .map(|n| format!("front.{s}.{n}"))
+                    .into(),
+            ),
+            "rigify" => (
+                ["thigh", "shin", "foot"].map(|n| format!("{n}.{s}")).into(),
+                ["front_thigh", "front_shin", "front_foot"]
+                    .map(|n| format!("{n}.{s}"))
+                    .into(),
+            ),
+            "biped" => (
+                ["Thigh", "Calf", "HorseLink", "Foot"]
+                    .map(|n| format!("Bip01 {s} {n}"))
+                    .into(),
+                ["UpperArm", "Forearm", "Hand"]
+                    .map(|n| format!("Bip01 {s} {n}"))
+                    .into(),
+            ),
+            "words" => (
+                ["HindThigh", "HindShin", "HindHoof"]
+                    .map(|n| format!("{long}{n}"))
+                    .into(),
+                ["FrontThigh", "FrontShin", "FrontHoof"]
+                    .map(|n| format!("{long}{n}"))
+                    .into(),
+            ),
+            _ => {
+                let s = if s == "L" { "sol" } else { "sag" };
+                (
+                    ["arka_ust", "arka_alt", "arka_ayak"]
+                        .map(|n| format!("{s}_{n}"))
+                        .into(),
+                    ["on_ust", "on_alt", "on_ayak"]
+                        .map(|n| format!("{s}_{n}"))
+                        .into(),
+                )
+            }
+        };
+        let apart = how == "three";
+        let full = [
+            [x, 1.2, -0.7],
+            [x, 0.9, -0.5],
+            [x, 0.55, -0.85],
+            [x, 0.1, -0.75],
+        ];
+        let at: Vec<V3> = match hind.len() {
+            4 => full.to_vec(),
+            // The last one from the hock to the ground.
+            _ if how == "dots" => full[..3].to_vec(),
+            _ => vec![full[0], full[2], full[3]],
+        };
+        let from = if apart {
+            // Out from the middle of the hips first.
+            bone(
+                format!("BackShoulder.{s}"),
+                Some(hips),
+                [0.5 * x, 1.2, -0.7],
+                [0.1; 3],
+                0.0,
+            );
+            format!("BackShoulder.{s}")
+        } else {
+            own(hips)
+        };
+        let legs = [
+            (hind, at, from),
+            (
+                fore,
+                vec![[x, 1.2, 0.55], [x, 0.65, 0.58], [x, 0.1, 0.55]],
+                own(chest),
+            ),
+        ];
+        for (names, at, from) in legs {
+            let mut up = Some(from);
+            for (k, n) in names.iter().enumerate() {
+                let end = at.get(k + 1).map_or(0.0, |p| p[1]);
+                let foot = at[k][1] < 0.2;
+                let size = if foot {
+                    [0.12, 0.1, 0.2]
+                } else {
+                    [0.1, at[k][1] - end, 0.1]
+                };
+                let hangs = up.clone().filter(|_| !(foot && apart));
+                bone(n.clone(), hangs.as_deref(), at[k], size, at[k][1] - end);
+                up = Some(n.clone());
+            }
+        }
+    }
+    rigged(&bones)
+}
+
+#[test]
+fn skeletons_of_animals_are_told_by_how_they_are_built() {
+    let n = 240;
+    for how in ["three", "dots", "rigify", "biped", "words", "türkçe"] {
+        let glb = animal(how);
+        let found = kimilti::skeleton(&glb).unwrap();
+        assert!(found.contains("four-legged"), "{how}: {found}");
+        let (shin, foot) = match how {
+            "three" => ("BackLowerLeg.L", "IKBackLeg.L"),
+            "dots" => ("hind.L.paw", "hind.L.paw"),
+            "rigify" => ("shin.L", "foot.L"),
+            "biped" => ("Bip01 L HorseLink", "Bip01 L Foot"),
+            "words" => ("LeftHindShin", "LeftHindHoof"),
+            _ => ("sol_arka_alt", "sol_arka_ayak"),
+        };
+        assert!(found.contains(shin), "{how}: {found}");
+        let src = "figür at: otomatik\nklip a, döngü\nat: yürü\nklip b\nat: koş (0,0,9), 0..2\nklip c\nat: şahlan";
+        for (name, _, names, frames) in clips(&glb, src, n) {
+            let k = |s: &str| names.iter().position(|x| x == s).unwrap();
+            let at = |i: usize, s: &str, p: V3| m_point(&frames[i][k(s)], p);
+            let o = [0.0; 3];
+            // The foot as the shin had it when it was made.
+            let rest = Glb::parse(&glb).unwrap();
+            let nodes = rest.nodes().unwrap();
+            let place = |s: &str| {
+                let mut i = nodes.iter().position(|x| x.name == s).unwrap();
+                let mut m = m_trs(nodes[i].t, nodes[i].r, nodes[i].s);
+                while let Some(p) = nodes[i].parent {
+                    m = m_mul(&m_trs(nodes[p].t, nodes[p].r, nodes[p].s), &m);
+                    i = p;
+                }
+                m
+            };
+            let own = m_point(&m_inverse(&place(shin)).unwrap(), m_point(&place(foot), o));
+            let (mut low, mut high) = (f64::MAX, f64::MIN);
+            for i in 0..=n {
+                let gap = len(sub(at(i, shin, own), at(i, foot, o)));
+                assert!(gap < 0.03, "{how} {name} {i}: {gap}");
+                let y = at(i, foot, o)[1];
+                (low, high) = (low.min(y), high.max(y));
+                // The tail and the head stay where they are on it.
+                let d = len(sub(at(i, "Tail1", o), at(i, "Hips", o)));
+                assert!((d - 0.4123).abs() < 0.01, "{how} {name} {i}: tail {d}");
+            }
+            let stood = m_point(&place(foot), o)[1];
+            // (Where it has no bone for the foot that is the hock, which goes down with the leg.)
+            let near = if how == "dots" { 0.2 } else { 0.06 };
+            assert!((low - stood).abs() < near, "{how} {name}: {low} {stood}");
+            if name == "b" {
+                assert!((at(n, "Hips", o)[2] - at(0, "Hips", o)[2] - 9.0).abs() < 0.05);
+                assert!(high > stood + 0.1, "{how}: lifts its feet, {high}");
+            }
+            if name == "c" {
+                let up = (0..=n).map(|i| at(i, "Head", o)[1]).fold(0.0, f64::max);
+                assert!(up > 2.5, "{how}: {up}");
+            }
+        }
+    }
 }
 
 #[test]

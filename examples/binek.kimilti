@@ -1,0 +1,82 @@
+zemin = box(40, 12, 0.1) | mat("zemin", color=(0.66, 0.76, 0.58)) | move(0, 0, -0.05)
+# Binici: tek parça, önü +X (iskelet.kimilti ile aynı).
+# Tek parça bir gövde: kolları iki yana açık durur (çoğu hazır karakter gibi), önü +X.
+bacaklar = [tube([(0, y, 0.95), (0.01, y, 0.5), (0, y, 0.1)], r=0.085) | add(box(0.27, 0.12, 0.1), at=(0.06, y, 0.05)) for y in (0.11, -0.11)]
+beden = tube([(0, 0, 0.92), (0, 0, 1.1), (0, 0, 1.36)], r=0.19)
+kollar = revolve([(0, -0.76), (0.035, -0.74), (0.05, -0.7), (0.048, -0.6), (0.056, -0.5), (0.062, -0.45), (0.058, -0.4), (0.06, -0.3), (0.072, -0.2), (0.06, -0.1), (0.06, 0), (0.06, 0.1), (0.072, 0.2), (0.06, 0.3), (0.058, 0.4), (0.062, 0.45), (0.056, 0.5), (0.048, 0.6), (0.05, 0.7), (0.035, 0.74), (0, 0.76)], segs=12) | rot(-90, 0, 0) | move(0, 0, 1.42)
+bas = sphere(0.16) | move(0.01, 0, 1.72)
+boyun = cyl(0.06, 0.2) | move(0, 0, 1.55)
+vucut = beden | add(kollar) | add(boyun) | add(bas) | add(bacaklar[0]) | add(bacaklar[1]) | mat("mavi", color=(0.25, 0.5, 0.85))
+del("beden"); del("kollar"); del("bas"); del("boyun")
+# Tek parça at: gövde, boyun, baş, bacaklar ve kuyruk birleşik.
+at_on = [tube([(0.62, y, 1.25), (0.64, y, 0.68), (0.62, y, 0.1)], r=0.075) | add(cyl(0.085, 0.1), at=(0.64, y, 0.05)) for y in (-0.58, -0.92)]
+at_arka = [tube([(-0.66, y, 1.25), (-0.76, y, 0.68), (-0.66, y, 0.1)], r=0.075) | add(cyl(0.085, 0.1), at=(-0.64, y, 0.05)) for y in (-0.58, -0.92)]
+at_beden = tube([(-0.72, -0.75, 1.36), (-0.3, -0.75, 1.32), (0.2, -0.75, 1.32), (0.66, -0.75, 1.36)], r=0.27)
+at_boyun = tube([(0.66, -0.75, 1.42), (0.92, -0.75, 1.72), (1.1, -0.75, 2.02)], r=0.14)
+at_bas = tube([(1.06, -0.75, 2.04), (1.3, -0.75, 1.95), (1.52, -0.75, 1.82)], r=0.1)
+at_kulak = [cone(0.04, 0.005, 0.14) | move(1.04, y, 2.2) for y in (-0.69, -0.81)]
+at_kuyruk = tube([(-0.95, -0.75, 1.42), (-1.1, -0.75, 1.15), (-1.12, -0.75, 0.75)], r=0.05)
+kula = at_beden | add(at_boyun) | add(at_bas) | add(at_kuyruk) | add(at_kulak[0]) | add(at_kulak[1]) | add(at_on[0]) | add(at_on[1]) | add(at_arka[0]) | add(at_arka[1]) | mat("at", color=(0.5, 0.31, 0.18))
+del("at_beden"); del("at_boyun"); del("at_bas"); del("at_kuyruk")
+camera("yan", at=(2.8, 5.6, 2.5), target=(0.1, -0.4, 1.25), fov=36)
+camera("kosu", at=(3.4, -8.5, 2.5), target=(3.4, -0.7, 1.2), fov=54)
+
+--- hareket ---
+# İskeletli tek parça binici ve at. İkisi de kemik adlarından tanınır; hazır modellerde yalnız figür satırları yeter.
+# Dosyadaki sırayla: önce binici, sonra at.
+kemik kalca (0,0,0.95) (0,0,1.1)
+kemik govde (0,0,1.1) (0,0,1.5) -> kalca
+kemik kafa (0,0,1.58) (0,0,1.85) -> govde
+kemik sol_ust_bacak (0,0.11,0.9) (0.01,0.11,0.5) -> kalca
+kemik sol_alt_bacak (0.01,0.11,0.5) (0,0.11,0.1) -> sol_ust_bacak
+kemik sol_ayak (0,0.11,0.1) (0.2,0.11,0.04) -> sol_alt_bacak
+kemik sol_ust_kol (0,0.2,1.42) (0,0.45,1.42) -> govde
+kemik sol_alt_kol (0,0.45,1.42) (0,0.7,1.42) -> sol_ust_kol
+kemik sag_ust_bacak (0,-0.11,0.9) (0.01,-0.11,0.5) -> kalca
+kemik sag_alt_bacak (0.01,-0.11,0.5) (0,-0.11,0.1) -> sag_ust_bacak
+kemik sag_ayak (0,-0.11,0.1) (0.2,-0.11,0.04) -> sag_alt_bacak
+kemik sag_ust_kol (0,-0.2,1.42) (0,-0.45,1.42) -> govde
+kemik sag_alt_kol (0,-0.45,1.42) (0,-0.7,1.42) -> sag_ust_kol
+deri vucut: kalca govde kafa sol_ust_bacak sol_alt_bacak sol_ayak sol_ust_kol sol_alt_kol sag_ust_bacak sag_alt_bacak sag_ayak sag_ust_kol sag_alt_kol
+kemik at_kalca (-0.6,-0.75,1.36) (0,-0.75,1.34)
+kemik at_gogus (0,-0.75,1.34) (0.62,-0.75,1.36) -> at_kalca
+kemik at_boyun (0.66,-0.75,1.42) (1.08,-0.75,2.02) -> at_gogus
+kemik at_kafa (1.08,-0.75,2.02) (1.52,-0.75,1.82) -> at_boyun
+kemik at_kuyruk (-0.95,-0.75,1.42) (-1.12,-0.75,0.75) -> at_kalca
+kemik at_sol_on_ust (0.62,-0.58,1.25) (0.64,-0.58,0.68) -> at_gogus
+kemik at_sol_on_alt (0.64,-0.58,0.68) (0.62,-0.58,0.12) -> at_sol_on_ust
+kemik at_sol_on_ayak (0.62,-0.58,0.12) (0.72,-0.58,0.02) -> at_sol_on_alt
+kemik at_sol_arka_ust (-0.66,-0.58,1.25) (-0.76,-0.58,0.68) -> at_kalca
+kemik at_sol_arka_alt (-0.76,-0.58,0.68) (-0.66,-0.58,0.12) -> at_sol_arka_ust
+kemik at_sol_arka_ayak (-0.66,-0.58,0.12) (-0.56,-0.58,0.02) -> at_sol_arka_alt
+kemik at_sag_on_ust (0.62,-0.92,1.25) (0.64,-0.92,0.68) -> at_gogus
+kemik at_sag_on_alt (0.64,-0.92,0.68) (0.62,-0.92,0.12) -> at_sag_on_ust
+kemik at_sag_on_ayak (0.62,-0.92,0.12) (0.72,-0.92,0.02) -> at_sag_on_alt
+kemik at_sag_arka_ust (-0.66,-0.92,1.25) (-0.76,-0.92,0.68) -> at_kalca
+kemik at_sag_arka_alt (-0.76,-0.92,0.68) (-0.66,-0.92,0.12) -> at_sag_arka_ust
+kemik at_sag_arka_ayak (-0.66,-0.92,0.12) (-0.56,-0.92,0.02) -> at_sag_arka_alt
+deri kula: at_kalca at_gogus at_boyun at_kafa at_kuyruk at_sol_on_ust at_sol_on_alt at_sol_on_ayak at_sol_arka_ust at_sol_arka_alt at_sol_arka_ayak at_sag_on_ust at_sag_on_alt at_sag_on_ayak at_sag_arka_ust at_sag_arka_alt at_sag_arka_ayak
+
+figür adam: otomatik
+figür at: otomatik
+
+klip bin
+at: bekle, 0..6
+adam: bin at, 0.2..2.6
+adam: in at, 3.4..5.4
+
+klip dörtnal
+at: koş (7,0,0), 0..1.6
+adam: bin at, üstünde
+
+klip şahlan
+at: şahlan
+adam: bin at, üstünde
+
+klip sür_yürü, döngü
+at: yürü
+adam: bin at, üstünde
+
+klip sür_koş, döngü
+at: koş
+adam: bin at, üstünde

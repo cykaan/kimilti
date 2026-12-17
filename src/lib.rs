@@ -399,10 +399,14 @@ pub fn node_names(glb_bytes: &[u8]) -> Result<Vec<String>, String> {
 pub fn skeleton(glb_bytes: &[u8]) -> Option<String> {
     let glb = glb::Glb::parse(glb_bytes).ok()?;
     let (body, l) = rig::find(&glb, &glb.nodes().ok()?, (0, 1)).ok()?;
-    let kind = if l.four { "four-legged" } else { "two-legged" };
+    let (kind, name) = if l.four {
+        ("four-legged", "at")
+    } else {
+        ("two-legged", "adam")
+    };
     let parts: Vec<String> = l.holders(&body).into_iter().map(|(p, _)| p).collect();
     Some(format!(
-        "a {kind} skeleton; to use it:  figür adam: otomatik   (body {body}; {})",
+        "a {kind} skeleton; to use it:  figür {name}: otomatik   (body {body}; {})",
         parts.join(", ")
     ))
 }
