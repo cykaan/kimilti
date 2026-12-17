@@ -20,6 +20,7 @@ pub(crate) mod around;
 pub(crate) mod between;
 pub(crate) mod borrow;
 mod face;
+pub(crate) mod heading;
 mod hold;
 mod loose;
 use hold::Hold;

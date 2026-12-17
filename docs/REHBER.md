@@ -454,6 +454,27 @@ masa: ölçekle 1 1.15, 3..4, sek, menteşe=alt
 
   İki ve dört ayaklılarda, `oyna` ile alınan animasyonlarda ve `bağla` ya da `tut` ile elde duran eşyayla da çalışır; yüz hareketleri dönüşe girmez. Örnek: `examples/donus.kimilti`, `examples/donus.gif`.
   *In English:* `turn idle walk, left right` adds `idle_left`, `walk_right`...: a standing clip steps round by `turn` degrees (turn the figure by that much when it ends), a walking one goes along a curve while the engine turns it by `turn_speed` degrees a second (left is +).
+- Yön klipleri: `yön` (İngilizcesi `direction`) yürüyen ya da koşan bir klibi başka yöne götürür. Karakterin göğsü ve başı önüne bakmayı sürdürür; nişan alırken, kılıç dövüşünde, düşmanı gözden kaçırmadan çekilirken işe yarar. `figür` satırı gerekir.
+
+  ```
+  yön yürü koş, sol sağ geri
+  yön koş, hepsi
+  ```
+
+  | Yön | İngilizcesi | Klibin adı |
+  |---|---|---|
+  | `sol`, `sağ` | `left`, `right` | `koş_yan_sol`, `koş_yan_sağ` |
+  | `geri` | `back` | `koş_geri` |
+  | `sol-ön`, `sağ-ön` | `front-left`, `front-right` | `koş_sol_ön`, `koş_sağ_ön` |
+  | `sol-geri`, `sağ-geri` | `back-left`, `back-right` | `koş_sol_geri`, `koş_sağ_geri` |
+  | `hepsi` | `all` | yedisi birden |
+
+  Klip mesafesiz, döngülü ve öne doğru olmalıdır. Kalça gittiği yöne döner, bel geri çevirir. Yana ve geriye adımlar kısalır, hız da onunla azalır. Oyunda karakteri döndürmeden, `extras.kimilti.way` yönünde `speed` hızıyla taşı (`way` karakter `front` yönüne bakarken geçerlidir). Adım süresi düz klibinkiyle aynıdır.
+
+  Beli ayrı olmayan karakterler (gövdesi tek parça olanlar, dört ayaklılar) yana kısa adımlarla, ayaklarını birbirine çarpmadan gider. `oyna` ile alınan animasyonlarla ve elde duran eşyayla çalışır. `gerile` ve `yanla` ise kendi başına, temkinli ve yavaş adımlardır. Örnek: `examples/yonler.kimilti`, `examples/yonler.gif`.
+
+  `gerile` ve `yanla` klipleri `geçiş` ve `dönüş` satırlarında da kullanılabilir. Öne gitmeyen dönüşlerde yön `way`, geçişlerde baştaki ve sondaki yön `ways` alanında yazar.
+  *In English:* `direction walk run, left right back` adds `walk_side_left`, `walk_back`...: the same steps that way while the chest and head face ahead. Move the figure along `way` at `speed`, without turning it.
 - Oyun motorları için klip bilgisi: her animasyonun `extras.kimilti` alanında yazar.
 
   ```text

@@ -118,6 +118,8 @@ Measured on 14 December 2026, release build, one 2.3 GHz cloud CPU core:
 - **Turns.** `dönüş bekle yürü koş, sol sağ` (`turn idle walk run, left right`) adds clips that go
   round: standing it steps about with the head first, walking and running it leans into the curve.
   Feet do not slide; how fast to turn it is written in the clip.
+- **Every way.** `yön yürü koş, hepsi` (`direction walk run, all`) adds the same steps sideways,
+  backwards and across, with the chest and the head still facing ahead: for aiming and sword fights.
 - **Horses and wolves.** Name fore and hind legs in the `figür` line and the same words move a
   beast: `yürü`, `tırıs`, `koş` (walk, trot, gallop), `saldır`, `şahlan`, `ye`, `ulu`, `öl` (bite,
   rear, eat, howl, die). Hooves stay where they land, on ramps and stairs too.
@@ -168,6 +170,8 @@ Measured on 14 December 2026, release build, one 2.3 GHz cloud CPU core:
 ![Stands, walks, runs and stops, with the clips in between](examples/gecis.gif)
 
 ![Turns about on the spot, walks and runs round a curve](examples/donus.gif)
+
+![Walks sideways, runs backwards, aims while going aside](examples/yonler.gif)
 
 ![A deer, a pig and a fox play the clips of a wolf](examples/suru.gif)
 

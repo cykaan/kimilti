@@ -33,6 +33,7 @@
 - [x] `kimilti convert karakter.fbx -o karakter.glb`: hareket eklemeden çevirir
 - [x] Mixamo karakterleri: `.fbx` model, kaplamaları ve kemikleriyle `.glb` olur
 - [x] Mixamo: `.fbx` dosyasındaki animasyon doğrudan oynar (`oyna "dans.fbx"`)
+- [x] Yön klipleri: `yön yürü koş, hepsi`; önüne bakarak yana, geriye ve çapraz yürür, koşar
 - [x] Dönüş klipleri: `dönüş bekle yürü koş, sol sağ`; olduğu yerde adım adım, yürürken ve koşarken eğilerek
 - [x] Geçiş klipleri: `geçiş yürü -> koş`; adımlar sürer, ayaklar kaymaz
 - [x] Dört ayaklılarda animasyon taşıma: geyiğin koşusu ata, kurdun uluması köpeğe; bacak kemikleri ayrı olsa da

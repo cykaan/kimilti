@@ -5443,6 +5443,114 @@ fn clips_go_round_without_sliding() {
 }
 
 #[test]
+fn clips_go_every_way_facing_ahead() {
+    let src =
+        "figür adam: otomatik\nklip bekle, döngü\nadam: bekle\nklip yürü, döngü\nadam: yürü\n\
+               klip koş, döngü\nadam: koş\nklip gerile, döngü\nadam: gerile\n\
+               yön yürü koş, hepsi\ndirection yürü, left\n\
+               dönüş gerile, sol\ngeçiş yürü -> gerile\n";
+    let n = 120;
+    let all = clips(&skeleton("mixamorig:"), src, n);
+    let of = |name: &str| {
+        let c = all.iter().find(|c| c.0 == name);
+        c.unwrap_or_else(|| panic!("{name}"))
+    };
+    let whole = animate(&skeleton("mixamorig:"), src, &Options::default()).unwrap();
+    let h = 0.5f64.sqrt();
+    for (end, x, z) in [
+        ("yan_sol", 1.0, 0.0),
+        ("yan_sağ", -1.0, 0.0),
+        ("geri", 0.0, -1.0),
+        ("sol_ön", h, h),
+        ("sağ_ön", -h, h),
+        ("sol_geri", h, -h),
+        ("sağ_geri", -h, -h),
+        ("side_left", 1.0, 0.0),
+    ] {
+        for from in ["yürü", "koş"] {
+            if from == "koş" && end == "side_left" {
+                continue;
+            }
+            let name = format!("{from}_{end}_loop");
+            let (was, (_, facts, names, frames)) = (of(&format!("{from}_loop")), of(&name));
+            let k = |b: &str| names.iter().position(|x| x.ends_with(b)).unwrap();
+            let place = |m: &[M4], b: &str| m_point(&m[k(b)], [0.0; 3]);
+            for (i, want) in [x, 0.0, z].iter().enumerate() {
+                let got = facts["way"][i].as_f64().unwrap();
+                assert!((got - want).abs() < 1e-3, "{name} {got} {want}");
+            }
+            let speed = facts["speed"].as_f64().unwrap();
+            let part = speed / was.1["speed"].as_f64().unwrap();
+            assert!((0.6..0.95).contains(&part), "{name} {part}");
+            assert_eq!(facts["loop"], true);
+            for b in [":Head", ":LeftHand", ":LeftFoot", ":RightFoot"] {
+                let d = len(sub(place(&frames[0], b), place(&frames[n], b)));
+                assert!(d < 2e-3, "{name} {b} {d}");
+            }
+            // The shoulders are as square to the front as they were, all in all.
+            let square = |all: &[Vec<M4>]| {
+                let sum = all[..n].iter().fold([0.0; 3], |s, m| {
+                    add(s, sub(place(m, ":LeftArm"), place(m, ":RightArm")))
+                });
+                norm(sum)
+            };
+            let turned = len(sub(square(frames), square(&was.3)));
+            assert!(turned < 0.06, "{name} {turned}");
+            // Driven that way, a foot that is down moves no more than it did.
+            let long = whole.report.clips.iter().find(|c| c.0 == name).unwrap().1;
+            let slide = |frames: &[Vec<M4>], way: V3, foot: &str| {
+                let at = |i: usize| {
+                    let gone = scale(way, long * i as f64 / n as f64);
+                    add(gone, place(&frames[i], foot))
+                };
+                let low = (0..=n).map(|i| at(i)[1]).fold(f64::MAX, f64::min);
+                let (mut i, mut most) = (0, 0.0f64);
+                while i <= n {
+                    let from = i;
+                    while i <= n && at(i)[1] < low + 0.015 {
+                        i += 1;
+                    }
+                    if i > from + 6 {
+                        for j in from + 3..i - 3 {
+                            let d = sub(at(j), at(from + 3));
+                            most = most.max(d[0].hypot(d[2]));
+                        }
+                    }
+                    i += 1;
+                }
+                most
+            };
+            for foot in [":LeftFoot", ":RightFoot"] {
+                let old = [0.0, 0.0, was.1["speed"].as_f64().unwrap()];
+                let old = slide(&was.3, old, foot);
+                let new = slide(frames, scale([x, 0.0, z], speed), foot);
+                assert!(
+                    new < old.max(0.02) + 0.01,
+                    "{name} {foot}: {new}, not {old}"
+                );
+            }
+        }
+    }
+    // Others know now when a clip does not go ahead.
+    assert_eq!(of("gerile_sol_loop").1["way"][2].as_f64(), Some(-1.0));
+    let ways = &of("yürü_gerile").1["ways"];
+    assert_eq!(
+        (ways[0][2].as_f64(), ways[1][2].as_f64()),
+        (Some(1.0), Some(-1.0))
+    );
+    let error = |more: &str| {
+        let src = format!("{src}{more}");
+        let e = animate(&skeleton("mixamorig:"), &src, &Options::default());
+        e.err().unwrap()
+    };
+    assert!(error("yön uç, sol").contains("no klip 'uç'"));
+    assert!(error("yön bekle, sol").contains("does not walk ahead"));
+    assert!(error("yön gerile, sol").contains("does not walk ahead"));
+    assert!(error("yön yürü").contains("hepsi"));
+    assert!(error("yön yürü, yukarı").contains("hepsi"));
+}
+
+#[test]
 fn clips_come_out_of_fbx_files() {
     // The wave of iskelet.glb, written as .fbx twice: packed, Y up; and as text, Z up. Every bone
     // is turned in its own way at rest.

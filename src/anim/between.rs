@@ -17,6 +17,8 @@ pub(super) struct Gait {
     /// One round of all its steps in seconds; none for a clip that does not walk.
     pub round: Option<f64>,
     pub speed: f64,
+    /// Which way it goes: where its front is, or back, or aside.
+    pub way: V3,
     /// How high each foot is at its lowest.
     pub ground: Vec<f64>,
 }
@@ -63,8 +65,32 @@ impl Gait {
         Gait {
             round,
             speed,
+            way: if round.is_some() {
+                heads(&all, &ground, front, high)
+            } else {
+                front
+            },
             ground,
         }
+    }
+}
+
+/// Which way it goes, by the feet on the ground: they go the other way.
+fn heads(all: &[Vec<V3>], ground: &[f64], front: V3, high: f64) -> V3 {
+    let mut gone = [0.0; 3];
+    for pair in all.windows(2) {
+        for (i, low) in ground.iter().enumerate() {
+            if pair[0][i][1].max(pair[1][i][1]) < low + 0.025 * high {
+                gone = add(gone, sub(pair[0][i], pair[1][i]));
+            }
+        }
+    }
+    let side = cross([0.0, 1.0, 0.0], front);
+    let (ahead, aside) = (dot(gone, front), dot(gone, side));
+    match ahead.abs() >= aside.abs() {
+        true if ahead >= 0.0 => front,
+        true => scale(front, -1.0),
+        false => scale(side, aside.signum()),
     }
 }
 
@@ -191,6 +217,7 @@ pub(crate) fn between(
     let still = Gait {
         round: None,
         speed: 0.0,
+        way: [0.0; 3],
         ground: Vec::new(),
     };
     let (ga, gb) = lead.map_or((&still, &still), |g| (&g[0], &g[1]));
@@ -219,10 +246,26 @@ pub(crate) fn between(
     }
 
     let mut gone = 0.0f64;
+    let mut ways = None;
     for (m, g) in bodies.iter().zip(&gaits) {
         let (va, vb) = (g[0].speed, g[1].speed);
         // The ground goes by evenly faster or slower.
-        let way = |t: f64| scale(m.front, va * t + (vb - va) * t * t / (2.0 * long));
+        // One that stands goes nowhere, so it goes where the other does.
+        let heads = match (g[0].round, g[1].round) {
+            (None, Some(_)) => [g[1].way; 2],
+            (Some(_), None) => [g[0].way; 2],
+            _ => [g[0].way, g[1].way],
+        };
+        let way = |t: f64| match heads[0] == heads[1] {
+            true => scale(heads[0], va * t + (vb - va) * t * t / (2.0 * long)),
+            false => {
+                let late = t * t / (2.0 * long);
+                add(scale(heads[0], va * (t - late)), scale(heads[1], vb * late))
+            }
+        };
+        if ways.is_none() && heads.iter().any(|w| *w != m.front) {
+            ways = Some(heads);
+        }
         gone = if gone == 0.0 {
             (va + vb) / 2.0 * long
         } else {
@@ -296,6 +339,9 @@ pub(crate) fn between(
     if walks {
         info["speed"] = json!(short(gone / long));
         info["speeds"] = json!([short(ga.speed), short(gb.speed)]);
+        if let Some(ways) = ways {
+            info["ways"] = json!(ways.map(|w| w.map(short)));
+        }
     }
     let body = bodies.first().map_or(0, |m| m.body);
     Ok(Plan {

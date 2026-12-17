@@ -12,20 +12,20 @@ use crate::lang::{Around, Limbs};
 use crate::math::*;
 use serde_json::json;
 
-type Local = Vec<(V3, Q, V3)>;
+pub(super) type Local = Vec<(V3, Q, V3)>;
 
-fn yaw(degrees: f64) -> Q {
+pub(super) fn yaw(degrees: f64) -> Q {
     q_axis_angle([0.0, 1.0, 0.0], degrees)
 }
 
 /// Turns the spine, neck and head by so much in all, and the last of them by `tip` as well.
-fn look(nodes: &[Node], local: &mut Local, m: &Measured, aside: f64, tip: Q) {
-    let n = m.upper.len() as f64;
-    for (k, &(i, p)) in m.upper.iter().enumerate() {
+pub(super) fn look(nodes: &[Node], local: &mut Local, upper: &[(usize, V3)], aside: f64, tip: Q) {
+    let n = upper.len() as f64;
+    for (k, &(i, p)) in upper.iter().enumerate() {
         let now = worlds(nodes, local);
         // All that is below turns along, so each adds its part.
         let mut q = yaw(aside / n);
-        if k + 1 == m.upper.len() {
+        if k + 1 == upper.len() {
             q = q_mul(tip, q);
         }
         let turned = about(m_point(&now[i], p), &m_trs([0.0; 3], q, [1.0; 3]));
@@ -38,7 +38,7 @@ fn below(nodes: &[Node], i: usize, top: usize) -> bool {
 }
 
 /// Moves a whole figure, with the feet that are no part of its body.
-fn put(nodes: &[Node], local: &mut Local, m: &Measured, by: &M4) {
+pub(super) fn put(nodes: &[Node], local: &mut Local, m: &Measured, by: &M4) {
     let was = worlds(nodes, local);
     set(nodes, local, &was, m.body, m_mul(by, &was[m.body]));
     for f in m.legs.iter().filter_map(|l| l.foot) {
@@ -145,7 +145,7 @@ fn curve(
             .map(|l| tips(&worlds(nodes, l), &m.legs))
             .collect();
         // Where a point of the ground is some time later, as the body sees it.
-        let side = cross([0.0, 1.0, 0.0], m.front);
+        let side = cross([0.0, 1.0, 0.0], g.way);
         let by = |p: V3, hub: V3, dt: f64| -> V3 {
             let r = rate.to_radians();
             let v = g.speed;
@@ -153,10 +153,10 @@ fn curve(
                 true => (v * (r * dt).sin() / r, v * (1.0 - (r * dt).cos()) / r),
                 false => (v * dt, 0.0),
             };
-            let gone = add(scale(m.front, ahead), scale(side, aside));
+            let gone = add(scale(g.way, ahead), scale(side, aside));
             add(hub, q_rot(yaw(-rate * dt), sub(sub(p, hub), gone)))
         };
-        let roll = q_axis_angle(m.front, -sign * speed.signum() * lean);
+        let roll = q_axis_angle(g.way, -sign * lean);
         let flat = [-roll[0], -roll[1], -roll[2], roll[3]];
         // Round the middle of where the feet are.
         let hub = before.iter().flatten().fold([0.0; 3], |s, p| add(s, *p));
@@ -193,7 +193,7 @@ fn curve(
                 let mid = 0.5 * (stay.0 + stay.1) as f64;
                 let there = at[(mid.round() as usize) % frames];
                 let t = (k as f64 - mid) * dt;
-                let straight = sub(there, scale(m.front, g.speed * t));
+                let straight = sub(there, scale(g.way, g.speed * t));
                 let d = sub(by(there, hub, t), straight);
                 ([d[0], 0.0, d[2]], -rate * t)
             };
@@ -229,7 +229,7 @@ fn curve(
                 &m_trs([0.0; 3], roll, [1.0; 3]),
             );
             put(nodes, l, m, &leant);
-            look(nodes, l, m, aside, level);
+            look(nodes, l, &m.upper, aside, level);
         }
         settle(
             nodes,
@@ -251,6 +251,9 @@ fn curve(
     });
     if !a.info["step"].is_null() {
         info["step"] = a.info["step"].clone();
+    }
+    if gait.way != bodies[0].front {
+        info["way"] = json!(gait.way.map(short));
     }
     Ok((times, local, info))
 }
@@ -354,7 +357,7 @@ fn spot(a: &Plan, nodes: &[Node], bodies: &[Measured], (sign, how): (f64, &Aroun
             let ahead = (body((u + 0.16).min(1.0)) - body(u)).min(most) * ease(6.0 * (1.0 - u));
             let ahead = ahead * ease(6.0 * u);
             if ahead > 0.0 {
-                look(nodes, l, m, sign * ahead, QI);
+                look(nodes, l, &m.upper, sign * ahead, QI);
             }
         }
         let faces = |k: usize| match how.place {
