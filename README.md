@@ -47,8 +47,8 @@ Measured on 14 December 2026, release build, one 2.3 GHz cloud CPU core:
 | What | Result |
 | --- | --- |
 | The room above: door, fan, ball, table ([`oda.kpr`](examples/oda.kpr)) | animated in **4 ms**, a 51 KB `.glb` |
-| Same, with the looping GIF preview | **215 ms**, a 159 KB GIF that opens on any phone |
-| The whole program | **2.0 MB**, one file, nothing else to install |
+| Same, with the looping GIF preview | **450 ms**, an 84 KB GIF in true colours that opens on any phone |
+| The whole program | **2.3 MB**, one file, nothing else to install |
 | Same input twice | the same bytes, every time |
 
 ## What it moves
@@ -184,7 +184,8 @@ kimilti tempo song.mp3                            a song's tempo, first beat, qu
 kimilti spec                                      the whole script language
 ```
 
-Previews: `-p frames.png`, `--gif preview.gif`, `--camera <node>`, `--clip <name>`. Every motion,
+Previews: `-p frames.png`, `--gif preview.gif`, `--camera <node>`, `--clip <name>`, with the
+model's own textures (PNG and JPEG) and colours. Every motion,
 example and option: [the full guide](docs/REHBER.md) (Turkish and English).
 
 ## What it won't do

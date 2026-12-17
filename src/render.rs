@@ -3,9 +3,11 @@
 //! CPU preview: the animation as a grid of frames in one PNG, so an agent can check its work.
 
 use crate::anim::Plan;
-use crate::glb::{Glb, Prim};
+use crate::glb::{Glb, Look, Prim};
+use crate::image::{Image, Wrap};
 use crate::math::*;
 use std::collections::HashMap;
+use std::sync::LazyLock;
 
 struct Fb {
     w: usize,
@@ -22,33 +24,82 @@ impl Fb {
         }
     }
 
-    /// Flat triangle with depth test, clipped to the cell `(x0, y0, x1, y1)`.
-    fn tri(&mut self, p: [[f64; 3]; 3], c: [u8; 3], cell: (i32, i32, i32, i32)) {
-        let area =
-            (p[1][0] - p[0][0]) * (p[2][1] - p[0][1]) - (p[2][0] - p[0][0]) * (p[1][1] - p[0][1]);
+    /// Triangle with depth test, clipped to the cell `(x0, y0, x1, y1)`.
+    fn tri(&mut self, p: [Point; 3], paint: &Paint, cell: (i32, i32, i32, i32)) {
+        let at = p.map(|v| v.at);
+        let area = (at[1][0] - at[0][0]) * (at[2][1] - at[0][1])
+            - (at[2][0] - at[0][0]) * (at[1][1] - at[0][1]);
         if area.abs() < 1e-9 {
             return;
         }
-        let xs = p.iter().map(|v| v[0]);
-        let ys = p.iter().map(|v| v[1]);
+        let xs = at.iter().map(|v| v[0]);
+        let ys = at.iter().map(|v| v[1]);
         let x0 = (xs.clone().fold(f64::INFINITY, f64::min).floor() as i32).max(cell.0);
         let x1 = (xs.fold(f64::NEG_INFINITY, f64::max).ceil() as i32).min(cell.2 - 1);
         let y0 = (ys.clone().fold(f64::INFINITY, f64::min).floor() as i32).max(cell.1);
         let y1 = (ys.fold(f64::NEG_INFINITY, f64::max).ceil() as i32).min(cell.3 - 1);
+        // How much of the picture one pixel covers.
+        let wide = {
+            let [a, b, c] = p.map(|v| v.uv);
+            let uv = (b[0] - a[0]) * (c[1] - a[1]) - (c[0] - a[0]) * (b[1] - a[1]);
+            (uv.abs() / area.abs() as f32).sqrt()
+        };
+        // Nearer points count for more between them, seen through a camera.
+        let near = p.map(|v| v.near);
+        // How much of each corner there is at a place: so much, and so much more a step across.
+        let part = |b: [f64; 3], c: [f64; 3], y: f64| {
+            let step = (b[1] - c[1]) / area;
+            let here = ((b[0] - 0.5) * (c[1] - y) - (c[0] - 0.5) * (b[1] - y)) / area;
+            (here, step)
+        };
         for y in y0..=y1 {
-            for x in x0..=x1 {
-                let (px, py) = (x as f64 + 0.5, y as f64 + 0.5);
-                let w0 = ((p[1][0] - px) * (p[2][1] - py) - (p[2][0] - px) * (p[1][1] - py)) / area;
-                let w1 = ((p[2][0] - px) * (p[0][1] - py) - (p[0][0] - px) * (p[2][1] - py)) / area;
+            let py = y as f64 + 0.5;
+            let (h0, s0) = part(at[1], at[2], py);
+            let (h1, s1) = part(at[2], at[0], py);
+            // Only as far across as all three are there.
+            let (mut from, mut to) = (x0 as f64, x1 as f64);
+            for (h, s) in [(h0, s0), (h1, s1), (1.0 - h0 - h1, -s0 - s1)] {
+                let edge = (-1e-6 - h) / s;
+                if s > 1e-12 {
+                    from = from.max(edge.ceil());
+                } else if s < -1e-12 {
+                    to = to.min(edge.floor());
+                } else if h < -1e-6 {
+                    to = from - 1.0;
+                }
+            }
+            for x in from as i32..=to as i32 {
+                let (w0, w1) = (h0 + s0 * x as f64, h1 + s1 * x as f64);
                 let w2 = 1.0 - w0 - w1;
-                if w0 < -1e-6 || w1 < -1e-6 || w2 < -1e-6 {
+                let z = (w0 * at[0][2] + w1 * at[1][2] + w2 * at[2][2]) as f32;
+                let i = y as usize * self.w + x as usize;
+                if z >= self.z[i] {
                     continue;
                 }
-                let z = (w0 * p[0][2] + w1 * p[1][2] + w2 * p[2][2]) as f32;
-                let i = y as usize * self.w + x as usize;
-                if z < self.z[i] {
+                let w = [w0 * near[0], w1 * near[1], w2 * near[2]];
+                let sum = w[0] + w[1] + w[2];
+                let w = w.map(|w| (w / sum) as f32);
+                let mix =
+                    |f: &dyn Fn(&Point) -> f32| w[0] * f(&p[0]) + w[1] * f(&p[1]) + w[2] * f(&p[2]);
+                let mut c: [f32; 4] = std::array::from_fn(|k| mix(&|v| v.colour[k]));
+                if let Some((image, wrap)) = paint.image {
+                    let t = image.at(mix(&|v| v.uv[0]), mix(&|v| v.uv[1]), wide, *wrap);
+                    for (c, t) in c.iter_mut().zip(t).take(3) {
+                        *c *= linear(t);
+                    }
+                    c[3] *= t[3] / 255.0;
+                }
+                if paint.cut.is_some_and(|cut| c[3] < cut) || paint.clear && c[3] < 0.02 {
+                    continue;
+                }
+                let light = mix(&|v| v.light);
+                let over = if paint.clear { c[3].min(1.0) } else { 1.0 };
+                for (old, c) in self.rgb[i * 3..i * 3 + 3].iter_mut().zip(c) {
+                    let new = shown(c * light);
+                    *old = (new * over + *old as f32 * (1.0 - over) + 0.5) as u8;
+                }
+                if over > 0.5 {
                     self.z[i] = z;
-                    self.rgb[i * 3..i * 3 + 3].copy_from_slice(&c);
                 }
             }
         }
@@ -87,15 +138,65 @@ impl Fb {
     }
 }
 
-type Tri = ([V3; 3], [f64; 4]);
+/// Colour as light adds up, out of what a file says (0..255), near enough.
+fn linear(c: f32) -> f32 {
+    static TABLE: LazyLock<Vec<f32>> =
+        LazyLock::new(|| (0..=256).map(|k| (k as f32 / 255.0).powf(2.2)).collect());
+    let k = (c.max(0.0) as usize).min(255);
+    TABLE[k] + (TABLE[k + 1] - TABLE[k]) * (c - k as f32)
+}
+
+/// And back, as a screen shows it (0..255).
+fn shown(c: f32) -> f32 {
+    const N: usize = 4096;
+    static TABLE: LazyLock<Vec<f32>> = LazyLock::new(|| {
+        (0..=N)
+            .map(|k| (k as f32 / N as f32).powf(1.0 / 2.2) * 255.0)
+            .collect()
+    });
+    TABLE[(c.clamp(0.0, 1.0) * N as f32 + 0.5) as usize]
+}
+
+/// A corner of a triangle on the screen.
+#[derive(Clone, Copy)]
+struct Point {
+    /// Across and down in pixels, and how far back.
+    at: [f64; 3],
+    /// One over its distance from the camera (1 where that makes no difference).
+    near: f64,
+    uv: [f32; 2],
+    colour: [f32; 4],
+    light: f32,
+}
+
+/// A triangle, each corner with its place in the scene.
+type Corners = [(V3, Point); 3];
+
+/// What a surface is painted with.
+struct Paint<'a> {
+    image: Option<&'a (Image, [Wrap; 2])>,
+    cut: Option<f32>,
+    clear: bool,
+}
+
+/// A primitive as it is at some moment.
+struct Posed<'a> {
+    prim: &'a Prim,
+    look: &'a Look,
+    at: Vec<V3>,
+    normal: Option<Vec<V3>>,
+}
 
 /// One of a mesh's shapes: which, and how far it takes each point of each primitive.
 type Shape = (usize, Vec<Vec<V3>>);
 
 /// The scene's meshes and a fixed camera direction, ready to draw any moment of the animation.
-struct Stage<'a> {
+pub struct Stage<'a> {
     plan: &'a Plan,
-    prims: HashMap<usize, Vec<Prim>>,
+    prims: HashMap<usize, Vec<(Prim, Look)>>,
+    images: HashMap<usize, (Image, [Wrap; 2])>,
+    /// Kinds of the pictures that could not be read.
+    pub unread: Vec<&'static str>,
     right: V3,
     up: V3,
     fwd: V3,
@@ -126,23 +227,24 @@ struct Bounds {
 }
 
 impl<'a> Stage<'a> {
-    fn new(glb: &Glb, plan: &'a Plan, view: &View) -> Result<Stage<'a>, String> {
-        let mut prims: HashMap<usize, Vec<Prim>> = HashMap::new();
+    pub fn new(glb: &Glb, plan: &'a Plan, view: &View) -> Result<Stage<'a>, String> {
+        let mut prims: HashMap<usize, Vec<(Prim, Look)>> = HashMap::new();
         for n in &plan.nodes {
             if let Some(m) = n.mesh {
                 if let std::collections::hash_map::Entry::Vacant(e) = prims.entry(m) {
-                    e.insert(glb.mesh_prims(m)?);
+                    let looks = glb.looks(m)?;
+                    e.insert(glb.mesh_prims(m)?.into_iter().zip(looks).collect());
                 }
             }
         }
-        if prims.values().all(|p| p.iter().all(|p| p.idx.is_empty())) {
+        if prims.values().all(|p| p.iter().all(|p| p.0.idx.is_empty())) {
             return Err("nothing to draw: the file has no triangles".into());
         }
         let tri_count: usize = plan
             .nodes
             .iter()
             .filter_map(|n| n.mesh.and_then(|m| prims.get(&m)))
-            .map(|ps| ps.iter().map(|p| p.idx.len()).sum::<usize>())
+            .map(|ps| ps.iter().map(|p| p.0.idx.len()).sum::<usize>())
             .sum();
         if tri_count > 2_000_000 {
             return Err(format!("{tri_count} triangles is too many to preview"));
@@ -207,9 +309,28 @@ impl<'a> Stage<'a> {
             let all = used.into_iter().map(|k| Ok((k, glb.morph(mesh, k)?)));
             shapes.insert(ni, all.collect::<Result<Vec<_>, String>>()?);
         }
+        let (mut images, mut unread) = (HashMap::new(), Vec::new());
+        let mut wanted: Vec<usize> = prims
+            .values()
+            .flatten()
+            .filter_map(|p| p.1.picture)
+            .collect();
+        wanted.sort_unstable();
+        wanted.dedup();
+        for i in wanted {
+            let read = glb.picture(i).ok_or("not in the file");
+            match read.and_then(|(b, wrap)| Ok((Image::read(b)?, wrap))) {
+                Ok(p) => {
+                    images.insert(i, p);
+                }
+                Err(kind) => unread.push(kind),
+            }
+        }
         Ok(Stage {
             plan,
             prims,
+            images,
+            unread,
             right,
             up,
             fwd,
@@ -220,7 +341,8 @@ impl<'a> Stage<'a> {
         })
     }
 
-    fn tris_at(&self, t: f64) -> Vec<Tri> {
+    /// Every surface where it is at `t`.
+    fn posed(&self, t: f64) -> Vec<Posed<'_>> {
         let world = self.plan.world_at(t);
         let mut list = Vec::new();
         for (ni, n) in self.plan.nodes.iter().enumerate() {
@@ -237,7 +359,7 @@ impl<'a> Stage<'a> {
                     .collect()
             });
             let shapes = self.shapes.get(&ni).zip(self.plan.weights_at(ni, t));
-            for (pi, p) in ps.iter().enumerate() {
+            for (pi, (p, look)) in ps.iter().enumerate() {
                 let moved = shapes.as_ref().map(|(all, weights)| {
                     let mut pos = p.pos.clone();
                     for (k, by) in all.iter() {
@@ -269,19 +391,107 @@ impl<'a> Stage<'a> {
                         .collect(),
                     _ => pos.iter().map(|&v| m_point(&world[ni], v)).collect(),
                 };
-                for tri in &p.idx {
-                    list.push((
-                        [
-                            pts[tri[0] as usize],
-                            pts[tri[1] as usize],
-                            pts[tri[2] as usize],
-                        ],
-                        p.color,
-                    ));
-                }
+                // Which way they face: turned with them, and against what stretches them.
+                let turned = |m: &M4, n: V3| norm(m_dir(m, n));
+                let normal = look.normal.as_ref().map(|all| match (&joint_m, &p.skin) {
+                    (Some(jm), Some(sk)) => {
+                        let one = |(&n, (j, w)): (&V3, &([u16; 4], [f32; 4]))| {
+                            let most = (0..4).filter(|&k| w[k] > 0.0);
+                            let sum = most.filter_map(|k| {
+                                Some(scale(turned(jm.get(j[k] as usize)?, n), w[k] as f64))
+                            });
+                            sum.fold([0.0; 3], add)
+                        };
+                        all.iter().zip(sk).map(one).collect()
+                    }
+                    _ => {
+                        let back = m_inverse(&world[ni]).unwrap_or(M_ID);
+                        // The inverse, read along its columns.
+                        let one = |n: &V3| {
+                            norm([0, 1, 2].map(|c| {
+                                let row = [back[4 * c], back[4 * c + 1], back[4 * c + 2]];
+                                dot(row, *n)
+                            }))
+                        };
+                        all.iter().map(one).collect()
+                    }
+                });
+                list.push(Posed {
+                    prim: p,
+                    look,
+                    at: pts,
+                    normal,
+                });
             }
         }
         list
+    }
+
+    /// Draws every surface, `see` putting a point on the screen (none for one behind a camera),
+    /// what is see-through last and from the back. `eye`: from a point to whoever looks.
+    fn paint(
+        &self,
+        fb: &mut Fb,
+        t: f64,
+        light: V3,
+        eye: &dyn Fn(V3) -> V3,
+        put: &dyn Fn(&mut Fb, Corners, &Paint),
+    ) {
+        let all = self.posed(t);
+        let corners = |s: &Posed, tri: &[u32; 3]| -> Corners {
+            let at = tri.map(|i| s.at[i as usize]);
+            let face = norm(cross(sub(at[1], at[0]), sub(at[2], at[0])));
+            // Seen from behind, it is lit from behind.
+            let seen = if dot(face, eye(at[0])) < 0.0 {
+                -1.0
+            } else {
+                1.0
+            };
+            let face = scale(face, seen);
+            std::array::from_fn(|k| {
+                let i = tri[k] as usize;
+                let n = match &s.normal {
+                    Some(all) if len(all[i]) > 0.5 => {
+                        let n = all[i];
+                        scale(n, if dot(n, face) < 0.0 { -1.0 } else { 1.0 })
+                    }
+                    _ => face,
+                };
+                let d = dot(n, light);
+                let base = s.prim.color.map(|c| c as f32);
+                let own = s.look.colour.as_ref().map_or([1.0; 4], |c| c[i]);
+                let point = Point {
+                    at: [0.0; 3],
+                    near: 1.0,
+                    uv: s.look.uv.get(i).copied().unwrap_or_default(),
+                    colour: std::array::from_fn(|k| base[k] * own[k]),
+                    light: (0.42 + 0.63 * d.max(0.0) + 0.25 * (-d).max(0.0)) as f32,
+                };
+                (at[k], point)
+            })
+        };
+        let paint = |s: &Posed| Paint {
+            image: s.look.picture.and_then(|i| self.images.get(&i)),
+            cut: s.look.cut,
+            clear: s.look.clear,
+        };
+        for s in all.iter().filter(|s| !s.look.clear) {
+            let with = paint(s);
+            for tri in &s.prim.idx {
+                put(fb, corners(s, tri), &with);
+            }
+        }
+        let mut clear: Vec<(f64, Corners, usize)> = Vec::new();
+        for (k, s) in all.iter().enumerate().filter(|s| s.1.look.clear) {
+            for tri in &s.prim.idx {
+                let c = corners(s, tri);
+                clear.push((c.iter().map(|p| len(eye(p.0))).sum(), c, k));
+            }
+        }
+        clear.sort_by(|a, b| b.0.total_cmp(&a.0));
+        for (_, c, k) in clear {
+            put(fb, c, &paint(&all[k]));
+        }
     }
 
     fn bounds(&self, times: &[f64]) -> Bounds {
@@ -296,8 +506,9 @@ impl<'a> Stage<'a> {
             r.1 = r.1.max(x);
         };
         for &t in times {
-            for (tri, _) in self.tris_at(t) {
-                for v in tri {
+            for s in self.posed(t) {
+                for &i in s.prim.idx.iter().flatten() {
+                    let v = s.at[i as usize];
                     grow(&mut b.u, dot(v, self.right));
                     grow(&mut b.v, dot(v, self.up));
                     grow(&mut b.d, dot(v, self.fwd));
@@ -307,56 +518,71 @@ impl<'a> Stage<'a> {
         b
     }
 
-    /// Draw the moment `t` into the square `cell` of `fb`, with a time label.
+    /// Draw the moment `t` into the square `cell` of `fb`, with a time label. Drawn at twice the
+    /// size first, so edges come out smooth.
     fn draw(&self, fb: &mut Fb, t: f64, b: Bounds, x0: i32, y0: i32, cell: usize) {
-        let pad = 22.0;
-        let s = ((cell as f64 - 12.0) / (b.u.1 - b.u.0).max(1e-9))
-            .min((cell as f64 - pad - 8.0) / (b.v.1 - b.v.0).max(1e-9));
-        let dspan = (b.d.1 - b.d.0).max(1e-9);
-        let rect = (x0, y0, x0 + cell as i32, y0 + cell as i32);
-        for y in 0..cell {
-            let g = (247.0 - 14.0 * y as f64 / cell as f64) as u8;
-            for x in 0..cell {
-                fb.px(x0 + x as i32, y0 + y as i32, [g, g, g.saturating_add(3)]);
-                fb.z[(y0 as usize + y) * fb.w + x0 as usize + x] = f32::INFINITY;
+        let big = 2 * cell;
+        let mut two = Fb {
+            w: big,
+            h: big,
+            rgb: Vec::with_capacity(big * big * 3),
+            z: vec![f32::INFINITY; big * big],
+        };
+        for y in 0..big {
+            let g = (247.0 - 14.0 * (y / 2) as f64 / cell as f64) as u8;
+            for _ in 0..big {
+                two.rgb.extend_from_slice(&[g, g, g.saturating_add(3)]);
             }
         }
-        if let Some((ci, tan_half, near)) = self.cam {
-            self.draw_through_camera(fb, t, ci, tan_half, near, rect, cell);
-            fb.text(x0 + 8, y0 + 8, &format!("t={t:.2}s"), [70, 82, 102]);
-            return;
+        match self.cam {
+            Some(cam) => self.draw_through_camera(&mut two, t, cam, big),
+            None => self.draw_from_afar(&mut two, t, b, big),
         }
-        let ox = x0 as f64 + 0.5 * cell as f64 - 0.5 * (b.u.0 + b.u.1) * s;
-        let oy = y0 as f64 + 0.5 * (cell as f64 + pad) + 0.5 * (b.v.0 + b.v.1) * s;
-        for (tri, col) in self.tris_at(t) {
-            let n = norm(cross(sub(tri[1], tri[0]), sub(tri[2], tri[0])));
-            let lum = 0.35 + 0.65 * dot(n, self.light).abs();
-            // glTF colours are linear; show them in sRGB.
-            let c =
-                [0, 1, 2].map(|i| ((col[i] * lum).clamp(0.0, 1.0).powf(1.0 / 2.2) * 255.0) as u8);
-            let p = tri.map(|v| {
-                [
-                    ox + dot(v, self.right) * s,
-                    oy - dot(v, self.up) * s,
-                    (dot(v, self.fwd) - b.d.0) / dspan,
-                ]
-            });
-            fb.tri(p, c, rect);
+        for y in 0..cell {
+            for x in 0..cell {
+                let c = [0, 1, 2].map(|k| {
+                    let at = |dx: usize, dy: usize| {
+                        two.rgb[((2 * y + dy) * big + 2 * x + dx) * 3 + k] as u32
+                    };
+                    ((at(0, 0) + at(1, 0) + at(0, 1) + at(1, 1) + 2) / 4) as u8
+                });
+                fb.px(x0 + x as i32, y0 + y as i32, c);
+            }
         }
         fb.text(x0 + 8, y0 + 8, &format!("t={t:.2}s"), [70, 82, 102]);
     }
 
-    /// Perspective view from camera node `ci` at time `t`; triangles are clipped at the near plane.
-    #[allow(clippy::too_many_arguments)]
+    fn draw_from_afar(&self, fb: &mut Fb, t: f64, b: Bounds, size: usize) {
+        let (size, pad) = (size as f64, 44.0);
+        let s = ((size - 24.0) / (b.u.1 - b.u.0).max(1e-9))
+            .min((size - pad - 16.0) / (b.v.1 - b.v.0).max(1e-9));
+        let dspan = (b.d.1 - b.d.0).max(1e-9);
+        let ox = 0.5 * size - 0.5 * (b.u.0 + b.u.1) * s;
+        let oy = 0.5 * (size + pad) + 0.5 * (b.v.0 + b.v.1) * s;
+        let cell = (0, 0, size as i32, size as i32);
+        // Far away, whoever looks is the same way from everywhere; further back is further off.
+        let eye = |v: V3| scale(self.fwd, -1e3 * dspan + (b.d.0 - dot(v, self.fwd)));
+        self.paint(fb, t, self.light, &eye, &|fb, p, paint| {
+            let p = p.map(|(v, p)| Point {
+                at: [
+                    ox + dot(v, self.right) * s,
+                    oy - dot(v, self.up) * s,
+                    (dot(v, self.fwd) - b.d.0) / dspan,
+                ],
+                ..p
+            });
+            fb.tri(p, paint, cell);
+        });
+    }
+
+    /// Perspective view from a camera node (as `cam`) at time `t`; triangles are clipped at the
+    /// near plane.
     fn draw_through_camera(
         &self,
         fb: &mut Fb,
         t: f64,
-        ci: usize,
-        tan_half: f64,
-        near: f64,
-        rect: (i32, i32, i32, i32),
-        cell: usize,
+        (ci, tan_half, near): (usize, f64, f64),
+        size: usize,
     ) {
         let world = self.plan.world_at(t);
         let m = &world[ci];
@@ -368,68 +594,64 @@ impl<'a> Stage<'a> {
             add(scale(right, 0.4), scale(up, 0.8)),
             scale(back, 0.45),
         ));
-        let f = 0.5 * cell as f64 / tan_half;
-        let (cx, cy) = (
-            rect.0 as f64 + 0.5 * cell as f64,
-            rect.1 as f64 + 0.5 * cell as f64,
-        );
-        for (tri, col) in self.tris_at(t) {
-            let n = norm(cross(sub(tri[1], tri[0]), sub(tri[2], tri[0])));
-            let lum = 0.35 + 0.65 * dot(n, light).abs();
-            let c =
-                [0, 1, 2].map(|i| ((col[i] * lum).clamp(0.0, 1.0).powf(1.0 / 2.2) * 255.0) as u8);
+        let half = 0.5 * size as f64;
+        let f = half / tan_half;
+        let cell = (0, 0, size as i32, size as i32);
+        let eye_of = |v: V3| sub(eye, v);
+        self.paint(fb, t, light, &eye_of, &|fb, p, paint| {
             // Camera space: x right, y up, z = distance in front of the camera.
-            let cs: Vec<V3> = tri
-                .iter()
-                .map(|&v| {
-                    let d = sub(v, eye);
-                    [dot(d, right), dot(d, up), -dot(d, back)]
-                })
-                .collect();
-            let mut poly: Vec<V3> = Vec::with_capacity(4);
+            let cs = p.map(|(v, p)| {
+                let d = sub(v, eye);
+                ([dot(d, right), dot(d, up), -dot(d, back)], p)
+            });
+            let mut poly: Vec<(V3, Point)> = Vec::with_capacity(4);
             for i in 0..3 {
                 let (a, b) = (cs[i], cs[(i + 1) % 3]);
-                if a[2] >= near {
+                if a.0[2] >= near {
                     poly.push(a);
                 }
-                if (a[2] >= near) != (b[2] >= near) {
-                    poly.push(lerp(a, b, (near - a[2]) / (b[2] - a[2])));
+                if (a.0[2] >= near) != (b.0[2] >= near) {
+                    let x = (near - a.0[2]) / (b.0[2] - a.0[2]);
+                    let mix = |p: f32, q: f32| p + (q - p) * x as f32;
+                    let between = Point {
+                        uv: std::array::from_fn(|k| mix(a.1.uv[k], b.1.uv[k])),
+                        colour: std::array::from_fn(|k| mix(a.1.colour[k], b.1.colour[k])),
+                        light: mix(a.1.light, b.1.light),
+                        ..a.1
+                    };
+                    poly.push((lerp(a.0, b.0, x), between));
                 }
             }
             if poly.len() < 3 {
-                continue;
+                return;
             }
-            let proj: Vec<[f64; 3]> = poly
+            let proj: Vec<Point> = poly
                 .iter()
-                .map(|p| {
-                    [
-                        cx + p[0] / p[2] * f,
-                        cy - p[1] / p[2] * f,
-                        1.0 - near / p[2],
-                    ]
+                .map(|(v, p)| Point {
+                    at: [
+                        half + v[0] / v[2] * f,
+                        half - v[1] / v[2] * f,
+                        1.0 - near / v[2],
+                    ],
+                    near: 1.0 / v[2],
+                    ..*p
                 })
                 .collect();
             for k in 1..proj.len() - 1 {
-                fb.tri([proj[0], proj[k], proj[k + 1]], c, rect);
+                fb.tri([proj[0], proj[k], proj[k + 1]], paint, cell);
             }
-        }
+        });
     }
 }
 
 /// Render `frames` evenly spaced moments of the animation into a PNG grid of `cell`-pixel squares.
-pub fn contact_sheet(
-    glb: &Glb,
-    plan: &Plan,
-    frames: usize,
-    cell: usize,
-    view: &View,
-) -> Result<Vec<u8>, String> {
+pub fn contact_sheet(stage: &Stage, frames: usize, cell: usize) -> Vec<u8> {
+    let plan = stage.plan;
     let frames = frames.clamp(1, 64);
     let cell = cell.clamp(64, 1024);
     let cols = frames.min(4);
     let rows = frames.div_ceil(cols);
     let (w, h) = (cols * cell, rows * cell);
-    let stage = Stage::new(glb, plan, view)?;
     let times: Vec<f64> = (0..frames)
         .map(|k| {
             if frames == 1 {
@@ -444,7 +666,7 @@ pub fn contact_sheet(
         w,
         h,
         rgb: vec![240; w * h * 3],
-        z: vec![f32::INFINITY; w * h],
+        z: Vec::new(),
     };
     for (k, &t) in times.iter().enumerate() {
         let (x0, y0) = ((k % cols * cell) as i32, (k / cols * cell) as i32);
@@ -455,24 +677,18 @@ pub fn contact_sheet(
             fb.px(x0, y0 + i, [205, 210, 218]);
         }
     }
-    Ok(png(w, h, &fb.rgb))
+    png(w, h, &fb.rgb)
 }
 
 /// The animation as a looping GIF: `fps` frames per second, `size` pixels square.
-pub fn animated_gif(
-    glb: &Glb,
-    plan: &Plan,
-    fps: f64,
-    size: usize,
-    view: &View,
-) -> Result<Vec<u8>, String> {
+pub fn animated_gif(stage: &Stage, fps: f64, size: usize) -> Vec<u8> {
+    let plan = stage.plan;
     let fps = fps.clamp(1.0, 50.0);
     let size = size.clamp(64, 1024);
     // GIF delays are whole hundredths of a second: pick the delay, then the frame count that
     // keeps the loop as long as the animation.
     let delay_cs = (100.0 / fps).round().max(2.0);
     let n = ((plan.duration * 100.0 / delay_cs).round() as usize).clamp(1, 600);
-    let stage = Stage::new(glb, plan, view)?;
     let times: Vec<f64> = (0..n)
         .map(|k| plan.duration * k as f64 / n as f64)
         .collect();
@@ -483,21 +699,28 @@ pub fn animated_gif(
         (0..120).map(|k| times[k * n / 120]).collect()
     };
     let b = stage.bounds(&sample);
-    let mut gif = crate::gif::Gif::new(size, size, delay_cs as u16);
     let mut fb = Fb {
         w: size,
         h: size,
         rgb: vec![0; size * size * 3],
-        z: vec![f32::INFINITY; size * size],
+        z: Vec::new(),
     };
+    // Its colours are those of a few moments all through it.
+    let mut colours = crate::gif::Colours::default();
+    let few = n.min(12);
+    for k in 0..few {
+        stage.draw(&mut fb, times[k * n / few], b, 0, 0, size);
+        colours.add(&fb.rgb);
+    }
+    let mut gif = crate::gif::Gif::new(size, size, delay_cs as u16, colours.pick());
     for &t in &times {
         stage.draw(&mut fb, t, b, 0, 0, size);
         gif.frame(&fb.rgb);
     }
-    Ok(gif.finish())
+    gif.finish()
 }
 
-fn png(w: usize, h: usize, rgb: &[u8]) -> Vec<u8> {
+pub fn png(w: usize, h: usize, rgb: &[u8]) -> Vec<u8> {
     let mut raw = Vec::with_capacity((w * 3 + 1) * h);
     for row in rgb.chunks_exact(w * 3) {
         raw.push(0);
