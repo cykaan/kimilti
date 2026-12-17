@@ -154,6 +154,39 @@ fn table(kind: usize, ready: bool) -> Table {
     }
 }
 
+/// Behind cover: close to the body, the muzzle down and across it.
+fn close(kind: usize) -> Table {
+    let mut t = table(kind, true);
+    if kind <= 1 {
+        let (way, up) = (norm([0.3, -0.75, -0.55]), norm([0.3, -0.4, 0.75]));
+        let at = [[0.4, 0.0, -0.36], [0.26, 0.26, -0.26]][kind];
+        (t.right.at, t.right.along, t.right.palm) = (at, way, norm(cross(way, up)));
+        (t.left.at, t.left.along) = (at, add(way, [0.0, 0.3, 0.0]));
+        (t.way, t.up) = (way, up);
+    }
+    t
+}
+
+impl Table {
+    fn mix(&self, to: &Table, x: f64) -> Table {
+        let n = |a: V3, b: V3| norm(lerp(a, b, x));
+        let hand = |a: &Hand, b: &Hand| Hand {
+            at: lerp(a.at, b.at, x),
+            along: n(a.along, b.along),
+            palm: n(a.palm, b.palm),
+            elbow: n(a.elbow, b.elbow),
+        };
+        Table {
+            right: hand(&self.right, &to.right),
+            left: hand(&self.left, &to.left),
+            way: n(self.way, to.way),
+            up: n(self.up, to.up),
+            turn: self.turn * (1.0 - x),
+            feet: self.feet.map(|f| f * (1.0 - x)),
+        }
+    }
+}
+
 /// The turn that takes one pair of directions to another, the first of them exactly.
 fn square(a: (V3, V3), b: (V3, V3)) -> Q {
     let axes = |(x, y): (V3, V3)| {
@@ -217,6 +250,8 @@ pub(super) struct Carried {
     shots: Vec<f64>,
     /// The arms do something else meanwhile.
     busy: Vec<Busy>,
+    /// Behind cover the weapon is held close, not aimed.
+    low: Vec<Low>,
     /// It dies and lets go of what it holds.
     dies: Option<Dies>,
     /// It only hangs on the body.
@@ -228,6 +263,10 @@ pub(super) struct Carried {
     /// Where the spare magazines are at rest.
     belt: V3,
 }
+
+/// When each of its moves begins and ends, and who does it, if that is behind cover.
+#[derive(Debug, Clone)]
+struct Low(f64, f64, Option<Arc<super::Show>>);
 
 /// From when to when, who, and how much of the arms it takes.
 #[derive(Debug, Clone)]
@@ -256,6 +295,21 @@ impl Carried {
             false => ease((t - self.to) / EASE),
         };
         into * (1.0 - out)
+    }
+
+    /// How it is held at `t`.
+    fn table(&self, t: f64) -> Table {
+        let table = table(self.kind, self.ready);
+        let now = self.low.iter().rev().find(|l| l.0 <= t + 1e-9);
+        let hidden = now.and_then(|l| match l.2.as_deref()? {
+            super::Show::Person(p) => p.hidden(((t - l.0) / (l.1 - l.0).max(1e-9)).min(1.0)),
+            _ => None,
+        });
+        match hidden {
+            // Lowered first of all, and raised only clear of the cover.
+            Some(x) if x > 0.0 && self.kind < 4 => table.mix(&close(self.kind), ease(x / 0.4)),
+            _ => table,
+        }
     }
 
     /// How much of the arms some other move has taken.
@@ -739,6 +793,7 @@ impl Plan {
             );
         }
         let (shots, busy, dies) = self.arm_moves(body);
+        let low = self.low_moves(body);
         let nodes = &self.nodes[..real];
         let worn = match keeps {
             true => Vec::new(),
@@ -760,6 +815,7 @@ impl Plan {
             long: self.duration,
             shots,
             busy,
+            low,
             dies,
             worn_only: s.doing == Doing::Wear,
             worn,
@@ -774,12 +830,36 @@ impl Plan {
         Ok(())
     }
 
+    /// The body that a part the moves are told to stands for.
+    fn moves_for(&self, i: usize) -> usize {
+        let l = self.links.iter().find(|l| l.body == i && l.part == i);
+        l.map_or(i, |l| l.bone)
+    }
+
+    /// When each of its moves begins, and whether that is behind cover.
+    fn low_moves(&self, body: usize) -> Vec<Low> {
+        let tracks = self
+            .tracks
+            .iter()
+            .filter(|(i, _)| self.moves_for(*i) == body);
+        let segs = tracks.flat_map(|(_, tr)| &tr.moves);
+        let mut all: Vec<Low> = segs
+            .map(|s| {
+                let covers = matches!(&s.kind, Kind::Act(a) if ACTIONS[a.action].covers);
+                let who = s.performer.clone().filter(|_| covers);
+                Low(s.start, s.end, who)
+            })
+            .collect();
+        all.sort_by(|a, b| a.0.total_cmp(&b.0));
+        match all.iter().any(|l| l.2.is_some()) {
+            true => all,
+            false => Vec::new(),
+        }
+    }
+
     /// When the figure shoots, and when its arms do something of their own.
     fn arm_moves(&self, body: usize) -> Moves {
-        let mine = |i: usize| {
-            let l = self.links.iter().find(|l| l.body == i && l.part == i);
-            l.map_or(i, |l| l.bone) == body
-        };
+        let mine = |i: usize| self.moves_for(i) == body;
         let (mut shots, mut busy, mut dies) = (Vec::new(), Vec::new(), None::<Dies>);
         let tracks = self.tracks.iter().filter(|(i, _)| mine(*i));
         let segs = tracks.flat_map(|(i, tr)| tr.moves.iter().chain(&tr.over).map(|s| (*i, s)));
@@ -1001,7 +1081,7 @@ impl Plan {
             // As if all the way in it; how far it is comes on top.
             let sum = |f: &dyn Fn(&Carried, &Table) -> f64| -> f64 {
                 let all = each[k].iter();
-                let all: f64 = all.map(|(s, w)| w * f(s, &table(s.kind, s.ready))).sum();
+                let all: f64 = all.map(|(s, w)| w * f(s, &s.table(times[k]))).sum();
                 all / whole.max(1e-9)
             };
             let whole = whole.min(1.0);
@@ -1119,7 +1199,7 @@ fn aim(
     (long, t): (f64, f64),
     world: &[M4],
 ) -> Aim {
-    let table = table(s.kind, s.ready);
+    let table = s.table(t);
     let front = q_rot(faces, m.front);
     let right = scale(
         norm(cross(front, [0.0, 1.0, 0.0])),

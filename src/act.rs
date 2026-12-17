@@ -8,6 +8,10 @@
 //! Everything here is in the frame of the body's parent (file axes, +Y up), around the figure's
 //! place at rest.
 
+mod cover;
+
+pub use cover::Cover;
+
 use crate::anim::about;
 use crate::climb::Leg;
 use crate::lang::Joint;
@@ -48,7 +52,14 @@ const R_OUT: usize = 23;
 const L_OUT: usize = 24;
 /// Off the ground, while loose.
 const HOVER: usize = 25;
-const N: usize = 26;
+/// Behind cover (0..1), and out of it to look or shoot (0..1), see `cover`.
+const IN: usize = 26;
+const PEEK: usize = 27;
+/// Crawling: the knee drawn up beside the body, and the legs bent back from it in degrees.
+const R_UP: usize = 28;
+const L_UP: usize = 29;
+const BACK: usize = 30;
+const N: usize = 31;
 
 /// How long an arrow is in the air, however far it goes, in seconds.
 pub const ARROW: f64 = 0.3;
@@ -81,6 +92,8 @@ pub struct Action {
     pub reaches: bool,
     /// Gets over a wall, or up onto it.
     pub walls: bool,
+    /// Hides behind something.
+    pub covers: bool,
     /// When it lands on whoever it is for (`vur eda`).
     pub hits: Option<f64>,
     /// Starts at full speed and slows down.
@@ -125,6 +138,7 @@ const STILL: Action = Action {
     sits: false,
     reaches: false,
     walls: false,
+    covers: false,
     hits: None,
     slides: false,
     keys: &[],
@@ -2536,6 +2550,108 @@ pub const ACTIONS: &[Action] = &[
         ..STILL
     },
     Action {
+        // The same from where `yat` and `sürün` have it.
+        names: &["dogrul", "dogrul-yat"],
+        seconds: 2.0,
+        keys: &[
+            (
+                0.0,
+                &[
+                    (DROP, 0.6),
+                    (FWD, 0.42),
+                    (LEAN, 76.0),
+                    (LOOSE, 1.0),
+                    (NOD, -60.0),
+                    (BACK, 9.0),
+                    (r(SWING), 110.0),
+                    (r(ELBOW), 54.0),
+                    (l(SWING), 110.0),
+                    (l(ELBOW), 54.0),
+                    (r(SIDE), 18.0),
+                    (l(SIDE), 18.0),
+                ],
+            ),
+            (
+                0.14,
+                &[
+                    (r(SWING), 62.0),
+                    (r(SIDE), 34.0),
+                    (r(ELBOW), 96.0),
+                    (l(SWING), 62.0),
+                    (l(SIDE), 34.0),
+                    (l(ELBOW), 96.0),
+                    (NOD, -30.0),
+                    (BACK, 0.0),
+                ],
+            ),
+            (
+                0.36,
+                &[
+                    (LEAN, 56.0),
+                    (FWD, 0.36),
+                    (DROP, 0.6),
+                    (r(SWING), 84.0),
+                    (r(SIDE), 10.0),
+                    (r(ELBOW), 6.0),
+                    (l(SWING), 84.0),
+                    (l(SIDE), 10.0),
+                    (l(ELBOW), 6.0),
+                    (NOD, -14.0),
+                    (TUCK, 0.1),
+                ],
+            ),
+            (
+                0.53,
+                &[
+                    (LEAN, 46.0),
+                    (FWD, 0.14),
+                    (DROP, 0.6),
+                    (LOOSE, 0.4),
+                    (r(SWING), 70.0),
+                    (r(ELBOW), 10.0),
+                    (l(SWING), 60.0),
+                    (l(ELBOW), 20.0),
+                    (L_FOOT, 0.16),
+                    (R_FOOT, -0.3),
+                    (R_FOOT + 1, 0.05),
+                    (TUCK, 0.0),
+                ],
+            ),
+            (
+                0.68,
+                &[
+                    (LEAN, 30.0),
+                    (FWD, 0.02),
+                    (DROP, 0.46),
+                    (LOOSE, 0.0),
+                    (r(SWING), 34.0),
+                    (r(ELBOW), 30.0),
+                    (l(SWING), 42.0),
+                    (l(ELBOW), 50.0),
+                    (NOD, -8.0),
+                    (r(SIDE), 8.0),
+                    (l(SIDE), 6.0),
+                ],
+            ),
+            (
+                0.85,
+                &[
+                    (DROP, 0.16),
+                    (LEAN, 14.0),
+                    (R_FOOT, -0.1),
+                    (R_FOOT + 1, 0.06),
+                    (L_FOOT, 0.08),
+                    (r(SWING), 16.0),
+                    (l(SWING), 16.0),
+                    (r(ELBOW), 18.0),
+                    (l(ELBOW), 20.0),
+                ],
+            ),
+            (1.0, &[]),
+        ],
+        ..STILL
+    },
+    Action {
         // The same after falling from its knees.
         names: &["dogrul", "dogrul-diz"],
         seconds: 2.0,
@@ -3333,6 +3449,409 @@ pub const ACTIONS: &[Action] = &[
         ],
         ..STILL
     },
+    Action {
+        // Lower still, behind things that are no higher than its belt.
+        names: &["sinsi", "sinsi-alcak"],
+        seconds: 1.3,
+        loops: true,
+        steps: Some(Steps {
+            way: Way::Ahead,
+            stride: 0.75,
+        }),
+        keys: &[
+            (
+                0.0,
+                &[
+                    (DROP, 0.4),
+                    (LEAN, 46.0),
+                    (NOD, -38.0),
+                    (TURN, 6.0),
+                    (r(SWING), 30.0),
+                    (r(ELBOW), 62.0),
+                    (l(SWING), 48.0),
+                    (l(ELBOW), 50.0),
+                ],
+            ),
+            (
+                0.5,
+                &[
+                    (TURN, -6.0),
+                    (r(SWING), 48.0),
+                    (r(ELBOW), 50.0),
+                    (l(SWING), 30.0),
+                    (l(ELBOW), 62.0),
+                ],
+            ),
+            (1.0, &[]),
+        ],
+        ..STILL
+    },
+    Action {
+        // Stays down and breathes (`çömel, döngü`).
+        names: &["comelik", "crouched"],
+        seconds: 3.0,
+        loops: true,
+        keys: &[
+            (
+                0.0,
+                &[
+                    (DROP, 0.45),
+                    (FWD, -0.08),
+                    (LEAN, 24.0),
+                    (NOD, -14.0),
+                    (r(SWING), 35.0),
+                    (r(ELBOW), 55.0),
+                    (l(SWING), 35.0),
+                    (l(ELBOW), 55.0),
+                    (r(SIDE), 0.0),
+                    (l(SIDE), 0.0),
+                ],
+            ),
+            (0.5, &[(DROP, 0.44), (LEAN, 22.5), (NOD, -12.0)]),
+            (1.0, &[]),
+        ],
+        ..STILL
+    },
+    Action {
+        // Down behind something, out of sight, and stays there.
+        names: &["siper", "cover", "take-cover"],
+        seconds: 0.8,
+        covers: true,
+        held: Some((0.9999, 1.0)),
+        keys: &[
+            (
+                0.8,
+                &[
+                    (IN, 1.0),
+                    (r(SWING), 30.0),
+                    (r(ELBOW), 75.0),
+                    (l(SWING), 36.0),
+                    (l(ELBOW), 70.0),
+                    (r(SIDE), 6.0),
+                    (l(SIDE), 6.0),
+                ],
+            ),
+            (1.0, &[]),
+        ],
+        ..STILL
+    },
+    Action {
+        // Waits there and breathes (`siper sandık, döngü`).
+        names: &["siperde", "in-cover"],
+        seconds: 3.0,
+        covers: true,
+        loops: true,
+        keys: &[
+            (
+                0.0,
+                &[
+                    (IN, 1.0),
+                    (r(SWING), 30.0),
+                    (r(ELBOW), 75.0),
+                    (l(SWING), 36.0),
+                    (l(ELBOW), 70.0),
+                    (r(SIDE), 6.0),
+                    (l(SIDE), 6.0),
+                ],
+            ),
+            (
+                0.5,
+                &[(IN, 0.97), (NOD, -3.0), (r(SWING), 32.0), (l(SWING), 38.0)],
+            ),
+            (1.0, &[]),
+        ],
+        ..STILL
+    },
+    Action {
+        // Out of cover for a look round, and back.
+        names: &["gozetle", "peek"],
+        seconds: 2.2,
+        covers: true,
+        held: Some((0.4, 0.62)),
+        keys: &[
+            (
+                0.0,
+                &[
+                    (IN, 1.0),
+                    (r(SWING), 30.0),
+                    (r(ELBOW), 75.0),
+                    (l(SWING), 36.0),
+                    (l(ELBOW), 70.0),
+                    (r(SIDE), 6.0),
+                    (l(SIDE), 6.0),
+                ],
+            ),
+            (0.24, &[(PEEK, 1.0)]),
+            (0.4, &[(LOOK, -24.0)]),
+            (0.62, &[(LOOK, 24.0)]),
+            (0.76, &[(PEEK, 1.0), (LOOK, 0.0)]),
+            (1.0, &[(PEEK, 0.0)]),
+        ],
+        ..STILL
+    },
+    Action {
+        // Out of cover to shoot, and back.
+        names: &["siperden-ates", "cover-fire"],
+        seconds: 1.7,
+        covers: true,
+        held: Some((0.3, 0.36)),
+        again: Some((0.4, 0.6)),
+        keys: &[
+            (
+                0.0,
+                &[
+                    (IN, 1.0),
+                    (r(SWING), 30.0),
+                    (r(ELBOW), 75.0),
+                    (l(SWING), 36.0),
+                    (l(ELBOW), 70.0),
+                    (r(SIDE), 6.0),
+                    (l(SIDE), 6.0),
+                ],
+            ),
+            (
+                0.24,
+                &[
+                    (PEEK, 1.0),
+                    (r(SWING), 88.0),
+                    (r(OUT), -14.0),
+                    (r(ELBOW), 4.0),
+                    (l(SWING), 80.0),
+                    (l(OUT), -36.0),
+                    (l(ELBOW), 22.0),
+                    (r(SIDE), 0.0),
+                    (l(SIDE), 0.0),
+                ],
+            ),
+            (0.4, &[]),
+            (
+                0.44,
+                &[
+                    (TURN, -4.0),
+                    (r(SWING), 96.0),
+                    (r(ELBOW), 12.0),
+                    (l(SWING), 88.0),
+                ],
+            ),
+            (
+                0.56,
+                &[
+                    (TURN, 0.0),
+                    (r(SWING), 88.0),
+                    (r(OUT), -14.0),
+                    (r(ELBOW), 4.0),
+                    (l(SWING), 80.0),
+                    (l(OUT), -36.0),
+                    (l(ELBOW), 22.0),
+                    (r(SIDE), 0.0),
+                    (l(SIDE), 0.0),
+                ],
+            ),
+            (0.66, &[]),
+            (
+                1.0,
+                &[
+                    (PEEK, 0.0),
+                    (r(SWING), 30.0),
+                    (r(ELBOW), 75.0),
+                    (l(SWING), 36.0),
+                    (l(ELBOW), 70.0),
+                    (r(SIDE), 6.0),
+                    (l(SIDE), 6.0),
+                    (r(OUT), 0.0),
+                    (l(OUT), 0.0),
+                ],
+            ),
+        ],
+        ..STILL
+    },
+    Action {
+        // Up again from behind it.
+        names: &["siperden-cik", "leave-cover"],
+        seconds: 0.8,
+        covers: true,
+        held: Some((0.0, 0.0001)),
+        keys: &[
+            (
+                0.0,
+                &[
+                    (IN, 1.0),
+                    (r(SWING), 30.0),
+                    (r(ELBOW), 75.0),
+                    (l(SWING), 36.0),
+                    (l(ELBOW), 70.0),
+                    (r(SIDE), 6.0),
+                    (l(SIDE), 6.0),
+                ],
+            ),
+            (1.0, &[]),
+        ],
+        ..STILL
+    },
+    Action {
+        // Down on hands and knees, then flat on its belly, propped on its elbows; stays there.
+        names: &["yat", "prone", "lie-down"],
+        seconds: 1.6,
+        held: Some((0.9999, 1.0)),
+        keys: &[
+            (
+                0.24,
+                &[
+                    (DROP, 0.4),
+                    (LEAN, 36.0),
+                    (NOD, -16.0),
+                    (L_FOOT, 0.14),
+                    (R_FOOT, -0.14),
+                    (r(SWING), 44.0),
+                    (r(ELBOW), 30.0),
+                    (l(SWING), 44.0),
+                    (l(ELBOW), 30.0),
+                    (r(SIDE), 0.0),
+                    (l(SIDE), 0.0),
+                ],
+            ),
+            (
+                0.46,
+                &[
+                    (DROP, 0.6),
+                    (FWD, 0.12),
+                    (LEAN, 46.0),
+                    (LOOSE, 0.4),
+                    (NOD, -20.0),
+                    (L_FOOT, 0.16),
+                    (R_FOOT, -0.3),
+                    (R_FOOT + 1, 0.05),
+                    (r(SWING), 74.0),
+                    (r(ELBOW), 10.0),
+                    (l(SWING), 74.0),
+                    (l(ELBOW), 10.0),
+                    (r(SIDE), 8.0),
+                    (l(SIDE), 8.0),
+                ],
+            ),
+            (
+                0.66,
+                &[
+                    (FWD, 0.34),
+                    (LEAN, 60.0),
+                    (LOOSE, 1.0),
+                    (NOD, -34.0),
+                    (TUCK, 0.1),
+                    (r(SWING), 84.0),
+                    (r(ELBOW), 10.0),
+                    (l(SWING), 84.0),
+                    (l(ELBOW), 10.0),
+                    (r(SIDE), 10.0),
+                    (l(SIDE), 10.0),
+                ],
+            ),
+            (
+                0.9,
+                &[
+                    (DROP, 0.6),
+                    (FWD, 0.42),
+                    (LEAN, 76.0),
+                    (LOOSE, 1.0),
+                    (NOD, -60.0),
+                    (BACK, 9.0),
+                    (r(SWING), 110.0),
+                    (r(ELBOW), 54.0),
+                    (l(SWING), 110.0),
+                    (l(ELBOW), 54.0),
+                    (r(SIDE), 18.0),
+                    (l(SIDE), 18.0),
+                    (TUCK, 0.0),
+                ],
+            ),
+            (1.0, &[]),
+        ],
+        ..STILL
+    },
+    Action {
+        // Lies there and breathes (`yat, döngü`).
+        names: &["yatik", "lying-prone"],
+        seconds: 3.0,
+        loops: true,
+        keys: &[
+            (
+                0.0,
+                &[
+                    (DROP, 0.6),
+                    (FWD, 0.42),
+                    (LEAN, 76.0),
+                    (LOOSE, 1.0),
+                    (NOD, -60.0),
+                    (BACK, 9.0),
+                    (r(SWING), 110.0),
+                    (r(ELBOW), 54.0),
+                    (l(SWING), 110.0),
+                    (l(ELBOW), 54.0),
+                    (r(SIDE), 18.0),
+                    (l(SIDE), 18.0),
+                ],
+            ),
+            (0.5, &[(LEAN, 75.0), (NOD, -60.0)]),
+            (1.0, &[]),
+        ],
+        ..STILL
+    },
+    Action {
+        // Crawls on elbows and knees, flat on the ground.
+        names: &["surun", "crawl"],
+        seconds: 1.3,
+        loops: true,
+        steps: Some(Steps {
+            way: Way::Ahead,
+            stride: 0.5,
+        }),
+        keys: &[
+            (
+                0.0,
+                &[
+                    (DROP, 0.6),
+                    (FWD, 0.42),
+                    (LEAN, 80.0),
+                    (LOOSE, 1.0),
+                    (NOD, -62.0),
+                    (BACK, 5.0),
+                    (r(SWING), 95.0),
+                    (r(ELBOW), 70.0),
+                    (l(SWING), 135.0),
+                    (l(ELBOW), 32.0),
+                    (r(SIDE), 14.0),
+                    (l(SIDE), 20.0),
+                    (LEAN, 80.0),
+                    (NOD, -62.0),
+                    (BACK, 5.0),
+                    (TURN, 7.0),
+                    (R_UP, 0.3),
+                    (L_UP, 0.03),
+                    (r(SWING), 95.0),
+                    (r(ELBOW), 70.0),
+                    (l(SWING), 135.0),
+                    (l(ELBOW), 32.0),
+                    (r(SIDE), 14.0),
+                    (l(SIDE), 20.0),
+                ],
+            ),
+            (
+                0.5,
+                &[
+                    (TURN, -7.0),
+                    (R_UP, 0.03),
+                    (L_UP, 0.3),
+                    (r(SWING), 135.0),
+                    (r(ELBOW), 32.0),
+                    (l(SWING), 95.0),
+                    (l(ELBOW), 70.0),
+                    (r(SIDE), 20.0),
+                    (l(SIDE), 14.0),
+                ],
+            ),
+            (1.0, &[]),
+        ],
+        ..STILL
+    },
 ];
 
 /// The action with this (folded) name.
@@ -3343,7 +3862,18 @@ pub fn find(name: &str) -> Option<usize> {
 impl Action {
     /// Stays as it ended (lying on the ground) instead of coming back to standing.
     pub fn stays(&self) -> bool {
-        matches!(self.names[0], "ol" | "otur" | "asil") || self.rides()
+        let down = ["ol", "otur", "asil", "yat", "surun"].contains(&self.names[0]);
+        down || self.rides() || self.hides()
+    }
+
+    /// Is behind its cover when it is over.
+    pub fn hides(&self) -> bool {
+        self.covers && self.names[0] != "siperden-cik"
+    }
+
+    /// Lies on its belly or is behind its cover, until it gets up.
+    pub fn stays_low(&self) -> bool {
+        self.hides() || ["yat", "yatik", "surun"].contains(&self.names[0])
     }
 
     /// Sits on an animal's back, or gets there.
@@ -3370,6 +3900,7 @@ impl Action {
             && self.steps.is_none()
             && self.travel.is_none()
             && !self.walls
+            && !self.covers
             && !self.keys.iter().flat_map(|k| k.1).any(used)
     }
 
@@ -3380,7 +3911,7 @@ impl Action {
             all.any(|&(k, x)| k == c && x >= v)
         };
         let steps = matches!(&self.steps, Some(s) if matches!(s.way, Way::Side | Way::Up));
-        steps || self.sits || self.walls || set(DROP, 0.3) && !set(LOOSE, 1.0)
+        steps || self.sits || self.walls || self.covers || set(DROP, 0.3) && !set(LOOSE, 1.0)
     }
 
     /// The pose `u` (0..1) of the way through, mirrored for a left-handed figure.
@@ -3390,7 +3921,7 @@ impl Action {
         let mut poses = vec![[0.0; N]];
         for (t, set) in self.keys {
             let mut p = *poses.last().expect("starts standing");
-            if *t >= 1.0 && !self.stays() {
+            if *t >= 1.0 && (self.loops || !self.stays()) {
                 // Standing again, or at the start of the next stride.
                 p = if self.loops { poses[0] } else { [0.0; N] };
             }
@@ -3417,6 +3948,7 @@ impl Action {
             out[LOOK] = -out[LOOK];
             (out[ROLL], out[ASIDE]) = (-out[ROLL], -out[ASIDE]);
             (out[R_OUT], out[L_OUT]) = (-out[L_OUT], -out[R_OUT]);
+            out.swap(R_UP, L_UP);
         }
         out
     }
@@ -3509,6 +4041,8 @@ pub(crate) struct Performer {
     pub distance: f64,
     /// What it gets over, and when its hands leave it.
     pub wall: Option<(crate::wall::Wall, f64)>,
+    /// What it hides behind.
+    pub cover: Option<Box<Cover>>,
     /// What it climbs instead of rungs.
     pub pole: Option<crate::wall::Pole>,
     /// Steps it takes out of the way and back, for a door.
@@ -3636,7 +4170,7 @@ impl Performer {
     /// When it shoots, in seconds from its start (`ateş`).
     pub fn shots(&self) -> Vec<f64> {
         let action = &ACTIONS[self.action];
-        let (Some((from, to)), "ates") = (action.again, action.names[0]) else {
+        let (Some((from, to)), "ates" | "siperden-ates") = (action.again, action.names[0]) else {
             return Vec::new();
         };
         let natural = action.lasts(self.times);
@@ -3836,8 +4370,16 @@ impl Performer {
                     None => (strides.min(self.strides - strides) / 0.4).clamp(0.0, 1.0),
                 };
                 in_it = x * x * (3.0 - 2.0 * x);
-                p = p.map(|v| v * in_it);
+                // Out of standing and back to it, or for a crawl lying still.
+                let still = match action.stays() {
+                    true => find("yatik").map_or([0.0; N], |i| ACTIONS[i].pose(0.0, self.left)),
+                    false => [0.0; N],
+                };
+                p = std::array::from_fn(|c| still[c] + (p[c] - still[c]) * in_it);
             }
+        }
+        if let Some(c) = &self.cover {
+            self.covered(c, &mut p);
         }
         let way = action.steps.map(|s| {
             let long = if self.distance > 0.0 {
@@ -3960,14 +4502,29 @@ impl Performer {
                 }
                 let ground = m_point(&inv, foot);
                 let tuck = p[TUCK] * self.leg;
-                let with_body = add(
+                let mut with_body = add(
                     leg.foot,
                     add(scale(self.front, 0.3 * tuck), [0.0, tuck, 0.0]),
                 );
-                let (hip, knee) = leg.reach(
-                    self.front,
-                    lerp(ground, with_body, p[LOOSE].clamp(0.0, 1.0)),
-                );
+                let drawn = p[if k == 0 { L_UP } else { R_UP }];
+                if drawn != 0.0 || p[BACK] != 0.0 {
+                    let back = -p[BACK].to_radians().sin() * self.leg;
+                    with_body = add(with_body, scale(self.front, back));
+                    with_body[1] += drawn * self.leg;
+                }
+                let to = lerp(ground, with_body, p[LOOSE].clamp(0.0, 1.0));
+                let (mut hip, knee) = match self.cover {
+                    Some(_) => leg.reach_aside(self.front, to),
+                    None => leg.reach(self.front, to),
+                };
+                if drawn != 0.0 {
+                    // The knee out to the side of the body, not under it.
+                    let axis = norm(sub(with_body, leg.hip));
+                    let x = (drawn / 0.03).clamp(0.0, 1.0);
+                    let out = if k == 0 { -1.0 } else { 1.0 };
+                    let turn = 78.0 * out * x * x * (3.0 - 2.0 * x);
+                    hip = q_mul(q_axis_angle(axis, turn), hip);
+                }
                 if fold <= 0.0 {
                     return (hip, knee);
                 }
@@ -4247,6 +4804,24 @@ impl Performer {
 }
 
 impl Leg {
+    /// The same for a body bent down so far that the foot may be anywhere but below the hip: as seen
+    /// from the side, then swung aside to where it really is.
+    fn reach_aside(&self, front: V3, target: V3) -> (Q, f64) {
+        let side = cross(front, [0.0, 1.0, 0.0]);
+        let own = dot(sub(self.foot, self.hip), side);
+        let v = sub(sub(target, self.hip), scale(side, own));
+        let flat = sub(v, scale(side, dot(v, side)));
+        let flat = scale(flat, len(v) / len(flat).max(1e-9));
+        let (swing, knee) = self.angles(front, add(self.hip, flat));
+        let hip = q_axis_angle(side, swing);
+        let (axis, cos) = (cross(flat, v), dot(flat, v) / dot(v, v).max(1e-12));
+        if len(axis) < 1e-9 {
+            return (hip, knee);
+        }
+        let aside = q_axis_angle(axis, cos.clamp(-1.0, 1.0).acos().to_degrees());
+        (q_mul(aside, hip), knee)
+    }
+
     /// Hip rotation and knee angle that put the sole at `target` (in the body's frame at rest).
     pub(crate) fn reach(&self, front: V3, target: V3) -> (Q, f64) {
         let side = cross(front, [0.0, 1.0, 0.0]);

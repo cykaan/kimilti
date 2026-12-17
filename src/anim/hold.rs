@@ -117,7 +117,9 @@ fn doing(a: &Act) -> Option<Doing> {
     if ACTIONS[a.action].names[0] == "sapla" {
         return Some(Doing::Strike); // with or without someone to stab
     }
-    a.object.as_ref().filter(|_| !ACTIONS[a.action].walls)?;
+    a.object
+        .as_ref()
+        .filter(|_| !ACTIONS[a.action].walls && !ACTIONS[a.action].covers)?;
     match ACTIONS[a.action].names[0] {
         "tut" => Some(Doing::Take),
         "birak" => Some(Doing::Put),

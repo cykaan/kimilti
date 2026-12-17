@@ -129,6 +129,9 @@ Measured on 14 December 2026, release build, one 2.3 GHz cloud CPU core:
 - **Where it hurts.** `sarsıl, arkadan, kafa` (`hit, from-behind, head`): a blow from any side, on head, belly,
   shoulder or leg, light or hard. `öl` (`die`) falls back, forward, aside, to its knees or through the air, drops
   its weapon, and `doğrul` gets up from wherever it lies.
+- **Cover.** `siper sandık` (`cover crate`) ducks behind a thing just as deep as it is high; `gözetle` (`peek`)
+  looks and `siperden-ateş` (`cover-fire`) shoots over it or round its side, then hides again. `yat`, `sürün`
+  (`prone`, `crawl`) go flat on the ground.
 - **Horses and wolves.** Name fore and hind legs in the `figür` line and the same words move a
   beast: `yürü`, `tırıs`, `koş` (walk, trot, gallop), `saldır`, `şahlan`, `ye`, `ulu`, `öl` (bite,
   rear, eat, howl, die). Hooves stay where they land, on ramps and stairs too.
@@ -185,6 +188,8 @@ Measured on 14 December 2026, release build, one 2.3 GHz cloud CPU core:
 ![Raises a rifle and fires, runs aside aiming, walks with sword and shield](examples/silahli.gif)
 
 ![Slings the rifle and draws a pistol, changes a magazine, draws sword and shield](examples/kusam.gif)
+
+![Hides behind a crate, shoots over it and round it; runs to a wall and looks past it](examples/siper.gif)
 
 ![Struck on head, belly and leg; falls on its face and gets up; dies and drops its rifle](examples/vurulma.gif)
 

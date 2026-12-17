@@ -490,6 +490,28 @@ masa: ölçekle 1 1.15, 3..4, sek, menteşe=alt
 
   At sırtındayken `öl, soldan` sağ yana, `öl, sağdan` sol yana düşürür. Dört ayaklılarda yalnız `öl, soldan` ve `öl, sağdan` fark eder (hangi yanına devrileceğini söyler); öbür ekleri yazarsan program etkisi olmadığını söyler. Örnek: `examples/vurulma.kimilti`, `examples/vurulma.gif`.
   *In English:* `hit` and `die` take where the blow comes from and what it strikes; a weapon in hand drops when its holder dies, and `get-up` starts from the way one fell.
+- Siper: karakter önündeki nesnenin arkasına saklanır. Ne kadar eğileceği, nereden bakacağı nesnenin boyundan ve kenarlarından ölçülür.
+
+  ```
+  adam: siper sandik, 0..0.8
+  adam: siperden-ateş sandik 2, 1..3
+  adam: gözetle sandik, sol, 3.3..5.5
+  adam: kalk, 5.8..6.6
+  ```
+
+  | Yaz | İngilizcesi | Ne yapar |
+  |---|---|---|
+  | `siper sandik` | `cover` | başı görünmeyecek kadar çöker, orada kalır |
+  | `siper sandik, döngü` | `cover ..., loop` | siperde bekler |
+  | `gözetle sandik` | `peek` | çıkıp iki yana bakar, geri saklanır |
+  | `siperden-ateş sandik 3` | `cover-fire` | çıkıp o kadar ateş eder, geri saklanır |
+  | `siperden-çık sandik` | `leave-cover` | doğrulur; aynı klipte `kalk` da olur |
+
+  `gözetle` ve `siperden-ateş` yan yazılmazsa nesnenin üstünden, üstüne yetişemezse yakın kenarından çıkar. `sol` ya da `sağ` (`left`, `right`) o kenarı seçtirir. Figür nesnenin yaklaşık 60 cm gerisinde dursun; nesne insan boyundaki bir figür için en az 80-85 cm yüksek olsun, alçaksa `yat`. Kenar uzaksa program ne kadar yaklaşacağını söyler. `gözetle` ve `siperden-ateş` siperde başlayıp siperde biter, yani ayrı klipler oyunda art arda eklenir.
+
+  Silah için klibe `duruş tüfek tufek` ekle: saklanırken silahı göğsüne çeker, çıkınca nişan alır. Atış anları öteki `ateş` gibidir.
+- Yatma ve alçaktan gitme: `yat` (`prone`) yüzüstü yatırır, `yat, döngü` yatarak bekletir, `sürün` (`crawl`) yerinde ya da `sürün 2` ile 2 m süründürür. Aynı klipte sonra `doğrul, ..., devam` kalkar; ayrı klipte `doğrul, yatarken` (`get-up, from-prone`) yaz. Yatarken ateş: `yat, döngü` ile birlikte `duruş tüfek tufek` ve `ateş`. `sinsi, alçak` (`sneak, low`) iyice çömelerek yürür, `çömel, döngü` çömelmiş bekler. Örnek: `examples/siper.kimilti`, `examples/siper.gif`.
+  *In English:* `cover crate` hides behind a thing, as deep as it is high; `peek` and `cover-fire` come out over it or round its side and go back. `prone`, `crawl` and `sneak, low` keep it down.
 - Geçiş klipleri: bir klipten ötekine sıçramadan geçmek için tek satır yeter.
 
   ```text

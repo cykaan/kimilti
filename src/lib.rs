@@ -742,7 +742,14 @@ game character (one word each; each has its own length, a..b or a length changes
        öl falls off. in|let-go HORSE   gets off; go on with , devam
   sendele|stagger [0.8]   a few steps back, off balance   sıyrıl|evade   leans back out of the way
   kay|slide [(dx,dy,dz)]   down on one hip, feet first, and up again; best after koş
-  it|push [distance]   çek|pull [distance]   sinsi|sneak [distance]
+  siper|cover THING   down behind it, out of sight, and stays (, döngü|loop: waits there)
+  gözetle|peek THING   out for a look and back   siperden-ateş|cover-fire THING [times]   the same, shooting
+       over it, or past its edge with , sol|left  , sağ|right (or where it is too high to see over);
+       both begin and end hidden   siperden-çık|leave-cover THING, or kalk in the same klip: up again
+       stand about 0.6 from it, facing it; how deep it goes is measured
+  yat|prone   flat on its belly, and stays (, döngü|loop)   sürün|crawl [distance]   doğrul gets up from
+       it (in a klip of its own: doğrul, yatarken|from-prone)   çömel, döngü   waits crouched
+  it|push [distance]   çek|pull [distance]   sinsi|sneak [distance] (, alçak|low: crouched deep)
   gerile|back-up [distance]   yanla|strafe [distance] (to its right; sol: left)
   tırman|climb [distance] (up a ladder)   yüz|swim [distance] (breaststroke)
        go without turning, as the figure faces; with no distance they step on the spot, for a

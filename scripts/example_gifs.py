@@ -126,6 +126,10 @@ MANY = {
     "tasima": (3, 266, 0, [
         ("kutu_taşı", "tut, yürü, bırak", "capraz"), ("kılıç", "tut, savur, bırak", "capraz"),
         ("top_at", "tut, fırlat", "capraz")]),
+    "siper": (3, 266, 0, [
+        ("çatışma", "siper; siperden-ateş; kalk", "yan"),
+        ("duvara_koş", "koş; siper duvar; gözetle", "duvarda"),
+        ("gözetle_sol>ateş_sağ", "gözetle, sol; siperden-ateş, sağ", "ön")]),
     "vurulma": (3, 266, 0, [
         ("vuruldu_kafa>vuruldu_karın>vuruldu_bacak", "sarsıl, kafa; karın; bacak", "önden"),
         ("düş_kalk", "öl, arkadan; doğrul", "önden"),

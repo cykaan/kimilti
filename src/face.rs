@@ -224,14 +224,15 @@ pub fn hands_in(action: &str) -> Option<[&'static Shape; 2]> {
     Some(match action {
         "vur" | "sapla" | "savun" | "kalkanla-savun" | "kilicla-savun" | "kutla" => [&FIST, &FIST],
         "savur" => [&HALF, &FIST],
-        "tekme" | "sarsil" | "siyril" | "yere-ser" | "yuvarlan" | "sinsi" => [&HALF, &HALF],
+        "tekme" | "sarsil" | "siyril" | "yere-ser" | "yuvarlan" | "sinsi" | "siper" | "siperde"
+        | "gozetle" => [&HALF, &HALF],
         "it" | "ittir" | "as" | "cik" | "yuz" | "kucakla" | "cak" => [&FLAT, &FLAT],
         "bin" | "binili" | "attan-in" | "tirman" | "kaldir" | "cek" => [&GRIP, &GRIP],
         "asil" | "asili" | "asili-yanla" => [&HOOK, &HOOK],
         "ok-at" => [&GRIP, &HOOK],
         "el-sik" => [&LOOSE, &ROUND],
         "selamla" => [&LOOSE, &FLAT],
-        "ates" | "nisan-al" => [&GRIP, &TRIGGER],
+        "ates" | "nisan-al" | "siperden-ates" => [&GRIP, &TRIGGER],
         "ic" => [&LOOSE, &ROUND],
         _ => return None,
     })

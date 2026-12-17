@@ -318,6 +318,9 @@ pub struct Act {
     pub(crate) pole: Option<crate::wall::Pole>,
     /// What it gets over, measured when its place is known.
     pub(crate) wall: Option<crate::wall::Wall>,
+    /// Behind what it hides, as measured; and past which side of it it looks (`true`: the left).
+    pub(crate) cover: Option<crate::act::Cover>,
+    pub(crate) past: Option<bool>,
     /// Has it in hand from the beginning of the clip (`tut kutu, elde`): no move of its own.
     pub held: bool,
     /// Where a blow comes from and what it strikes, and how hard (1: as usual).
@@ -1021,8 +1024,9 @@ fn parse_motion(
             let travels = !beasts_only && crate::act::ACTIONS[action].travel.is_some();
             let steps = !beasts_only && crate::act::ACTIONS[action].steps.is_some();
             let shoots = !beasts_only && crate::act::ACTIONS[action].again.is_some();
+            let covers = !beasts_only && crate::act::ACTIONS[action].covers;
             let times = match args {
-                [n] if shoots => match num(n) {
+                [n] | [_, n] if shoots && (args.len() == 1) != covers => match num(n) {
                     Ok(n) if (1.0..=1000.0).contains(&n) && n.fract() == 0.0 => n as u32,
                     _ => {
                         return Err(format!(
@@ -1041,6 +1045,7 @@ fn parse_motion(
                 {
                     Some(false)
                 }
+                _ if covers => Some(false),
                 "firlat" | "tirman" | "yanla" | "asili-yanla" if !beasts_only => Some(true),
                 "ok-at" if !beasts_only => Some(false),
                 _ if hits => Some(true),
@@ -1057,6 +1062,7 @@ fn parse_motion(
                 }
                 _ => (None, args),
             };
+            let args = if covers && shoots { &[][..] } else { args };
             let arrow = !beasts_only && crate::act::ACTIONS[action].names[0] == "ok-at";
             let (at, args) = match args {
                 [name] if arrow && !is_vec(name) => {
@@ -1156,6 +1162,8 @@ fn parse_motion(
                 hung: false,
                 pole: None,
                 wall: None,
+                cover: None,
+                past: None,
                 held: false,
                 blow: (None, None),
                 much: 1.0,
@@ -1562,6 +1570,11 @@ fn act_option(kind: &mut Kind, key: &str, val: Option<&str>) -> Result<bool, Str
         false => crate::act::ACTIONS[a.action].names[0],
     };
     match (key, val) {
+        (k, None) if ["gozetle", "siperden-ates"].contains(&verb) => match k {
+            "sol" | "soldan" | "left" => a.past = Some(true),
+            "sag" | "sagdan" | "right" => a.past = Some(false),
+            _ => return Ok(false),
+        },
         ("sol" | "solak" | "left", None) => a.left = true,
         ("yerinde" | "in-place" | "inplace", None) => {
             if a.to.is_some() || a.distance.is_some() {
@@ -1570,6 +1583,20 @@ fn act_option(kind: &mut Kind, key: &str, val: Option<&str>) -> Result<bool, Str
             a.in_place = true;
         }
         ("yon" | "dir" | "direction", Some(v)) => a.dir = Some(axis(v)?),
+        ("dongu" | "loop", None) if ["siper", "yat", "comel"].contains(&verb) => {
+            let waits = match verb {
+                "siper" => "siperde",
+                "yat" => "yatik",
+                _ => "comelik",
+            };
+            a.action = crate::act::find(waits).expect("in the table");
+        }
+        ("alcak" | "low", None) if verb == "sinsi" => {
+            a.action = crate::act::find("sinsi-alcak").expect("in the table");
+        }
+        ("yatan" | "yatarken" | "from-prone", None) if verb == "dogrul" => {
+            a.action = crate::act::find("dogrul-yat").expect("in the table");
+        }
         ("dongu" | "loop", None) if !a.beasts_only && crate::act::ACTIONS[a.action].sits => {
             let seated = crate::act::find("oturmus").expect("in the table");
             if !["otur", "oturmus"].contains(&crate::act::ACTIONS[a.action].names[0]) {
@@ -2493,11 +2520,39 @@ fn up_from_the_ground(motions: &mut [Motion]) -> Result<(), String> {
         let before = motions
             .iter()
             .filter(|o| o.node == m.node && o.start < m.start)
-            .filter(|o| matches!(o.kind, Kind::Act(_) | Kind::Walk(_)))
-            .max_by(|a, b| a.start.total_cmp(&b.start));
-        let Some(Kind::Act(fell)) = before.filter(|o| named(o, "ol")).map(|o| &o.kind) else {
+            .filter(|o| matches!(o.kind, Kind::Act(_) | Kind::Walk(_)));
+        // What its arms did meanwhile does not count when it lies low or hides.
+        let arms = |o: &&Motion| matches!(&o.kind, Kind::Act(a) if !a.beasts_only && ACTIONS[a.action].upper_body());
+        let last = |a: &&Motion, b: &&Motion| a.start.total_cmp(&b.start);
+        let base = before.clone().filter(|o| !arms(o)).max_by(last);
+        let before = match base.map(|o| &o.kind) {
+            Some(Kind::Act(a)) if !a.beasts_only && ACTIONS[a.action].stays_low() => base,
+            _ => before.max_by(last),
+        };
+        let Some(Kind::Act(fell)) = before.map(|o| &o.kind) else {
             continue;
         };
+        if fell.beasts_only {
+            continue;
+        }
+        // Up from behind cover, or from lying low.
+        let was = &ACTIONS[fell.action];
+        let low = !was.hides();
+        if was.stays_low() {
+            let (behind, up) = (
+                fell.object.clone(),
+                if low { "dogrul-yat" } else { "siperden-cik" },
+            );
+            if let Kind::Act(a) = &mut motions[i].kind {
+                a.action = find(up).expect("in the table");
+                a.verb = ACTIONS[a.action].names[0].into();
+                a.object = behind;
+            }
+            continue;
+        }
+        if was.names[0] != "ol" {
+            continue;
+        }
         let how = ACTIONS[fell.action].names.get(1).copied();
         let up = match how {
             Some("ol-arka") => "dogrul-yuz",
