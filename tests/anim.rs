@@ -1464,7 +1464,10 @@ const PARTS: [&str; 10] = [
 
 #[test]
 fn every_move_is_smooth_stays_above_the_floor_and_comes_back() {
-    for a in kimilti::act::ACTIONS.iter().filter(|a| !a.reaches) {
+    for a in kimilti::act::ACTIONS
+        .iter()
+        .filter(|a| !a.reaches && !a.walls)
+    {
         let verb = a.names[0];
         let n = 400;
         let p = Played::new(&format!("govde: {verb}"), n);
@@ -2269,7 +2272,10 @@ fn skeletons_play_the_moves() {
     };
     let o = [0.0; 3];
     let length = |a: V3, b: V3| len(sub(a, b));
-    for a in kimilti::act::ACTIONS.iter().filter(|a| !a.reaches) {
+    for a in kimilti::act::ACTIONS
+        .iter()
+        .filter(|a| !a.reaches && !a.walls)
+    {
         let at = play(a.names[0], 120);
         for i in 0..=120 {
             // Bones keep their lengths.
@@ -3078,6 +3084,264 @@ fn opens_and_closes_doors_lids_and_levers() {
             Err(e) => assert!(e.contains(want), "{src}: {e}"),
             Ok(_) => panic!("{src} is accepted"),
         }
+    }
+}
+
+#[test]
+fn gets_over_walls_and_up_onto_them() {
+    let n = 300;
+    for (near, thick, high) in [
+        (1.2, 0.5, 2.0),
+        (0.8, 0.3, 1.2),
+        (1.5, 1.4, 0.8),
+        (1.0, 0.6, 2.3),
+    ] {
+        let things = with(&[("duvar", [0.5 + near, 0.0, -2.0], [thick, high, 5.0])]);
+        for verb in ["aş", "çık"] {
+            let p = Played::of(&things, &format!("{FIGURE}govde: {verb} duvar"), n);
+            let on = if verb == "çık" { high } else { 0.0 };
+            let what = format!("{verb} {near} {thick} {high}");
+            // Ends standing as it stood, behind the wall or on top of it.
+            let d = sub(p.at(n, "govde", MID), p.at(0, "govde", MID));
+            assert!(
+                (d[1] - on).abs() < 1e-3 && d[2].abs() < 1e-6,
+                "{what}: {d:?}"
+            );
+            let foot = p.at(n, "sb", SOLE);
+            if verb == "aş" {
+                assert!(foot[0] > 0.5 + near + thick + 0.4, "{what}: {foot:?}");
+            } else {
+                assert!(
+                    foot[0] > 0.5 + near && foot[0] < 0.5 + near + thick,
+                    "{what}: {foot:?}"
+                );
+            }
+            let mut held = 0;
+            for i in 0..=n {
+                // Neither the feet nor the knees go through it, nor through the ground.
+                for (part, q) in [
+                    ("sb", SOLE),
+                    ("rb", SOLE),
+                    ("sb", [0.5, 1.0, 0.5]),
+                    ("rb", [0.5, 1.0, 0.5]),
+                ] {
+                    let f = p.at(i, part, q);
+                    let inside = f[0] > 0.5 + near + 0.02 && f[0] < 0.5 + near + thick - 0.02;
+                    assert!(
+                        !inside || f[1] > high - if q == SOLE { 0.03 } else { 0.1 },
+                        "{what} #{i}: {part} in it {f:?}"
+                    );
+                    assert!(f[1] > -0.03, "{what} #{i}: {part} underground {f:?}");
+                }
+                for part in ["govde", "sb", "rb", "so"] {
+                    if i > 0 {
+                        let step = len(sub(p.at(i, part, MID), p.at(i - 1, part, MID)));
+                        assert!(step < 0.14, "{what} #{i}: {part} jumps {step}");
+                    }
+                }
+                let hand = p.at(i, "ro", SOLE);
+                held += usize::from((hand[1] - high).abs() < 0.12 && hand[0] > 0.5 + near);
+            }
+            if high >= 1.2 {
+                assert!(held > 20, "{what}: hands on it for {held} of {n}");
+            }
+        }
+    }
+    // From wherever it has walked to, the way it faces; on top it walks on.
+    let things = with(&[("duvar", [-1.0, 0.0, 4.5], [4.0, 1.5, 3.0])]);
+    let src = format!(
+        "{FIGURE}govde: yürü (0,0,2.5), 0..2\ngovde: çık duvar, 2..4, devam\n\
+         govde: yürü (0,0,1), 4..5, devam"
+    );
+    let p = Played::of(&things, &src, 50);
+    let foot = p.at(50, "sb", SOLE);
+    assert!(
+        (foot[1] - 1.5).abs() < 0.05 && foot[2] > 5.5 && foot[2] < 7.5,
+        "{foot:?}"
+    );
+    let opts = Options::default();
+    let glb = |things: &[u8], s: &str| animate(things, &format!("{FIGURE}govde: {s}"), &opts);
+    let wall = |near: f64, thick: f64, high: f64| {
+        with(&[("duvar", [0.5 + near, 0.0, -2.0], [thick, high, 5.0])])
+    };
+    let things = wall(1.2, 0.5, 2.0);
+    for (tr, en) in [
+        ("aş duvar", "vault duvar"),
+        ("çık duvar, sol", "climb-onto duvar, left"),
+    ] {
+        assert!(glb(&things, tr).unwrap().glb == glb(&things, en).unwrap().glb);
+    }
+    for (things, src, want) in [
+        (wall(1.2, 0.5, 4.0), "aş duvar", "high"),
+        (wall(1.2, 3.0, 1.0), "aş duvar", "thick"),
+        (wall(4.0, 0.5, 1.0), "çık duvar", "in front of the figure"),
+        (wall(-4.0, 0.5, 1.0), "çık duvar", "not in front"),
+        (wall(1.2, 0.5, 1.0), "aş", "name of a thing"),
+    ] {
+        match glb(&things, src) {
+            Err(e) => assert!(e.contains(want), "{src}: {e}"),
+            Ok(_) => panic!("{src} is accepted"),
+        }
+    }
+}
+
+#[test]
+fn pulls_doors_and_drawers_towards_itself() {
+    let things = with(&[
+        ("kapi", [1.4, 0.0, -2.1], [0.1, 4.6, 2.0]),
+        ("cekmece", [1.5, 1.2, 0.0], [1.0, 0.4, 1.0]),
+    ]);
+    let opts = Options::default();
+    let warnings = |s: &str| {
+        let out = animate(&things, &format!("{FIGURE}govde: {s}"), &opts);
+        out.unwrap().report.warnings
+    };
+    // The figure stands beside the handle, so the hinge is on the other side.
+    let p = Played::of(&things, &format!("{FIGURE}govde: aç kapi, çekerek"), 20);
+    let edge = p.at(20, "kapi", [1.0, 0.0, 1.0]);
+    assert!(close(edge, [-0.55, 0.0, -2.05]), "{edge:?}");
+    assert!(warnings("aç kapi, çekerek").is_empty());
+    let back = Played::of(&things, &format!("{FIGURE}govde: kapat kapi, iterek"), 20);
+    assert!(close(back.at(0, "kapi", [1.0, 0.0, 1.0]), edge));
+    assert!(close(back.at(20, "kapi", MID), p.at(0, "kapi", MID)));
+    // A drawer, known by its name or told: it slides.
+    let p = Played::of(&things, &format!("{FIGURE}govde: aç cekmece 0.6"), 20);
+    let d = sub(p.at(20, "cekmece", MID), p.at(0, "cekmece", MID));
+    assert!(close(d, [-0.6, 0.0, 0.0]), "{d:?}");
+    let far = animate(&things, &format!("{FIGURE}govde: aç cekmece 30"), &opts);
+    assert!(far.is_err_and(|e| e.contains("deep")));
+}
+
+#[test]
+fn runs_over_a_wall_without_stopping() {
+    for (near, thick, high) in [(2.2, 0.5, 1.6), (2.6, 0.8, 2.0), (1.8, 0.3, 0.7)] {
+        let things = with(&[("duvar", [6.5 + near, 0.0, -2.0], [thick, high, 5.0])]);
+        let src = format!(
+            "{FIGURE}govde: koş (6,0,0), 0..0.7\ngovde: aş duvar, 0.7..1.4, devam\n\
+             govde: koş (6,0,0), 1.4..2.1, devam"
+        );
+        let n = 420;
+        let p = Played::of(&things, &src, n);
+        let what = format!("{near} {thick} {high}");
+        let x = |i: usize| p.at(i, "govde", [0.5, 0.0, 0.5])[0];
+        for i in 1..=n {
+            // Its hips go on at the speed of the run all the way.
+            let speed = (x(i) - x(i - 1)) * n as f64 / 2.1;
+            assert!((6.0..12.0).contains(&speed), "{what} #{i}: {speed}");
+            for part in ["sb", "rb"] {
+                let f = p.at(i, part, SOLE);
+                let inside = f[0] > 6.5 + near + 0.02 && f[0] < 6.5 + near + thick - 0.02;
+                assert!(
+                    !inside || f[1] > high - 0.03,
+                    "{what} #{i}: {part} in it {f:?}"
+                );
+                let step = len(sub(f, p.at(i - 1, part, SOLE)));
+                assert!(step < 0.25, "{what} #{i}: {part} jumps {step}");
+            }
+        }
+        assert!((x(n) - 18.5).abs() < 0.3, "{what}: {}", x(n));
+    }
+}
+
+#[test]
+fn jumps_for_a_high_edge_and_slides_under_a_low_one() {
+    let n = 400;
+    for high in [3.4, 4.2, 4.6] {
+        let things = with(&[("duvar", [1.5, 0.0, -2.0], [3.0, high, 5.0])]);
+        let p = Played::of(&things, &format!("{FIGURE}govde: çık duvar, 0..2.6"), n);
+        let d = sub(p.at(n, "govde", MID), p.at(0, "govde", MID));
+        assert!((d[1] - high).abs() < 1e-3, "{high}: {d:?}");
+        let mut held = 0;
+        for i in 0..=n {
+            for part in ["sb", "rb"] {
+                let f = p.at(i, part, SOLE);
+                assert!(
+                    f[0] < 1.53 || f[1] > high - 0.03,
+                    "{high} #{i}: {part} in it {f:?}"
+                );
+                assert!(f[1] > -0.03, "{high} #{i}: {part} underground {f:?}");
+            }
+            held += usize::from((p.at(i, "ro", SOLE)[1] - high).abs() < 0.15);
+        }
+        assert!(held > 120, "{high}: holds on for {held} of {n}");
+    }
+    let things = with(&[("duvar", [1.5, 0.0, -2.0], [3.0, 6.0, 5.0])]);
+    let high = animate(
+        &things,
+        &format!("{FIGURE}govde: çık duvar"),
+        &Options::default(),
+    );
+    assert!(high.is_err_and(|e| e.contains("at most")));
+    // Down to less than two thirds of its height (its long arms touch the ground), the way it was going, and up again.
+    let src = format!("{FIGURE}govde: koş (0,0,-6), 0..0.7\ngovde: kay, 0.7..1.8, devam");
+    let p = Played::of(&figure(), &src, n);
+    let tall = |i: usize| {
+        let corners = (0..8).map(|c| [0, 1, 2].map(|k| f64::from(c >> k & 1)));
+        corners.map(|q| p.at(i, "kafa", q)[1]).fold(0.0, f64::max)
+    };
+    let most = (235..300).map(tall).fold(0.0, f64::max);
+    assert!(most < 0.75 * tall(0), "{most} of {}", tall(0));
+    let d = sub(p.at(n, "govde", MID), p.at(0, "govde", MID));
+    assert!(
+        d[0].abs() < 0.01 && d[1].abs() < 0.01 && d[2] < -11.0,
+        "{d:?}"
+    );
+}
+
+#[test]
+fn a_person_slides_under_a_bar() {
+    let all = clips(
+        &skeleton("mixamorig:"),
+        "figür adam: otomatik\nklip a\nadam: kay",
+        100,
+    );
+    let (_, _, names, frames) = &all[0];
+    let k = names.iter().position(|x| x.ends_with(":Head")).unwrap();
+    let head = |i: usize| m_point(&frames[i][k], [0.0; 3])[1];
+    let most = (25..60).map(head).fold(0.0, f64::max);
+    assert!(most < 0.55 * head(0), "{most} of {}", head(0));
+}
+
+#[test]
+fn steps_out_of_a_doors_way_and_back() {
+    // Right in front of the middle of a door.
+    let things = with(&[("kapi", [1.5, 0.0, -0.5], [0.1, 4.6, 2.0])]);
+    let n = 240;
+    for src in [
+        "aç kapi, çekerek",
+        "kapat kapi, iterek",
+        "kapat kapi, 0..2.4",
+    ] {
+        let script = format!("{FIGURE}govde: {src}");
+        let out = animate(&things, &script, &Options::default()).unwrap();
+        assert!(
+            out.report.warnings.is_empty(),
+            "{src}: {:?}",
+            out.report.warnings
+        );
+        let p = Played::of(&things, &script, n);
+        assert!((p.seconds - 2.4).abs() < 1e-6, "{src}: {}", p.seconds);
+        assert!(
+            close(p.at(n, "govde", MID), p.at(0, "govde", MID)),
+            "{src}: back"
+        );
+        let mut away = 0.0f64;
+        for i in 0..=n {
+            let feet = ["sb", "rb"].map(|f| p.at(i, f, SOLE));
+            // One foot at a time, and neither through the ground or far from the body.
+            assert!(
+                feet.iter().any(|f| f[1].abs() < 0.03),
+                "{src} #{i}: {feet:?}"
+            );
+            if i > 0 {
+                for (f, at) in ["sb", "rb"].iter().zip(feet) {
+                    let d = len(sub(at, p.at(i - 1, f, SOLE)));
+                    assert!(at[1] > 0.02 || d < 0.05, "{src} #{i}: {f} slides {d}");
+                }
+            }
+            away = away.max(len(sub(feet[0], p.at(0, "sb", SOLE))));
+        }
+        assert!((0.5..2.0).contains(&away), "{src}: steps {away}");
     }
 }
 

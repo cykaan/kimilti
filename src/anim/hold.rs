@@ -80,7 +80,7 @@ enum Doing {
 }
 
 fn doing(a: &Act) -> Option<Doing> {
-    a.object.as_ref()?;
+    a.object.as_ref().filter(|_| !ACTIONS[a.action].walls)?;
     match ACTIONS[a.action].names[0] {
         "tut" => Some(Doing::Take),
         "birak" => Some(Doing::Put),
@@ -210,9 +210,10 @@ pub(super) fn bend(
     };
     let (shoulder, joint) = (arm.shoulder, arm.elbow.unwrap_or(arm.hand));
     let reach = 0.94 * (len(sub(joint, shoulder)) + len(sub(arm.hand, joint)));
-    // Somewhere in front of its feet.
+    // Somewhere in front of its feet; further off where a drawer needs room to come out.
+    let ahead = if turns && swing::drawer(a) { 0.7 } else { 0.5 };
     let goal = add(
-        scale(who.front, dot(who.hips, who.front) + 0.5 * who.leg),
+        scale(who.front, dot(who.hips, who.front) + ahead * who.leg),
         [0.0, who.floor + high / unit, 0.0],
     );
     let (mut lo, mut hi) = (0.0, 1.0);
@@ -267,6 +268,26 @@ impl Plan {
     fn swept(&self, body: usize, t: f64) -> M4 {
         let back = m_inverse(&rest_world(&self.nodes, body)).unwrap_or(M_ID);
         m_mul(&self.world_of(body, t), &back)
+    }
+
+    /// Gives the move on a line of the script another performance.
+    fn recast(&mut self, line: usize, who: &Performer) {
+        let who = Arc::new(Show::Person(who.clone()));
+        for (_, tr) in &mut self.tracks {
+            for seg in tr.moves.iter_mut().chain(&mut tr.rots).chain(&mut tr.over) {
+                if seg.line != line {
+                    continue;
+                }
+                if seg.performer.is_some() {
+                    seg.performer = Some(who.clone());
+                }
+                if let Some(b) = &seg.body {
+                    let mut b = Seg::clone(b);
+                    b.performer = Some(who.clone());
+                    seg.body = Some(Arc::new(b));
+                }
+            }
+        }
     }
 
     /// Where a held thing is in the scene, from the moment it is first taken.
@@ -438,7 +459,14 @@ impl Plan {
             if open.is_some() {
                 return Err(format!("'{name}' is in someone's hands; bırak it first"));
             }
-            self.swing(glb, a, body, (object, &size), (start, end), zup)?;
+            self.swing(
+                glb,
+                a,
+                (body, object, &size),
+                (start, end),
+                zup,
+                (m.line, warnings),
+            )?;
             self.check_reach(name, warnings, m.line);
             return Ok(());
         }
@@ -504,13 +532,12 @@ impl Plan {
             most = most.max(len(sub(at, self.goal(h, hand, t))));
         }
         if most > 0.12 * h.who.leg * len(m_dir(&frame, [0.0, 1.0, 0.0])) {
-            let far = |p: V3| len([p[0], 0.0, p[2]]);
-            let place = h.end.as_ref().map_or(h.from, |e| e.to);
             let hips = m_point(
                 &m_mul(&self.swept(h.body, h.start.max(0.0)), &frame),
                 h.who.hips,
             );
-            let away = far(sub(m_decompose(&place).0, hips));
+            let to = sub(self.goal(h, &h.hands[0], t), hips);
+            let away = len([to[0], 0.0, to[2]]);
             warnings.push(format!(
                 "line {line}: '{name}' is {away:.2} away, out of reach by {most:.2}; have the figure stand right in front of it"
             ));

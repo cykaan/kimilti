@@ -68,6 +68,10 @@ pub struct Action {
     pub sits: bool,
     /// Goes down as deep as the thing it is for (`tut kutu`).
     pub reaches: bool,
+    /// Gets over a wall, or up onto it.
+    pub walls: bool,
+    /// Starts at full speed and slows down.
+    slides: bool,
     keys: &'static [Key],
 }
 
@@ -107,6 +111,8 @@ const STILL: Action = Action {
     floats: false,
     sits: false,
     reaches: false,
+    walls: false,
+    slides: false,
     keys: &[],
 };
 
@@ -437,6 +443,132 @@ pub const ACTIONS: &[Action] = &[
                     (NOD, -12.0),
                     (r(SWING), 25.0),
                     (l(SWING), 25.0),
+                ],
+            ),
+            (1.0, &[]),
+        ],
+        ..STILL
+    },
+    Action {
+        // Over a wall, hands on top of it (its hips and feet: see `wall`).
+        names: &["as", "vault"],
+        seconds: 1.4,
+        walls: true,
+        keys: &[
+            (
+                0.16,
+                &[
+                    (LEAN, 34.0),
+                    (NOD, -14.0),
+                    (r(SWING), 60.0),
+                    (l(SWING), 60.0),
+                    (r(ELBOW), 30.0),
+                    (l(ELBOW), 30.0),
+                ],
+            ),
+            (0.45, &[(LEAN, 68.0), (NOD, -34.0)]),
+            (
+                0.6,
+                &[
+                    (LEAN, 34.0),
+                    (NOD, -14.0),
+                    (r(SWING), 55.0),
+                    (r(SIDE), 40.0),
+                    (l(SWING), 55.0),
+                    (l(SIDE), 40.0),
+                ],
+            ),
+            (0.74, &[(LEAN, 14.0), (NOD, 0.0)]),
+            (
+                0.84,
+                &[
+                    (LEAN, 28.0),
+                    (NOD, -10.0),
+                    (r(SWING), 30.0),
+                    (r(SIDE), 18.0),
+                    (l(SWING), 30.0),
+                    (l(SIDE), 18.0),
+                ],
+            ),
+            (1.0, &[]),
+        ],
+        ..STILL
+    },
+    Action {
+        // Up onto it, and stands there.
+        names: &["cik", "climb-onto", "climb-up", "mount"],
+        seconds: 1.8,
+        walls: true,
+        keys: &[
+            (
+                0.15,
+                &[
+                    (LEAN, 32.0),
+                    (NOD, -20.0),
+                    (r(SWING), 60.0),
+                    (l(SWING), 60.0),
+                    (r(ELBOW), 30.0),
+                    (l(ELBOW), 30.0),
+                ],
+            ),
+            (0.47, &[(LEAN, 56.0), (NOD, -28.0)]),
+            (0.64, &[(LEAN, 50.0), (NOD, -18.0)]),
+            (
+                0.86,
+                &[
+                    (LEAN, 10.0),
+                    (NOD, 0.0),
+                    (r(SWING), 12.0),
+                    (l(SWING), 12.0),
+                    (r(ELBOW), 14.0),
+                    (l(ELBOW), 14.0),
+                ],
+            ),
+            (1.0, &[]),
+        ],
+        ..STILL
+    },
+    Action {
+        // Down on one hip, feet first, and up again.
+        names: &["kay", "slide"],
+        seconds: 1.1,
+        travel: Some(3.2),
+        slides: true,
+        keys: &[
+            (
+                0.22,
+                &[
+                    (DROP, 0.8),
+                    (FWD, -0.12),
+                    (LEAN, -60.0),
+                    (NOD, 46.0),
+                    (R_FOOT, 0.8),
+                    (R_FOOT + 1, 0.04),
+                    (L_FOOT, 0.2),
+                    (L_FOOT + 1, 0.04),
+                    (r(SWING), 35.0),
+                    (r(SIDE), 28.0),
+                    (r(ELBOW), 45.0),
+                    (l(SWING), -20.0),
+                    (l(SIDE), 26.0),
+                    (l(ELBOW), 18.0),
+                ],
+            ),
+            (0.66, &[]),
+            (
+                0.84,
+                &[
+                    (DROP, 0.42),
+                    (FWD, 0.1),
+                    (LEAN, 30.0),
+                    (NOD, -8.0),
+                    (R_FOOT, 0.35),
+                    (R_FOOT + 1, 0.0),
+                    (L_FOOT, -0.15),
+                    (L_FOOT + 1, 0.0),
+                    (r(SIDE), 8.0),
+                    (l(SWING), 20.0),
+                    (l(SIDE), 8.0),
                 ],
             ),
             (1.0, &[]),
@@ -1388,6 +1520,7 @@ impl Action {
         !self.loops
             && self.steps.is_none()
             && self.travel.is_none()
+            && !self.walls
             && !self.keys.iter().flat_map(|k| k.1).any(used)
     }
 
@@ -1398,7 +1531,7 @@ impl Action {
             all.any(|&(k, x)| k == c && x >= v)
         };
         let steps = matches!(&self.steps, Some(s) if matches!(s.way, Way::Side | Way::Up));
-        steps || self.sits || set(DROP, 0.3) && !set(LOOSE, 1.0)
+        steps || self.sits || self.walls || set(DROP, 0.3) && !set(LOOSE, 1.0)
     }
 
     /// The pose `u` (0..1) of the way through, mirrored for a left-handed figure.
@@ -1441,6 +1574,10 @@ impl Action {
     fn flight(&self, u: f64) -> (f64, f64) {
         if self.steps.is_some() {
             return (u.clamp(0.0, 1.0), 0.0);
+        }
+        if self.slides {
+            let x = (u / 0.84).clamp(0.0, 1.0);
+            return (1.0 - (1.0 - x).powf(1.6), 0.0);
         }
         match self.air {
             Some((a, b)) => {
@@ -1519,6 +1656,49 @@ pub(crate) struct Performer {
     /// scene's units); 0 when it stays in place.
     pub strides: f64,
     pub distance: f64,
+    /// What it gets over, and when its hands leave it.
+    pub wall: Option<(crate::wall::Wall, f64)>,
+    /// Steps it takes out of the way and back, for a door.
+    pub aside: Option<Aside>,
+}
+
+/// A step away from its spot and back to it: where to, and the parts of the move it takes.
+#[derive(Debug, Clone, Copy)]
+pub(crate) struct Aside {
+    pub by: V3,
+    pub out: (f64, f64),
+    pub back: (f64, f64),
+}
+
+impl Aside {
+    /// How much of the way the body has gone at `u`.
+    fn body(&self, u: f64) -> f64 {
+        part(u, self.out) - part(u, self.back)
+    }
+
+    /// The same for a foot, and how high it is lifted (0..1). One foot goes after the other.
+    fn foot(&self, u: f64, first: bool) -> (f64, f64) {
+        let half = |(a, b): (f64, f64), first: bool| {
+            let mid = 0.5 * (a + b);
+            if first {
+                (a, mid)
+            } else {
+                (mid, b)
+            }
+        };
+        let (out, back) = (half(self.out, first), half(self.back, first));
+        let up = |w: (f64, f64)| {
+            let x = ((u - w.0) / (w.1 - w.0)).clamp(0.0, 1.0);
+            4.0 * x * (1.0 - x)
+        };
+        (part(u, out) - part(u, back), up(out) + up(back))
+    }
+}
+
+/// From 0 to 1, smoothly, over a part of a move.
+fn part(u: f64, (a, b): (f64, f64)) -> f64 {
+    let x = ((u - a) / (b - a)).clamp(0.0, 1.0);
+    x * x * (3.0 - 2.0 * x)
 }
 
 /// Where everything is at one moment.
@@ -1539,6 +1719,9 @@ impl Performer {
 
     /// How far along its way the figure is (0..1).
     pub fn travel(&self, u: f64) -> f64 {
+        if let Some((w, _)) = &self.wall {
+            return w.hips(u).0 / w.end().0;
+        }
         ACTIONS[self.action].flight(u).0
     }
 
@@ -1775,6 +1958,9 @@ impl Performer {
             let wide = (0.3 * long / self.leg).min(0.9);
             p[DROP] += (1.0 - (1.0 - wide * wide).sqrt() + 0.015) * in_it;
         }
+        if let Some((w, let_go)) = &self.wall {
+            return self.over(w, *let_go, u, p);
+        }
         let turn = self.bend(&p);
         let lift = action.flight(u).1 * self.height;
         // Without knees a figure cannot go down.
@@ -1782,7 +1968,10 @@ impl Performer {
         let drop = if bends { p[DROP] * self.leg } else { 0.0 };
         let lean = about(self.hips, &m_trs([0.0; 3], turn, [1.0; 3]));
         let at = |y: f64| {
-            let t = add(scale(self.front, p[FWD] * self.leg), [0.0, y, 0.0]);
+            let mut t = add(scale(self.front, p[FWD] * self.leg), [0.0, y, 0.0]);
+            if let Some(a) = &self.aside {
+                t = add(t, scale(a.by, a.body(u)));
+            }
             m_mul(&m_trs(t, QI, [1.0; 3]), &lean)
         };
         let mut pose = Pose {
@@ -1820,6 +2009,13 @@ impl Performer {
                     [0.0, p[c + 1] * self.leg + lift, 0.0],
                 );
                 let mut foot = add(leg.foot, step);
+                if let Some(a) = &self.aside {
+                    // The foot on the side it goes to goes first.
+                    let right = dot(a.by, self.side()) > 0.0;
+                    let (way, up) = a.foot(u, (k == 1) == right);
+                    foot = add(foot, scale(a.by, way));
+                    foot[1] += 0.1 * self.leg * up;
+                }
                 if let Some((_, dir, long)) = way.filter(|_| !action.floats) {
                     let (off, up) = self.step(k, strides);
                     foot = add(foot, scale(dir, off * long));
@@ -1894,6 +2090,87 @@ impl Performer {
             pose.body = at((y * (1.0 - loose) + rest * loose).max(upper));
         }
         pose
+    }
+
+    /// Getting over a wall: the hips, feet and hands where `w` has them.
+    fn over(&self, w: &crate::wall::Wall, let_go: f64, u: f64, mut p: [f64; N]) -> Pose {
+        if let Some((lean, nod)) = w.lean(u) {
+            (p[LEAN], p[NOD]) = (lean, nod);
+        }
+        let unit = self.leg;
+        let place = |(x, y): (f64, f64)| add(scale(self.front, x * unit), [0.0, y * unit, 0.0]);
+        // The body's track takes it along in a straight line; all else is from there.
+        let there = scale(place(w.end()), self.travel(u));
+        let lean = about(self.hips, &m_trs([0.0; 3], self.bend(&p), [1.0; 3]));
+        let at = sub(place(w.hips(u)), there);
+        let body = m_mul(&m_trs(at, QI, [1.0; 3]), &lean);
+        let inv = m_inverse(&body).unwrap_or(M_ID);
+        let first = usize::from(!self.left);
+        let legs = self.legs.iter().enumerate().map(|(k, leg)| {
+            let step = sub(place(w.foot(u, k == first)), there);
+            leg.reach(self.front, m_point(&inv, add(leg.foot, step)))
+        });
+        let mut pose = Pose {
+            body,
+            p,
+            legs: legs.collect(),
+            reach: Vec::new(),
+            grip: 0.0,
+        };
+        if let Some((from, on, _)) = w.hold() {
+            let x = ((u - from) / (on - from)).clamp(0.0, 1.0);
+            let y = ((u - let_go) / 0.14).clamp(0.0, 1.0);
+            let s = |x: f64| x * x * (3.0 - 2.0 * x);
+            pose.grip = s(x) * (1.0 - s(y));
+            pose.reach = (0..self.arms.len())
+                .map(|k| self.arm_to(&self.arms[k], m_point(&inv, sub(self.on_wall(w, k), there))))
+                .collect();
+        }
+        pose
+    }
+
+    /// Where a hand goes on a wall, from the spot the figure starts at.
+    fn on_wall(&self, w: &crate::wall::Wall, k: usize) -> V3 {
+        let (x, y) = w.hands();
+        let side = self.side();
+        let ahead = dot(self.hips, self.front) + x * self.leg;
+        add(
+            add(
+                scale(self.front, ahead),
+                scale(side, dot(self.arms[k].shoulder, side)),
+            ),
+            [0.0, self.floor + (y + 0.03) * self.leg, 0.0],
+        )
+    }
+
+    /// When its hands come off the wall: as soon as they cannot reach it any more.
+    pub fn leaves_wall(&self, w: &crate::wall::Wall) -> f64 {
+        let Some((_, on, most)) = w.hold() else {
+            return 0.0;
+        };
+        let lean = |u: f64| {
+            let p = ACTIONS[self.action].pose(u, self.left);
+            self.over(w, 1.0, u, p).body
+        };
+        let reaches = |u: f64| {
+            let (x, y) = w.end();
+            let end = add(scale(self.front, x * self.leg), [0.0, y * self.leg, 0.0]);
+            let there = scale(end, w.hips(u).0 / x);
+            let body = lean(u);
+            (0..self.arms.len()).all(|k| {
+                let arm = &self.arms[k];
+                let joint = arm.elbow.unwrap_or(arm.hand);
+                let long = len(sub(joint, arm.shoulder)) + len(sub(arm.hand, joint));
+                let to = sub(self.on_wall(w, k), there);
+                len(sub(m_point(&body, arm.shoulder), to)) <= 1.03 * long
+            })
+        };
+        (0..=60)
+            .map(|i| on + (most - on) * f64::from(i) / 60.0)
+            .skip_while(|&u| u < 0.5 * (on + most) && !reaches(u))
+            .take_while(|&u| reaches(u))
+            .last()
+            .unwrap_or(on)
     }
 
     /// Rotation of a joint about itself, in the frame of the figure at rest.

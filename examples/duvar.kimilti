@@ -1,0 +1,38 @@
+zemin = box(9, 12, 0.1) | mat("zemin", color=(0.78, 0.78, 0.74)) | move(1, 0, -0.05)
+govde = box(0.26, 0.42, 0.66) | mat("yesil", color=(0.2, 0.55, 0.35)) | move(0, 0, 1.2)
+kafa = sphere(0.18) | mat("ten", color=(0.85, 0.68, 0.55)) | move(0, 0, 1.74)
+sol_uyluk = box(0.17, 0.17, 0.45) | mat("koyu", color=(0.2, 0.22, 0.26)) | move(0, 0.12, 0.645)
+sag_uyluk = box(0.17, 0.17, 0.45) | mat("koyu", color=(0.2, 0.22, 0.26)) | move(0, -0.12, 0.645)
+sol_baldir = box(0.15, 0.15, 0.42) | mat("gri", color=(0.6, 0.62, 0.66)) | move(0, 0.12, 0.21)
+sag_baldir = box(0.15, 0.15, 0.42) | mat("gri", color=(0.6, 0.62, 0.66)) | move(0, -0.12, 0.21)
+sol_kol = box(0.12, 0.12, 0.33) | mat("yesil", color=(0.2, 0.55, 0.35)) | move(0, 0.28, 1.365)
+sag_kol = box(0.12, 0.12, 0.33) | mat("yesil", color=(0.2, 0.55, 0.35)) | move(0, -0.28, 1.365)
+sol_on_kol = box(0.1, 0.1, 0.32) | mat("ten", color=(0.85, 0.68, 0.55)) | move(0, 0.28, 1.04)
+sag_on_kol = box(0.1, 0.1, 0.32) | mat("ten", color=(0.85, 0.68, 0.55)) | move(0, -0.28, 1.04)
+duvar = box(0.25, 2, 0.8) | mat("tugla", color=(0.7, 0.45, 0.36)) | move(0.6, 0, 0.4)
+kasa = box(1.5, 1.2, 1) | mat("beton", color=(0.62, 0.62, 0.6)) | move(2.6, 0, 0.5)
+dolap = box(0.6, 0.5, 0.5) | mat("ahsap", color=(0.55, 0.38, 0.2)) | move(0, -2.75, 0.25)
+cekmece = box(0.56, 0.5, 0.2) | mat("acik", color=(0.72, 0.52, 0.3)) | move(0, -2.76, 0.6)
+kapi = box(0.9, 0.05, 2) | mat("ahsap", color=(0.55, 0.38, 0.2)) | move(0.65, 2.5, 1)
+camera("duvardan", at=(2.1, -7.8, 2.6), target=(2.1, 0, 1), fov=38)
+camera("cekmeceden", at=(-5, -3.4, 2.2), target=(0, -1.7, 0.75), fov=28)
+camera("kapidan", at=(-3.4, -1.2, 2.8), target=(0.3, 1.9, 0.9), fov=34)
+
+--- hareket ---
+# Duvar, kasa, çekmece ve çekerek açılan kapı.
+figür govde: bacaklar=sol_uyluk sag_uyluk, dizler=sol_baldir sag_baldir, kollar=sol_kol sag_kol, dirsekler=sol_on_kol sag_on_kol, kafa=kafa
+
+klip duvar_kasa
+govde: aş duvar, 0..1.4
+govde: çık kasa, 1.6..3.4, devam
+govde: yürü (0.8,0,0), 3.4..4.5, devam
+govde: atla (0.9,0,-1), 4.5..5.6, devam
+
+klip çekmece
+govde: yürü yol (0,0,0) (0,-1.8,0), 0..2
+govde: aç cekmece, 2..3.6, devam
+govde: kapat cekmece, 4..5.6, devam
+
+klip kapı_çek
+govde: yürü yol (0,0,0) (0,2.05,0), 0..2
+govde: aç kapi, çekerek, 2..3.6, devam
