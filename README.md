@@ -84,6 +84,10 @@ Measured on 14 December 2026, release build, one 2.3 GHz cloud CPU core:
   `aç cekmece` a drawer.
 - **On the run.** After `koş`, `aş duvar` goes over without losing speed and `kay` (`slide`) under a
   bar; `çık` on a wall higher than its chest jumps, hangs from the edge and pulls itself up.
+- **Hanging and climbing.** `asıl duvar` (`hang`) from a high edge, `yanla duvar 2` along it hand over
+  hand, `tırman ip 2` up a rope and `in ip` down it.
+- **Two figures.** One line moves both: `el-sık eda` (`shake-hands`), `çak eda` (`high-five`),
+  `kaldır eda` (`help-up`). Two skeletons in one file work as well.
 - **Facts for the engine.** Each animation carries `extras.kimilti`: whether it loops, how fast its
   feet go (m/s), which way it faces, how long a step takes, how high it sits.
 - **Characters you already have.** One piece with a skeleton, from Mixamo or anywhere else:
@@ -115,6 +119,10 @@ Measured on 14 December 2026, release build, one 2.3 GHz cloud CPU core:
 ![Over a low wall, up onto a crate and down again, a drawer, a door pulled open](examples/duvar.gif)
 
 ![Running over a wall, sliding under a bar, pulling itself up a high wall, stepping out of a door's way](examples/parkur.gif)
+
+![Hanging from an edge and going along it, up a rope and down](examples/asili.gif)
+
+![Shaking hands, a high five, helping someone up](examples/ikili.gif)
 
 ![Strafes, shoots, climbs a ladder and walks along the top of the wall](examples/macera_tirman.gif)
 

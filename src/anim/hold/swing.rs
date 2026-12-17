@@ -442,6 +442,7 @@ impl Plan {
                 carry: pose,
                 taken: pose,
                 end: None,
+                meet: None,
                 swing: Some(Swing {
                     hinge: hinge.clone(),
                     shut,
@@ -522,6 +523,7 @@ impl Plan {
             carry: pose,
             taken: pose,
             end: None,
+            meet: None,
             swing: Some(swing),
         });
         Ok(())

@@ -529,6 +529,105 @@ pub const ACTIONS: &[Action] = &[
         ..STILL
     },
     Action {
+        // Jumps for the edge of a high wall and hangs from it (see `wall`).
+        names: &["asil", "hang"],
+        seconds: 1.2,
+        walls: true,
+        keys: &[(1.0, &[])],
+        ..STILL
+    },
+    Action {
+        // Hangs there.
+        names: &["asili", "hanging"],
+        seconds: 3.0,
+        loops: true,
+        walls: true,
+        keys: &[(1.0, &[])],
+        ..STILL
+    },
+    Action {
+        // Along the edge, hand over hand (`yanla duvar 2`).
+        names: &["asili-yanla", "shimmy"],
+        seconds: 1.2,
+        loops: true,
+        steps: Some(Steps {
+            way: Way::Side,
+            stride: 0.55,
+        }),
+        walls: true,
+        keys: &[(1.0, &[])],
+        ..STILL
+    },
+    Action {
+        // Lets go and lands.
+        names: &["in", "let-go", "drop-off"],
+        seconds: 1.0,
+        walls: true,
+        keys: &[
+            (0.2, &[(r(SWING), 120.0), (l(SWING), 120.0)]),
+            (
+                0.56,
+                &[
+                    (r(SWING), 30.0),
+                    (r(SIDE), 20.0),
+                    (l(SWING), 30.0),
+                    (l(SIDE), 20.0),
+                ],
+            ),
+            (1.0, &[]),
+        ],
+        ..STILL
+    },
+    Action {
+        // Shakes hands with another figure (see `anim::hold::meet`).
+        names: &["el-sik", "shake-hands", "handshake"],
+        seconds: 2.0,
+        keys: &[(0.3, &[(LEAN, 7.0), (NOD, 4.0)]), (0.7, &[]), (1.0, &[])],
+        ..STILL
+    },
+    Action {
+        // High five.
+        names: &["cak", "high-five"],
+        seconds: 1.0,
+        keys: &[
+            (0.25, &[(DROP, 0.05), (LEAN, -6.0), (TURN, -14.0)]),
+            (0.45, &[(DROP, 0.0), (LEAN, 8.0), (TURN, 12.0)]),
+            (1.0, &[]),
+        ],
+        ..STILL
+    },
+    Action {
+        // Helps another figure up from the ground.
+        names: &["kaldir", "help-up"],
+        seconds: 2.4,
+        keys: &[
+            (
+                0.28,
+                &[
+                    (DROP, 0.5),
+                    (LEAN, 38.0),
+                    (NOD, -8.0),
+                    (r(SWING), 62.0),
+                    (r(ELBOW), 8.0),
+                ],
+            ),
+            (0.5, &[]),
+            (
+                0.8,
+                &[
+                    (DROP, 0.08),
+                    (FWD, -0.04),
+                    (LEAN, 4.0),
+                    (NOD, 6.0),
+                    (r(SWING), 45.0),
+                    (r(ELBOW), 30.0),
+                ],
+            ),
+            (1.0, &[]),
+        ],
+        ..STILL
+    },
+    Action {
         // Down on one hip, feet first, and up again.
         names: &["kay", "slide"],
         seconds: 1.1,
@@ -1504,7 +1603,7 @@ pub fn find(name: &str) -> Option<usize> {
 impl Action {
     /// Stays as it ended (lying on the ground) instead of coming back to standing.
     pub fn stays(&self) -> bool {
-        matches!(self.names[0], "ol" | "otur")
+        matches!(self.names[0], "ol" | "otur" | "asil")
     }
 
     /// Leaves the legs alone, so it can be done while walking or jumping.
@@ -1658,6 +1757,8 @@ pub(crate) struct Performer {
     pub distance: f64,
     /// What it gets over, and when its hands leave it.
     pub wall: Option<(crate::wall::Wall, f64)>,
+    /// What it climbs instead of rungs.
+    pub pole: Option<crate::wall::Pole>,
     /// Steps it takes out of the way and back, for a door.
     pub aside: Option<Aside>,
 }
@@ -1720,7 +1821,18 @@ impl Performer {
     /// How far along its way the figure is (0..1).
     pub fn travel(&self, u: f64) -> f64 {
         if let Some((w, _)) = &self.wall {
-            return w.hips(u).0 / w.end().0;
+            use crate::wall::Hang;
+            let (x, _) = w.end();
+            return match w.hang {
+                Some(Hang::Along(d)) if d != 0.0 => u.clamp(0.0, 1.0),
+                Some(Hang::Stay | Hang::Along(_)) => 1.0,
+                // Straight up, or down again.
+                _ if x.abs() < 0.1 || w.hang == Some(Hang::Drop) => part(u, (0.1, 0.5)),
+                _ => w.hips(u).0 / x,
+            };
+        }
+        if self.pole.is_some_and(|p| p.down) {
+            return part(u, (0.04, 0.86)).powf(1.2);
         }
         ACTIONS[self.action].flight(u).0
     }
@@ -1908,7 +2020,10 @@ impl Performer {
         let action = &ACTIONS[self.action];
         let mut p = action.pose(self.held(u), self.left);
         // Step by step: one table per stride, getting in and out of it from standing.
-        let strides = u.clamp(0.0, 1.0) * self.strides;
+        let mut strides = u.clamp(0.0, 1.0) * self.strides;
+        if self.pole.is_some_and(|p| p.down) {
+            strides = 0.0;
+        }
         let mut in_it = 1.0;
         if action.steps.is_some() {
             p = action.pose(
@@ -1920,7 +2035,13 @@ impl Performer {
                 self.left,
             );
             if self.distance > 0.0 && !action.floats {
-                let x = (strides.min(self.strides - strides) / 0.4).clamp(0.0, 1.0);
+                let x = match self.pole {
+                    // Up a pole it stays on it; off it only at the bottom.
+                    Some(p) if p.down => ((1.0 - u) / 0.24).clamp(0.0, 1.0),
+                    Some(p) if p.held => 1.0,
+                    Some(_) => (strides / 0.4).clamp(0.0, 1.0),
+                    None => (strides.min(self.strides - strides) / 0.4).clamp(0.0, 1.0),
+                };
                 in_it = x * x * (3.0 - 2.0 * x);
                 p = p.map(|v| v * in_it);
             }
@@ -2021,8 +2142,15 @@ impl Performer {
                     foot = add(foot, scale(dir, off * long));
                     if climbs {
                         // Up on the rungs, stepping out a little to get past the next one.
-                        let on = add(scale(self.front, 0.3 - 0.12 * up), [0.0, 0.25, 0.0]);
+                        let ahead = self.pole.map_or(0.3, |p| p.ahead - 0.1);
+                        let on = add(scale(self.front, ahead - 0.12 * up), [0.0, 0.25, 0.0]);
                         foot = add(foot, scale(on, self.leg * in_it));
+                        if let Some(p) = self.pole {
+                            // Both soles against it.
+                            let out = dot(sub(leg.foot, self.hips), self.side());
+                            let to = (p.aside + 0.07 * out.signum()) * self.leg;
+                            foot = add(foot, scale(self.side(), (to - out) * in_it));
+                        }
                     } else {
                         foot[1] += 0.09 * self.leg * up;
                     }
@@ -2071,7 +2199,18 @@ impl Performer {
                         scale(self.front, 0.3 * self.leg + (0.1 - 0.12 * up) * length),
                         [0.0, 0.42 * length, 0.0],
                     );
-                    let hand = add(add(arm.shoulder, rung), scale(dir, off * long));
+                    let mut hand = add(add(arm.shoulder, rung), scale(dir, off * long));
+                    if let Some(p) = self.pole {
+                        // One above the other around it.
+                        let from = sub(hand, self.hips);
+                        let ahead = p.ahead * self.leg - 0.05 * up * length;
+                        let aside = p.aside * self.leg + 0.03 * self.leg * arm.out;
+                        let there = add(
+                            scale(self.front, ahead - dot(from, self.front)),
+                            scale(self.side(), aside - dot(from, self.side())),
+                        );
+                        hand = add(hand, there);
+                    }
                     self.arm_to(arm, m_point(&inv, hand))
                 })
                 .collect();
@@ -2100,14 +2239,34 @@ impl Performer {
         let unit = self.leg;
         let place = |(x, y): (f64, f64)| add(scale(self.front, x * unit), [0.0, y * unit, 0.0]);
         // The body's track takes it along in a straight line; all else is from there.
-        let there = scale(place(w.end()), self.travel(u));
+        let along = match w.hang {
+            Some(crate::wall::Hang::Along(d)) => scale(self.side(), d * unit),
+            _ => [0.0; 3],
+        };
+        let there = scale(add(place(w.end()), along), self.travel(u));
+        // Sideways, hand over hand: the body goes steadily, hands and feet take turns.
+        let gone = scale(along, u.clamp(0.0, 1.0));
+        let long = match ACTIONS[self.action].steps {
+            Some(_) if self.distance > 0.0 => self.distance / self.strides,
+            Some(s) => s.stride * self.leg,
+            None => 0.0,
+        };
+        let right = if self.left { -1.0 } else { 1.0 };
+        let shift = |k: usize, most: f64| {
+            if long == 0.0 {
+                return [0.0; 3];
+            }
+            let (off, up) = self.step(k, u.clamp(0.0, 1.0) * self.strides);
+            let aside = scale(self.side(), right * off * long * most);
+            add(add(gone, aside), [0.0, 0.07 * unit * up * most, 0.0])
+        };
         let lean = about(self.hips, &m_trs([0.0; 3], self.bend(&p), [1.0; 3]));
-        let at = sub(place(w.hips(u)), there);
+        let at = add(sub(place(w.hips(u)), there), gone);
         let body = m_mul(&m_trs(at, QI, [1.0; 3]), &lean);
         let inv = m_inverse(&body).unwrap_or(M_ID);
         let first = usize::from(!self.left);
         let legs = self.legs.iter().enumerate().map(|(k, leg)| {
-            let step = sub(place(w.foot(u, k == first)), there);
+            let step = add(sub(place(w.foot(u, k == first)), there), shift(k, 0.7));
             leg.reach(self.front, m_point(&inv, add(leg.foot, step)))
         });
         let mut pose = Pose {
@@ -2123,7 +2282,10 @@ impl Performer {
             let s = |x: f64| x * x * (3.0 - 2.0 * x);
             pose.grip = s(x) * (1.0 - s(y));
             pose.reach = (0..self.arms.len())
-                .map(|k| self.arm_to(&self.arms[k], m_point(&inv, sub(self.on_wall(w, k), there))))
+                .map(|k| {
+                    let at = add(sub(self.on_wall(w, k), there), shift(1 - k.min(1), 1.0));
+                    self.arm_to(&self.arms[k], m_point(&inv, at))
+                })
                 .collect();
         }
         pose
@@ -2148,6 +2310,9 @@ impl Performer {
         let Some((_, on, most)) = w.hold() else {
             return 0.0;
         };
+        if w.hang.is_some() {
+            return most;
+        }
         let lean = |u: f64| {
             let p = ACTIONS[self.action].pose(u, self.left);
             self.over(w, 1.0, u, p).body

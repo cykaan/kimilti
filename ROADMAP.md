@@ -30,6 +30,8 @@
 - [x] Günlük hareketler: `otur`, `kucakla`, `kullan`, `it`, `çek`, `sinsi`, `fırlat`, `iç`, `kutla`, `doğrul`
 - [x] Oturma: `otur`, `otur, döngü` (nefes), `kalk`; istenen yükseklikte ya da yerde bağdaş; `bekle` ile uç uca bağlanır
 - [x] Klip bilgisi `.glb` içinde: döngü mü, ayakların hızı, önü, adım süresi, oturma yüksekliği (`extras.kimilti`)
+- [x] Kenarda asılma ve yana gitme, direğe ve ipe tırmanma: `asıl`, `yanla duvar`, `tırman ip`, `in`
+- [x] İki figür birlikte: `el-sık`, `çak`, `kaldır`; bir dosyada birden çok iskelet
 - [x] Parkur: koşarken duvar aşma, `kay`, yüksek kenara tutunup çıkma; kapı geçerken kenara adım
 - [x] Duvar aşma ve üstüne çıkma: `aş`, `çık`; kapıyı çekerek açma, çekmece
 - [x] Kapı, sandık, kol: `aç` ve `kapat`; nesne menteşesinden döner, el üstünde kalır

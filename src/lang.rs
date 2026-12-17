@@ -276,6 +276,9 @@ pub struct Act {
     pub drawer: bool,
     /// Over a wall without stopping.
     pub running: bool,
+    /// Hangs from the edge already.
+    pub hung: bool,
+    pub(crate) pole: Option<crate::wall::Pole>,
     /// What it gets over, measured when its place is known.
     pub(crate) wall: Option<crate::wall::Wall>,
     /// Has it in hand from the beginning of the clip (`tut kutu, elde`): no move of its own.
@@ -785,17 +788,32 @@ fn parse_motion(
             // A thing to do it with: `tut kutu`, `fırlat top (3,0,0)`.
             let takes = match crate::act::ACTIONS[action].names[0] {
                 "tut" | "birak" | "ac" | "kapat" | "as" | "cik" if !beasts_only => Some(false),
-                "firlat" if !beasts_only => Some(true),
+                "asil" | "asili" | "in" | "el-sik" | "cak" | "kaldir" if !beasts_only => {
+                    Some(false)
+                }
+                "firlat" | "tirman" | "yanla" | "asili-yanla" if !beasts_only => Some(true),
                 _ => None,
             };
             let (object, args) = match (takes, args) {
-                (Some(_), [name, rest @ ..]) if !is_vec(name) => {
+                (Some(needs), [name, rest @ ..])
+                    if !is_vec(name) && !(needs && num(name).is_ok()) =>
+                {
                     (Some(name.trim_matches('"').to_string()), rest)
                 }
                 (Some(false), _) => {
                     return Err(format!("{verb} needs the name of a thing: {verb} kutu"))
                 }
                 _ => (None, args),
+            };
+            // `yanla duvar`: along its edge, hanging from it.
+            let action = match crate::act::ACTIONS[action].names[0] {
+                "yanla" if !beasts_only && object.is_some() => {
+                    crate::act::find("asili-yanla").expect("in the table")
+                }
+                "asili-yanla" if object.is_none() => {
+                    return Err(format!("{verb} needs the name of a wall: {verb} duvar 2"))
+                }
+                _ => action,
             };
             let turns = !beasts_only && crate::act::ACTIONS[action].names[0] == "ac";
             let (angle, args) = match args {
@@ -809,7 +827,7 @@ fn parse_motion(
                 },
                 _ => (None, args),
             };
-            let travels = travels || takes == Some(true) && object.is_some();
+            let travels = travels || takes == Some(true) && object.is_some() && !steps;
             let distance = match args {
                 [d] if steps => {
                     let d = num(d).map_err(|_| {
@@ -867,6 +885,8 @@ fn parse_motion(
                 pull: None,
                 drawer: false,
                 running: false,
+                hung: false,
+                pole: None,
                 wall: None,
                 held: false,
             }))
@@ -1178,6 +1198,10 @@ fn act_option(kind: &mut Kind, key: &str, val: Option<&str>) -> Result<bool, Str
         }
         ("iterek" | "push" | "pushing", None) if ["ac", "kapat"].contains(&verb) => {
             a.pull = Some(false);
+        }
+        ("asili" | "hanging", None) if verb == "cik" => a.hung = true,
+        ("dongu" | "loop", None) if verb == "asil" => {
+            a.action = crate::act::find("asili").expect("in the table");
         }
         ("kosarak" | "running", None) if verb == "as" => a.running = true,
         ("cekmece" | "drawer", None) if ["ac", "kapat"].contains(&verb) => a.drawer = true,
@@ -1497,6 +1521,57 @@ pub fn parse_with(src: &str, song: Option<Tempo>) -> Result<Script, String> {
     Ok(sc)
 }
 
+/// Added to the line of a move for what the other figure does in it.
+pub(crate) const PARTNER: usize = 1 << 28;
+
+/// Moves two figures do together: the other one gets its own part of it.
+fn bring_partners(motions: &mut Vec<Motion>) {
+    let mut more = Vec::new();
+    for m in motions.iter() {
+        let Kind::Act(a) = &m.kind else { continue };
+        let name = crate::act::ACTIONS[a.action].names[0];
+        let other = match (&a.object, name) {
+            (Some(o), "el-sik" | "cak" | "kaldir") if !a.beasts_only && m.line < PARTNER => o,
+            _ => continue,
+        };
+        if motions.iter().any(|o| o.line == m.line + PARTNER) {
+            continue;
+        }
+        // What it did last, to go on from.
+        let before = motions
+            .iter()
+            .filter(|o| o.node == *other && o.start < m.start)
+            .filter(|o| matches!(o.kind, Kind::Act(_) | Kind::Walk(_)))
+            .max_by(|a, b| a.start.total_cmp(&b.start));
+        let mut b = a.clone();
+        (b.object, b.limbs, b.dir) = (None, Limbs::default(), None);
+        if let Some(Kind::Act(o)) = before.map(|o| &o.kind) {
+            b.dir = o.dir;
+        }
+        if name == "kaldir" {
+            // From where it lies, or from where it sits.
+            let sat = match before.map(|o| &o.kind) {
+                Some(Kind::Act(o)) if crate::act::ACTIONS[o.action].sits => Some(o.height),
+                _ => None,
+            };
+            let up = if sat.is_some() { "kalk" } else { "dogrul" };
+            b.height = sat.flatten();
+            b.action = crate::act::find(up).expect("in the table");
+            b.verb = up.into();
+        }
+        let natural = crate::act::ACTIONS[a.action].lasts(1);
+        more.push(Motion {
+            line: m.line + PARTNER,
+            node: other.clone(),
+            kind: Kind::Act(b),
+            end: Some(m.end.unwrap_or(m.start + natural)),
+            chain: before.is_some(),
+            ..m.clone()
+        });
+    }
+    motions.extend(more);
+}
+
 /// `kalk` right after `öl` gets up from where that left the figure, not from a seat.
 fn up_from_the_ground(motions: &mut [Motion]) {
     let named = |m: &Motion, name: &str| matches!(&m.kind, Kind::Act(a) if !a.beasts_only && crate::act::ACTIONS[a.action].names[0] == name);
@@ -1522,6 +1597,10 @@ fn up_from_the_ground(motions: &mut [Motion]) {
 
 /// Walks and moves of a figure learn its parts, and what kind of figure it is.
 pub(crate) fn join_figures(sc: &mut Script) -> Result<(), String> {
+    bring_partners(&mut sc.motions);
+    for (_, c) in &mut sc.clips {
+        bring_partners(&mut c.motions);
+    }
     up_from_the_ground(&mut sc.motions);
     for (_, c) in &mut sc.clips {
         up_from_the_ground(&mut c.motions);

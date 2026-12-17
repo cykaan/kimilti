@@ -1466,7 +1466,7 @@ const PARTS: [&str; 10] = [
 fn every_move_is_smooth_stays_above_the_floor_and_comes_back() {
     for a in kimilti::act::ACTIONS
         .iter()
-        .filter(|a| !a.reaches && !a.walls)
+        .filter(|a| !a.reaches && !a.walls && !["el-sik", "cak", "kaldir"].contains(&a.names[0]))
     {
         let verb = a.names[0];
         let n = 400;
@@ -2274,7 +2274,7 @@ fn skeletons_play_the_moves() {
     let length = |a: V3, b: V3| len(sub(a, b));
     for a in kimilti::act::ACTIONS
         .iter()
-        .filter(|a| !a.reaches && !a.walls)
+        .filter(|a| !a.reaches && !a.walls && !["el-sik", "cak", "kaldir"].contains(&a.names[0]))
     {
         let at = play(a.names[0], 120);
         for i in 0..=120 {
@@ -3343,6 +3343,194 @@ fn steps_out_of_a_doors_way_and_back() {
         }
         assert!((0.5..2.0).contains(&away), "{src}: steps {away}");
     }
+}
+
+#[test]
+fn hangs_goes_along_and_comes_down() {
+    let things = with(&[("duvar", [1.5, 0.0, -6.0], [3.0, 4.4, 16.0])]);
+    let src = format!(
+        "{FIGURE}govde: asıl duvar, 0..1\ngovde: asıl duvar, döngü, 1..2, devam\n\
+         govde: yanla duvar 3, 2..5, devam\ngovde: {{}}, devam"
+    );
+    for (last, y, t) in [("çık duvar, 5..7", 4.4, 7.0), ("in duvar, 5..6", 0.0, 6.0)] {
+        let n = (t * 100.0) as usize;
+        let p = Played::of(&things, &src.replace("{}", last), n);
+        for i in 1..=n {
+            for part in ["govde", "sb", "rb", "so", "ro", "kafa"] {
+                let d = len(sub(p.at(i, part, MID), p.at(i - 1, part, MID)));
+                assert!(d < 0.25, "{last} #{i}: {part} jumps {d}");
+            }
+            if (60..500).contains(&i) {
+                // Never both hands off the edge, and the one on it does not slide.
+                let on = ["so", "ro"].map(|h| {
+                    let (a, b) = (p.at(i, h, SOLE), p.at(i - 1, h, SOLE));
+                    (a[1] - 4.4).abs() < 0.12 && len(sub(a, b)) < 0.012
+                });
+                assert!(on[0] || on[1], "#{i}: lets go");
+            }
+        }
+        let d = sub(p.at(n, "govde", MID), p.at(0, "govde", MID));
+        assert!(
+            (d[1] - y).abs() < 1e-3 && (d[2] - 3.0).abs() < 1e-3,
+            "{last}: {d:?}"
+        );
+    }
+    // Each by itself in a clip, hanging there from the start; the loop says how fast it goes.
+    let src = format!(
+        "{FIGURE}klip a, döngü\ngovde: asıl duvar, döngü\nklip b, döngü\ngovde: yanla duvar, sol\n\
+         klip c\ngovde: çık duvar, asılı\nklip d\ngovde: in duvar"
+    );
+    for (name, facts, names, frames) in clips(&things, &src, 60) {
+        let k = names.iter().position(|n| n == "ro").unwrap();
+        let hand = m_point(&frames[0][k], SOLE);
+        assert!((hand[1] - 4.4).abs() < 0.25, "{name}: {hand:?}");
+        let speed = facts["speed"].as_f64().unwrap();
+        assert_eq!(speed > 0.3, name == "b_loop", "{name}: {speed}");
+        if name.ends_with("_loop") {
+            assert!(close(hand, m_point(&frames[60][k], SOLE)), "{name}");
+        }
+    }
+    let low = with(&[("duvar", [1.5, 0.0, -6.0], [3.0, 2.0, 16.0])]);
+    let low = animate(
+        &low,
+        &format!("{FIGURE}govde: asıl duvar"),
+        &Options::default(),
+    );
+    assert!(low.is_err_and(|e| e.contains("too low")));
+}
+
+#[test]
+fn climbs_a_pole_and_slides_down() {
+    let things = with(&[("ip", [1.2, 0.0, 0.45], [0.1, 9.0, 0.1])]);
+    let src = format!("{FIGURE}govde: tırman ip 3, 0..3\ngovde: in ip, 3..4, devam");
+    let n = 400;
+    let p = Played::of(&things, &src, n);
+    for i in 0..=n {
+        if (60..370).contains(&i) {
+            for h in ["so", "ro"] {
+                let at = p.at(i, h, SOLE);
+                let off = (at[0] - 1.25).hypot(at[2] - 0.5);
+                assert!(off < 0.25, "#{i}: {h} off it by {off}");
+            }
+        }
+        if i > 0 {
+            for part in ["govde", "sb", "so", "ro"] {
+                let d = len(sub(p.at(i, part, MID), p.at(i - 1, part, MID)));
+                assert!(d < 0.25, "#{i}: {part} jumps {d}");
+            }
+        }
+    }
+    let up = p.at(300, "govde", MID)[1] - p.at(0, "govde", MID)[1];
+    assert!((up - 3.0).abs() < 0.2, "{up}");
+    assert!(close(p.at(n, "govde", MID), p.at(0, "govde", MID)));
+    let e = |s: &str| {
+        let out = animate(&things, &format!("{FIGURE}govde: {s}"), &Options::default());
+        out.err().unwrap_or_default()
+    };
+    assert!(e("tırman ip 8").contains("needs"));
+    assert!(e("in ip").contains("climb first"));
+}
+
+/// Two skeletons in one file, face to face.
+fn pair() -> Vec<u8> {
+    let mut g = Glb::parse(&skeleton("mixamorig:")).unwrap();
+    let n = g.json["nodes"].as_array().unwrap().len() as u64;
+    let shift = |v: &mut Value| {
+        for c in v.as_array_mut().into_iter().flatten() {
+            *c = (c.as_u64().unwrap() + n).into();
+        }
+    };
+    let mut more = g.json["nodes"].as_array().unwrap().clone();
+    let skins = g.json["skins"].as_array().unwrap().len() as u64;
+    for m in &mut more {
+        shift(&mut m["children"]);
+        if m["children"].is_null() {
+            m.as_object_mut().unwrap().remove("children");
+        }
+        if let Some(s) = m["skin"].as_u64() {
+            m["skin"] = (s + skins).into();
+        } else {
+            m.as_object_mut().unwrap().remove("skin");
+        }
+    }
+    g.json["nodes"].as_array_mut().unwrap().extend(more);
+    let mut more = g.json["skins"].as_array().unwrap().clone();
+    for s in &mut more {
+        shift(&mut s["joints"]);
+        if let Some(r) = s["skeleton"].as_u64() {
+            s["skeleton"] = (r + n).into();
+        } else {
+            s.as_object_mut().unwrap().remove("skeleton");
+        }
+    }
+    g.json["skins"].as_array_mut().unwrap().extend(more);
+    let mut roots = g.json["scenes"][0]["nodes"].clone();
+    shift(&mut roots);
+    let turned = serde_json::json!({
+        "name": "ikinci", "children": roots, "rotation": [0, 1, 0, 0], "translation": [0, 0, 0.8],
+    });
+    let nodes = g.json["nodes"].as_array_mut().unwrap();
+    nodes.push(turned);
+    let last = nodes.len() - 1;
+    g.json["scenes"][0]["nodes"]
+        .as_array_mut()
+        .unwrap()
+        .push(last.into());
+    g.to_bytes()
+}
+
+#[test]
+fn two_figures_take_hands() {
+    let two = pair();
+    let figures = "figür adam: otomatik\nfigür eda: otomatik\n";
+    let src = format!(
+        "{figures}klip a\nadam: el-sık eda\nklip b\nadam: çak eda, sol\n\
+         klip c\neda: öl, 0..1.2\nadam: kaldır eda, 1.4..3.8\n\
+         klip d\neda: otur, 0..1.2, yükseklik=0\nadam: kaldır eda, 1.4..3.8"
+    );
+    let n = 200;
+    for (name, _, names, frames) in clips(&two, &src, n) {
+        let bone = if name == "b" {
+            ":LeftForeArm"
+        } else {
+            ":RightForeArm"
+        };
+        let k: Vec<usize> = (0..names.len())
+            .filter(|&i| names[i].ends_with(bone))
+            .collect();
+        assert_eq!(k.len(), 2);
+        // The end of the forearm, where it has no bone for its hand.
+        let x = if name == "b" { 24.0 } else { -24.0 };
+        let hand = |i: usize, f: usize| m_point(&frames[i][k[f]], [x, 0.0, 0.0]);
+        let together = (0..=n)
+            .filter(|&i| len(sub(hand(i, 0), hand(i, 1))) < 0.1)
+            .count();
+        assert!(
+            together > if name == "b" { 10 } else { 30 },
+            "{name}: {together}"
+        );
+        assert!(
+            len(sub(hand(0, 0), hand(0, 1))) > 0.4,
+            "{name}: apart at first"
+        );
+        // Both stand in the end as they stood.
+        let heads: Vec<usize> = (0..names.len())
+            .filter(|&i| names[i].ends_with(":Head"))
+            .collect();
+        for h in heads {
+            let d = sub(
+                m_point(&frames[n][h], [0.0; 3]),
+                m_point(&frames[0][h], [0.0; 3]),
+            );
+            assert!(len(d) < 0.02, "{name}: {d:?}");
+        }
+    }
+    let opts = Options::default();
+    let en = format!("{figures}adam: shake-hands eda");
+    let tr = format!("{figures}adam: el-sık eda");
+    assert!(animate(&two, &en, &opts).unwrap().glb == animate(&two, &tr, &opts).unwrap().glb);
+    let one = animate(&skeleton("mixamorig:"), &tr, &opts).err().unwrap();
+    assert!(one.contains("1 skeletons"), "{one}");
 }
 
 #[test]
