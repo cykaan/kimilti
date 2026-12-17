@@ -59,8 +59,12 @@ fn picture(scene: &std::path::Path, name: &str) -> Option<Vec<u8>> {
     let file = kimilti::fbx::file_name(name);
     let own = scene.with_extension("fbm").join(file);
     let usual = ["", "textures", "Textures"].map(|d| dir.join(d).join(file));
-    let told = dir.join(name.replace('\\', "/"));
-    let mut all = [told, own].into_iter().chain(usual);
+    // The path is the file's word, not the user's: only what is below the model is looked at.
+    let told = name.replace('\\', "/");
+    let below = |c| matches!(c, std::path::Component::Normal(_));
+    let safe = std::path::Path::new(&told).components().all(below);
+    let told = safe.then(|| dir.join(&told));
+    let mut all = told.into_iter().chain([own]).chain(usual);
     all.find(|p| p.is_file())
         .and_then(|p| std::fs::read(p).ok())
 }

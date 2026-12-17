@@ -1,18 +1,18 @@
 # Graph Report - kimilti  (2026-12-17)
 
 ## Corpus Check
-- 54 files · ~154,688 words
+- 54 files · ~154,712 words
 - Verdict: corpus is large enough that graph structure adds value.
 - Unclassified: 81 file(s) not represented in the graph (top: .glb 34, .kimilti 28, .kpr 7)
 - WARNING: 81 of 200 files seen (40%) have no supported extractor and are missing from this graph entirely. It may look complete while representing only part of the codebase.
 
 ## Summary
-- 1407 nodes · 4943 edges · 69 communities (57 shown, 12 thin omitted)
+- 1407 nodes · 4942 edges · 69 communities (57 shown, 12 thin omitted)
 - Extraction: 80% EXTRACTED · 20% INFERRED · 0% AMBIGUOUS · INFERRED: 1007 edges (avg confidence: 0.73)
 - Token cost: 0 input · 0 output
 
 ## Graph Freshness
-- Built from commit: `1e8ac7fb`
+- Built from commit: `da06d8d0`
 - Run `git rev-parse HEAD` and compare to check if the graph is stale.
 - Run `graphify update .` after code changes (no API cost).
 
@@ -99,25 +99,25 @@
 ## Surprising Connections (you probably didn't know these)
 - `kımıltı — rehber / full guide` --references--> `kick()`  [INFERRED]
   docs/REHBER.md → tools/make_songs.py
-- `SOLE` --references--> `V3`  [INFERRED]
-  tests/anim.rs → src/math.rs
 - `HOOF` --references--> `V3`  [INFERRED]
   tests/anim.rs → src/math.rs
 - `MID` --references--> `V3`  [INFERRED]
   tests/anim.rs → src/math.rs
-- `a_face_of_parts_blinks_talks_and_frowns()` --calls--> `animate()`  [INFERRED]
-  tests/anim.rs → src/lib.rs
+- `SOLE` --references--> `V3`  [INFERRED]
+  tests/anim.rs → src/math.rs
+- `bones()` --references--> `V3`  [INFERRED]
+  tests/anim.rs → src/math.rs
 
 ## Import Cycles
 - 1-file cycle: `src/anim/loose.rs -> src/anim/loose.rs`
-- 2-file cycle: `src/anim.rs -> src/beast.rs -> src/anim.rs`
 - 2-file cycle: `src/anim.rs -> src/climb.rs -> src/anim.rs`
+- 2-file cycle: `src/anim.rs -> src/beast.rs -> src/anim.rs`
+- 2-file cycle: `src/act.rs -> src/ride.rs -> src/act.rs`
+- 2-file cycle: `src/act.rs -> src/anim.rs -> src/act.rs`
 - 2-file cycle: `src/anim/hold.rs -> src/anim/hold/bow.rs -> src/anim/hold.rs`
 - 2-file cycle: `src/anim/hold.rs -> src/anim/hold/meet.rs -> src/anim/hold.rs`
 - 2-file cycle: `src/anim/hold.rs -> src/anim/hold/swing.rs -> src/anim/hold.rs`
 - 2-file cycle: `src/anim/hold.rs -> src/anim/hold/ride.rs -> src/anim/hold.rs`
-- 2-file cycle: `src/act.rs -> src/ride.rs -> src/act.rs`
-- 2-file cycle: `src/act.rs -> src/anim.rs -> src/act.rs`
 - 3-file cycle: `src/act.rs -> src/climb.rs -> src/anim.rs -> src/act.rs`
 - 3-file cycle: `src/act.rs -> src/anim.rs -> src/beast.rs -> src/act.rs`
 - 3-file cycle: `src/anim.rs -> src/beast.rs -> src/climb.rs -> src/anim.rs`
@@ -357,7 +357,7 @@ Cohesion: 0.83
 Nodes (4): a_mouth_says_turkish_as_it_is_written(), babble(), Mouth, speech()
 
 ## Knowledge Gaps
-- **98 isolated node(s):** `Int`, `Stay`, `Jump`, `Line`, `Corner` (+93 more)
+- **98 isolated node(s):** `Node`, `Beast`, `Leg`, `Plan`, `Camera` (+93 more)
   These have ≤1 connection - possible missing edges or undocumented components. (Counts symbols only; 314 node(s) total have ≤1 connection when file, concept and rationale nodes are included.)
 - **12 thin communities (<3 nodes) omitted from report** — run `graphify query` to explore isolated nodes.
 
@@ -365,15 +365,15 @@ Nodes (4): a_mouth_says_turkish_as_it_is_written(), babble(), Mouth, speech()
 _Questions this graph is uniquely positioned to answer:_
 
 - **Why does `V3` connect `V3` to `Glb`, `tests/anim.rs`, `render.rs`, `src/beat.rs`, `beast.rs`, `lang.rs`, `Curve`, `anim/face.rs`, `Build`, `src/face.rs`, `sub`, `hold.rs`, `loose.rs`, `Kind`, `Chan`, `M4`, `.add_faces`, `Node`, `fbx.rs`, `m_point`, `skin.rs`, `Motion`, `parse`, `build.rs`, `BeastDoing`, `through`, `Pivot`, `plan`?**
-  _High betweenness centrality (0.176) - this node is a cross-community bridge._
+  _High betweenness centrality (0.214) - this node is a cross-community bridge._
 - **Are the 154 inferred relationships involving `V3` (e.g. with `Arm` and `Aside`) actually correct?**
   _`V3` has 154 INFERRED edges - model-reasoned connections that need verification._
-- **What connects `Int`, `Stay`, `Jump` to the rest of the system?**
+- **What connects `Node`, `Beast`, `Leg` to the rest of the system?**
   _98 weakly-connected nodes found - possible documentation gaps or missing edges._
 - **Should `Glb` be split into smaller, more focused modules?**
   _Cohesion score 0.054913880445795336 - nodes in this community are weakly interconnected._
 - **Why does `Glb` connect `Glb` to `render.rs`, `unpack.rs`, `src/beat.rs`, `M4`, `.add_faces`, `Node`, `V3`, `fbx.rs`, `skin.rs`, `m_point`, `Motion`, `Scene<'_>`, `sub`, `plan`?**
-  _High betweenness centrality (0.126) - this node is a cross-community bridge._
+  _High betweenness centrality (0.116) - this node is a cross-community bridge._
 - **Are the 24 inferred relationships involving `sub()` (e.g. with `.follow_with_eyes()` and `around()`) actually correct?**
   _`sub()` has 24 INFERRED edges - model-reasoned connections that need verification._
 - **Should `tests/anim.rs` be split into smaller, more focused modules?**

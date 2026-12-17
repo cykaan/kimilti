@@ -71,7 +71,7 @@ impl Glb {
         }
         if bytes.len() < 20 || u32_at(bytes, 0) != MAGIC {
             return Err(match crate::fbx::is(bytes) {
-                true => "an .fbx cannot be animated itself, only played from (oyna \"dans.fbx\"); save the model as .glb".into(),
+                true => "this is an .fbx, not a .glb".into(),
                 false => "not a .glb file (missing 'glTF' header)".into(),
             });
         }
