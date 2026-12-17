@@ -131,7 +131,8 @@ Measured on 14 December 2026, release build, one 2.3 GHz cloud CPU core:
   its weapon, and `doğrul` gets up from wherever it lies.
 - **Cover.** `siper sandık` (`cover crate`) ducks behind a thing just as deep as it is high; `gözetle` (`peek`)
   looks and `siperden-ateş` (`cover-fire`) shoots over it or round its side, then hides again. `yat`, `sürün`
-  (`prone`, `crawl`) go flat on the ground. From any of these, or a seat, it runs off or dies without standing up first.
+  (`prone`, `crawl`) go flat on the ground. From any of these, or a seat, it runs off or dies without standing up first. A gun never goes
+  through a wall: it is drawn in to the chest where there is no room.
 - **Horses and wolves.** Name fore and hind legs in the `figür` line and the same words move a
   beast: `yürü`, `tırıs`, `koş` (walk, trot, gallop), `saldır`, `şahlan`, `ye`, `ulu`, `öl` (bite,
   rear, eat, howl, die). Hooves stay where they land, on ramps and stairs too.

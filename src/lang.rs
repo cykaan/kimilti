@@ -1326,6 +1326,13 @@ fn parse_motion(
                     f.hands = true;
                 }
             }
+            ("sabit" | "fixed", None) if stance(&mut m.kind).is_some() => {
+                let s = stance(&mut m.kind).expect("just asked");
+                if s.kind > 1 {
+                    return Err("sabit/fixed is for guns, which are drawn in where there is no room".into());
+                }
+                s.through = true;
+            }
             ("hazir" | "ready", None) if stance(&mut m.kind).is_some() => {
                 stance(&mut m.kind).expect("just seen").ready = true;
             }

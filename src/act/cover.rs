@@ -27,7 +27,7 @@ pub struct Cover {
 }
 
 /// Further than this it does not lean out.
-const FAR: f64 = 1.1;
+const FAR: f64 = 1.15;
 
 fn smooth(x: f64) -> f64 {
     let x = x.clamp(0.0, 1.0);
@@ -232,7 +232,7 @@ impl Performer {
         let clear = 0.5 * (hi - lo) / self.leg;
         // The weapon is on its right.
         let (left, right) = match shoots {
-            true => (clear + 0.32, clear + 0.16),
+            true => (clear + 0.35, clear + 0.23),
             false => (clear, clear),
         };
         let (left, right) = (left - c.left, right + c.right);

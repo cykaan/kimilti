@@ -6090,6 +6090,72 @@ fn from_down_low_it_goes_straight_on() {
 }
 
 #[test]
+fn a_gun_does_not_go_through_walls() {
+    let scene = include_bytes!("../examples/siper.glb");
+    let script = include_str!("../examples/siper.kimilti");
+    let script = script.split("--- hareket ---").nth(1).unwrap();
+    let head = script.lines().find(|l| l.starts_with("figür")).unwrap();
+    let src = format!(
+        "{head}\nklip dene_yürü\ngovde: duruş tüfek tufek\ngovde: yürü (-2.4,0,0), 0..2\n\
+         govde: yürü (0,-1.6,0), 2.6..4, devam\n\
+         klip dene_sabit\ngovde: duruş tüfek tufek, sabit\ngovde: yürü (-2.4,0,0), 0..2\n\
+         klip dene_boş\ngovde: duruş tüfek tufek\ngovde: yürü (0,-2,0), 0..2\n\
+         klip dene_öl\ngovde: duruş tüfek tufek\ngovde: siper sandik, 0..0.8\ngovde: öl, 1..2.4\n\
+         klip dene_ateş\ngovde: duruş tüfek tufek\ngovde: siper sandik, 0..0.8\n\
+         govde: siperden-ateş sandik 2, 1..3\n"
+    );
+    let n = 200;
+    let all = clips(scene, &src, n);
+    let k = all[0].2.iter().position(|x| x == "tufek").unwrap();
+    // The rifle lies along X at rest, from its stock to its muzzle.
+    let points: Vec<V3> = (0..=20)
+        .map(|i| [-0.41 + 0.93 * f64::from(i) / 20.0, 0.215, 0.9])
+        .collect();
+    let deep = |m: &[M4], lo: V3, hi: V3| {
+        let each = points.iter().map(|p| {
+            let p = m_point(&m[k], *p);
+            (0..3)
+                .map(|c| (p[c] - lo[c]).min(hi[c] - p[c]))
+                .fold(f64::MAX, f64::min)
+        });
+        each.fold(f64::MIN, f64::max)
+    };
+    let wall = ([-3.225, 0.0, -0.55], [-2.975, 2.2, 0.55]);
+    let crate_ = ([0.6, 0.0, -0.45], [1.1, 1.0, 0.45]);
+    let most = |name: &str, b: (V3, V3)| {
+        let c = all.iter().find(|c| c.0 == name).unwrap();
+        c.3.iter()
+            .map(|m| deep(m, b.0, b.1))
+            .fold(f64::MIN, f64::max)
+    };
+    assert!(
+        most("dene_yürü", wall) < 0.01,
+        "{}",
+        most("dene_yürü", wall)
+    );
+    assert!(
+        most("dene_sabit", wall) > 0.05,
+        "{}",
+        most("dene_sabit", wall)
+    );
+    for name in ["dene_öl", "dene_ateş"] {
+        assert!(most(name, crate_) < 0.03, "{name} {}", most(name, crate_));
+    }
+    // How level it is: aimed on the way there and past the wall, not in front of it.
+    let level = |name: &str, f: usize| {
+        let m = &all.iter().find(|c| c.0 == name).unwrap().3[f][k];
+        norm(m_dir(m, [1.0, 0.0, 0.0]))
+    };
+    assert!(level("dene_yürü", 40)[0] < -0.95);
+    assert!(level("dene_yürü", 115)[0] > -0.75);
+    assert!(level("dene_yürü", n)[2] > 0.95);
+    assert!((0..=n).all(|f| level("dene_boş", f)[1].abs() < 0.1));
+    let src = format!("{head}\nklip a\ngovde: duruş kılıç, sabit");
+    let e = animate(scene, &src, &Options::default()).err().unwrap();
+    assert!(e.contains("for guns"), "{e}");
+}
+
+#[test]
 fn clips_come_out_of_fbx_files() {
     // The wave of iskelet.glb, written as .fbx twice: packed, Y up; and as text, Z up. Every bone
     // is turned in its own way at rest.

@@ -442,6 +442,8 @@ masa: ölçekle 1 1.15, 3..4, sek, menteşe=alt
 
   Silahın nereden tutulacağı biçiminden anlaşılır: tabanca aşağı sarkan sapından, kılıç alt ucundan, tüfek arkasına yakın. Yanlış tutarsa `kabza=(x,y,z)` ile tutulacak noktayı, silahın sahnede durduğu yere göre yaz. Tabanca ve tüfek sahnede yatay durmalıdır.
 
+  Tabanca ve tüfek duvara, sandığa, kapıya girmez: namlu değmeden hemen önce kendiliğinden göğse çekilir, önü açılınca yine nişan alır. Başka figürler ve zemin sayılmaz; yerinde adım atan döngülerde de bakılmaz, çünkü orada karakteri oyun taşır. Ne olursa olsun nişanda kalsın istersen `sabit` (`fixed`) yaz: `duruş tüfek tufek, sabit`. Ölenin düşen silahı da nesnenin içine değil yanına düşer.
+
   Süre yazılırsa duruşlar birbirine yumuşakça geçer: `adam: duruş tüfek tufek, hazır, 0..0.4` ve altına `adam: duruş tüfek tufek, 0.4..`. Silah klip boyunca eldedir. `ateş 3` silahı her atışta geri teptirir. `savur`, `vur` gibi hareketler kolları kendi süresince alır, sonra duruş geri gelir. Aynı nesne için ayrıca `tut` yazılmaz.
 
   Böyle bir klipten `yön`, `dönüş` ve `geçiş` ile yapılan klipler de silahı tutar. Örnek: `examples/silahli.kimilti`, `examples/silahli.gif`.

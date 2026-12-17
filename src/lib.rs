@@ -628,7 +628,8 @@ for Sculta (and older Forma) files, else the file's own. Every motion is relativ
                                [, hazır|ready] [, sol] [, kabza=(x,y,z)] [, 0..1]   the arms keep the weapon aimed (or
                                lowered) over whatever else the clip does: bekle, yürü, koş, oyna. THING is in hand all
                                through the clip. ateş kicks it back; savur, vur... borrow the arms for their time.
-                               yön, dönüş and geçiş of such a clip keep it
+                               yön, dönüş and geçiş of such a clip keep it. A gun is drawn in to the chest before it
+                               would go into a wall or a crate; with , sabit|fixed it stays aimed
   <figure>: silah-çek|draw <as duruş>, 0.2..0.8   takes it from the body (pistol: hip, rifle: back, sword: other side,
                                shield: back) into that stance, where it stays; on the body until then. kılıfla|holster
                                the other way round; kuşan|wear: on the body all the time. One may follow the other

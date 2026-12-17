@@ -154,6 +154,19 @@ impl Plan {
                         let far = len(sub(steps[i], feet[i]));
                         let up = (0.4 * far).min(0.06 * m.high) * (std::f64::consts::PI * x).sin();
                         at[1] = at[1].max(feet[i][1].min(steps[i][1])) + up;
+                        // The foot goes over from lying flat to the way it is in the walk, and its
+                        // toes stay above the ground however it tips.
+                        let Some(f) = m.legs[i].foot.filter(|_| k > 0) else {
+                            goal.push((at, QI));
+                            continue;
+                        };
+                        let pitch = |w: &[M4]| {
+                            let moved = m_mul(&w[f], &m_inverse(&m.rest[f]).unwrap_or(M_ID));
+                            m_dir(&moved, m.front)[1].clamp(-1.0, 1.0).asin()
+                        };
+                        let tips_ = pitch(&was) * (1.0 - w) + pitch(&now) * w;
+                        let floor = feet[i][1].min(steps[i][1]);
+                        at[1] = at[1].max(floor + 0.2 * m.high * (-tips_).max(0.0).sin());
                         goal.push((at, QI));
                     }
                     if k == 0 {
@@ -184,6 +197,19 @@ impl Plan {
                     );
                     let mixed = worlds(&nodes, l);
                     set(&nodes, l, &mixed, m.body, put);
+                    // The feet tip as they did and as they will, not as the shins do meanwhile.
+                    let mixed = worlds(&nodes, l);
+                    for (leg, goal) in m.legs.iter().zip(&mut goals) {
+                        let (Some(f), Some(last)) = (leg.foot, goal.last_mut()) else {
+                            continue;
+                        };
+                        let q = |w: &[M4]| m_decompose(&w[f]).1;
+                        let (a, b) = (q_mul(yaw(-faced), q(&was)), q_mul(yaw(-to), q(&now)));
+                        let is = q(&mixed);
+                        let back = [-is[0], -is[1], -is[2], is[3]];
+                        let goes = q_mul(yaw(faced + turn * w), q_lerp(a, b, w));
+                        last.1 = q_norm(q_mul(goes, back));
+                    }
                     faces.push(yaw(faced + turn * w));
                 }
                 let stand = vec![vec![true; part.len()]; m.legs.len()];
@@ -213,8 +239,8 @@ impl Plan {
 fn heading(m: &Measured, now: &[M4]) -> f64 {
     let moved = m_mul(&now[m.body], &m_inverse(&m.rest[m.body]).unwrap_or(M_ID));
     let (front, up) = (m_dir(&moved, m.front), m_dir(&moved, [0.0, 1.0, 0.0]));
-    // Lying on its belly its head is ahead, not its front.
-    let ahead = add(front, scale(up, up[1].clamp(-1.0, 1.0).acos().sin()));
+    // However far it bends down and over: lying on its belly, its head is ahead.
+    let ahead = sub(scale(front, up[1]), scale(up, front[1]));
     let side = cross(m.front, ahead)[1];
     side.atan2(dot(ahead, m.front)).to_degrees()
 }

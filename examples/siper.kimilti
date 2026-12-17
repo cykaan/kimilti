@@ -101,3 +101,9 @@ govde: öl, 0.8..1.7
 klip otururken_öldü
 govde: otur, 0..1.2
 govde: öl, sağdan, 1.6..3
+
+# Duvara yaklaşınca namluyu kendiliğinden göğsüne çeker, önü açılınca yine nişan alır.
+klip duvara_yaklaş
+govde: duruş tüfek tufek
+govde: yürü (-2.4,0,0), 0..2
+govde: yürü (0,-1.6,0), 2.6..4, devam
