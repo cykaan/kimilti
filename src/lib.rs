@@ -20,6 +20,7 @@ pub mod math;
 pub mod render;
 pub mod ride;
 mod rig;
+pub mod unpack;
 pub mod wall;
 
 pub use anim::Report;
@@ -71,7 +72,8 @@ impl Default for Options {
 
 pub fn animate(glb_bytes: &[u8], script_src: &str, opts: &Options) -> Result<Output, String> {
     let mut script = lang::parse_with(script_src, opts.song.as_ref().map(|s| s.tempo))?;
-    let mut glb = glb::Glb::parse(glb_bytes)?;
+    let (mut glb, packed) = glb::Glb::opened(glb_bytes)?;
+    let held = glb.bin.len();
     let zup = opts.zup.unwrap_or_else(|| glb.from_forma());
     // Bones first (so bağla and motions can name them), then attachments, then skins.
     let to_file = |v: math::V3| if zup { [v[0], v[2], -v[1]] } else { v };
@@ -260,6 +262,13 @@ pub fn animate(glb_bytes: &[u8], script_src: &str, opts: &Options) -> Result<Out
         _ => None,
     };
     let mut warnings = warnings;
+    if packed {
+        warnings.push(format!(
+            "the model came packed; the .glb holds it unpacked, so any engine reads it ({} KB of data; the file was {} KB)",
+            held / 1024,
+            glb_bytes.len() / 1024
+        ));
+    }
     if let Some(s) = &stage {
         let mut kinds = s.unread.clone();
         kinds.sort_unstable();

@@ -61,6 +61,11 @@ fn u32_at(b: &[u8], o: usize) -> u32 {
 
 impl Glb {
     pub fn parse(bytes: &[u8]) -> Result<Glb, String> {
+        Ok(Glb::opened(bytes)?.0)
+    }
+
+    /// The file, and whether it came packed.
+    pub fn opened(bytes: &[u8]) -> Result<(Glb, bool), String> {
         if bytes.len() > MAX_BYTES {
             return Err(format!("file is larger than {} MiB", MAX_BYTES >> 20));
         }
@@ -96,7 +101,9 @@ impl Glb {
         if !json.is_object() {
             return Err(".glb JSON is not an object".into());
         }
-        Ok(Glb { json, bin })
+        let mut glb = Glb { json, bin };
+        let packed = crate::unpack::open(&mut glb)?;
+        Ok((glb, packed))
     }
 
     pub fn to_bytes(&self) -> Vec<u8> {
@@ -352,18 +359,19 @@ impl Glb {
             .get(idx)
             .ok_or("accessor index out of range")?;
         let count = a["count"].as_u64().ok_or("accessor without count")? as usize;
-        let ctype = a["componentType"].as_u64().unwrap_or(0);
+        let parts = a["normalized"].as_bool().unwrap_or(false);
+        let kind = (a["componentType"].as_u64().unwrap_or(0), parts);
         let mut out = match a.get("bufferView") {
-            Some(_) => self.read(a, ctype, count, comps)?,
+            Some(_) => self.read(a, kind, count, comps)?,
             None => vec![0.0; count * comps],
         };
         // Shapes of a face mostly say only which points move, and where to.
         let some = &a["sparse"];
         if let Some(n) = some["count"].as_u64() {
             let (which, what) = (&some["indices"], &some["values"]);
-            let kind = which["componentType"].as_u64().unwrap_or(0);
-            let which = self.read(which, kind, n as usize, 1)?;
-            let what = self.read(what, ctype, n as usize, comps)?;
+            let of = which["componentType"].as_u64().unwrap_or(0);
+            let which = self.read(which, (of, false), n as usize, 1)?;
+            let what = self.read(what, kind, n as usize, comps)?;
             for (i, v) in which.iter().zip(what.chunks_exact(comps)) {
                 let o = *i as usize * comps;
                 let to = out.get_mut(o..o + comps);
@@ -375,7 +383,13 @@ impl Glb {
     }
 
     /// Numbers out of the buffer view `a` points to.
-    fn read(&self, a: &Value, ctype: u64, count: usize, comps: usize) -> Result<Vec<f64>, String> {
+    fn read(
+        &self,
+        a: &Value,
+        (ctype, parts): (u64, bool),
+        count: usize,
+        comps: usize,
+    ) -> Result<Vec<f64>, String> {
         let bvi = a["bufferView"]
             .as_u64()
             .ok_or("accessor without a bufferView")?;
@@ -384,21 +398,13 @@ impl Glb {
             .get(bvi as usize)
             .ok_or("bufferView index out of range")?;
         if bv["buffer"].as_u64().unwrap_or(0) != 0 {
-            let packed = self.arr("extensionsUsed").iter().any(|e| {
-                e.as_str()
-                    .is_some_and(|e| e.contains("meshopt") || e.contains("draco"))
-            });
-            return Err(if packed {
-                "the model is packed (meshopt/draco); save it without compression first: npx @gltf-transform/cli copy in.glb out.glb".into()
-            } else {
-                "only the .glb's own buffer is supported".into()
-            });
+            return Err("only the .glb's own buffer is supported".into());
         }
         let esize = match ctype {
             5126 => 4,
             5125 => 4,
-            5123 => 2,
-            5121 => 1,
+            5122 | 5123 => 2,
+            5120 | 5121 => 1,
             _ => return Err(format!("unsupported accessor component type {ctype}")),
         };
         let stride = bv["byteStride"]
@@ -413,6 +419,14 @@ impl Glb {
                 return Err("accessor runs past the binary chunk".into());
             }
         }
+        // Whole numbers may stand for parts of one.
+        let (most, least) = match (parts, ctype) {
+            (true, 5120) => (127.0, -1.0),
+            (true, 5121) => (255.0, 0.0),
+            (true, 5122) => (32767.0, -1.0),
+            (true, 5123) => (65535.0, 0.0),
+            _ => (1.0, f64::NEG_INFINITY),
+        };
         let b = &self.bin;
         let mut out = Vec::with_capacity(count * comps);
         for i in 0..count {
@@ -421,8 +435,10 @@ impl Glb {
                 out.push(match ctype {
                     5126 => f32::from_le_bytes([b[o], b[o + 1], b[o + 2], b[o + 3]]) as f64,
                     5125 => u32_at(b, o) as f64,
-                    5123 => u16::from_le_bytes([b[o], b[o + 1]]) as f64,
-                    _ => b[o] as f64,
+                    5123 => u16::from_le_bytes([b[o], b[o + 1]]) as f64 / most,
+                    5122 => (i16::from_le_bytes([b[o], b[o + 1]]) as f64 / most).max(least),
+                    5120 => (b[o] as i8 as f64 / most).max(least),
+                    _ => b[o] as f64 / most,
                 });
             }
         }
@@ -569,16 +585,9 @@ impl Glb {
             if p["mode"].as_u64().unwrap_or(4) != 4 || at["POSITION"].as_u64().is_none() {
                 continue;
             }
-            // Whole numbers stand for parts of one here.
             let read = |name: &str, comps: usize| -> Option<Vec<f32>> {
-                let i = at[name].as_u64()? as usize;
-                let most = match self.arr("accessors").get(i)?["componentType"].as_u64()? {
-                    5121 => 255.0,
-                    5123 => 65535.0,
-                    _ => 1.0,
-                };
-                let all = self.accessor_f32(i, comps).ok()?;
-                Some(all.into_iter().map(|v| (v / most) as f32).collect())
+                let all = self.accessor_f32(at[name].as_u64()? as usize, comps);
+                Some(all.ok()?.into_iter().map(|v| v as f32).collect())
             };
             let none = Value::Null;
             let mat = p["material"].as_u64();

@@ -34,6 +34,7 @@ CI runs all of these and scans every commit for secrets.
 - `src/beat.rs`: tempo, first beat and kick-drum detection for `--muzik`
 - `src/glb.rs`, `src/render.rs`, `src/gif.rs`: reading and writing `.glb`, the frame preview, the GIF
 - `src/build.rs`: `kimilti build`, which runs Sculta-TR and then adds the motion
+- `src/unpack.rs`: opens models packed with meshopt
 - `src/image.rs`: the PNG and JPEG textures the preview draws
 - `examples/`: scenes, scripts and the GIFs in the README (`scripts/example_gifs.py` draws them anew)
 - `tests/`: integration tests; `tools/make_songs.py` makes the sample songs from scratch
