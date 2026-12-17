@@ -5235,8 +5235,12 @@ fn clips_come_out_of_fbx_files() {
         assert!(kimilti::node_names(file)
             .unwrap()
             .contains(&"sol_ayak".to_string()));
-        // It cannot be the model itself.
-        assert!(Glb::parse(file).err().unwrap().contains("oyna"));
+        // With only a skeleton in it, it cannot be the model itself.
+        assert!(animate(file, "süre 1", &opts).err().is_some());
+        assert!(kimilti::fbx::model(file, &[])
+            .err()
+            .unwrap()
+            .contains("oyna"));
         // Broken anywhere, it is refused or comes out wrong, but never stops the program.
         for k in (0..file.len()).step_by(211) {
             let _ = kimilti::fbx::read(&file[..k]);
@@ -5248,4 +5252,82 @@ fn clips_come_out_of_fbx_files() {
     let mut old = packed.to_vec();
     old[23..27].copy_from_slice(&6100u32.to_le_bytes());
     assert!(kimilti::fbx::read(&old).err().unwrap().contains("old"));
+}
+
+#[test]
+fn models_come_out_of_fbx_files() {
+    // A post two metres high on two bones, written in centimetres with Z up, with a picture
+    // inside and a shape that draws two of its corners up by half a metre.
+    let file = include_bytes!("data/kol.fbx");
+    let (g, missing) = kimilti::fbx::model(file, &[]).unwrap();
+    assert!(missing.is_empty(), "{missing:?}");
+    let nodes = g.nodes().unwrap();
+    let post = nodes.iter().find(|n| n.name == "kol").unwrap();
+    let prims = g.mesh_prims(post.mesh.unwrap()).unwrap();
+    assert_eq!(prims.iter().map(|p| p.idx.len()).sum::<usize>(), 20);
+    let (lo, hi) = g.mesh_bounds(post.mesh.unwrap()).unwrap();
+    assert!(
+        close(lo, [-0.1, 0.0, -0.1]) && close_to(hi, [0.1, 2.0, 0.1], 1e-6),
+        "{lo:?} {hi:?}"
+    );
+    let mesh = &g.json["meshes"][post.mesh.unwrap()];
+    assert_eq!(mesh["extras"]["targetNames"][0], "sis");
+    let moved = g.morph(post.mesh.unwrap(), 0).unwrap();
+    let most = moved[0].iter().map(|v| v[1]).fold(0.0, f64::max);
+    assert!((most - 0.5).abs() < 1e-6);
+    assert_eq!(g.json["images"][0]["mimeType"], "image/png");
+    assert!(g.json["materials"][0]["pbrMetallicRoughness"]["baseColorTexture"].is_object());
+    // Its triangles face outwards.
+    for p in &prims {
+        for t in &p.idx {
+            let [a, b, c] = t.map(|i| p.pos[i as usize]);
+            let mid = scale(add(add(a, b), c), 1.0 / 3.0);
+            let out = cross(sub(b, a), sub(c, a));
+            assert!(
+                dot(out, sub(mid, [0.0, 1.0, 0.0])) > 0.0,
+                "{a:?} {b:?} {c:?}"
+            );
+        }
+    }
+    // It is animated like any other model: the upper bone turns, the post bends at its middle.
+    let opts = Options {
+        frames: 0,
+        gif: Some((5.0, 96)),
+        ..Options::default()
+    };
+    let out = animate(file, "süre 1\nust_kemik: döndür z 0 90, 0..1", &opts).unwrap();
+    assert!(out.report.warnings.is_empty(), "{:?}", out.report.warnings);
+    let made = Glb::parse(&out.glb).unwrap();
+    assert_eq!(made.json["animations"].as_array().unwrap().len(), 1);
+    // In the colour of its picture.
+    let gif = out.gif.as_ref().unwrap();
+    let (_, _, frames, _) = decode_gif(gif);
+    let like = frames[0].iter().filter(|&&p| {
+        let c = &gif[13 + 3 * p as usize..][..3];
+        let part = |k: usize| c[k] as f64 / c[0] as f64;
+        (part(1) - 0.70).abs() < 0.04 && (part(2) - 0.50).abs() < 0.04
+    });
+    assert!(like.count() > 100);
+    // The picture kept beside the file instead, then nowhere.
+    let text = String::from_utf8(file.to_vec()).unwrap();
+    let from = text.find("Content:").unwrap();
+    let to = from + text[from..].find("\"\n}").unwrap() + 2;
+    let bare = format!("{}{}", &text[..from], &text[to..]);
+    let names = kimilti::fbx::pictures(bare.as_bytes());
+    assert_eq!(names, ["resimler\\boya.png"]);
+    assert_eq!(kimilti::fbx::file_name(&names[0]), "boya.png");
+    let beside = [(names[0].clone(), kimilti::render::png(1, 1, &[1, 2, 3]))];
+    assert!(kimilti::fbx::model(bare.as_bytes(), &beside)
+        .unwrap()
+        .1
+        .is_empty());
+    let (g, missing) = kimilti::fbx::model(bare.as_bytes(), &[]).unwrap();
+    assert!(missing.len() == 1 && missing[0].contains("boya.png"));
+    assert!(g.json["images"].is_null());
+    // Broken anywhere, it never stops the program.
+    for k in (0..file.len()).step_by(7) {
+        let mut bad = file.to_vec();
+        bad[k] = b"0919-,:{}\" "[k % 11];
+        let _ = kimilti::fbx::model(&bad, &[]);
+    }
 }

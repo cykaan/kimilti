@@ -53,6 +53,18 @@ fn read_input(path: &str) -> Result<Vec<u8>, String> {
     }
 }
 
+/// A picture that a model in `scene` names, from where such pictures are kept.
+fn picture(scene: &std::path::Path, name: &str) -> Option<Vec<u8>> {
+    let dir = scene.parent()?;
+    let file = kimilti::fbx::file_name(name);
+    let own = scene.with_extension("fbm").join(file);
+    let usual = ["", "textures", "Textures"].map(|d| dir.join(d).join(file));
+    let told = dir.join(name.replace('\\', "/"));
+    let mut all = [told, own].into_iter().chain(usual);
+    all.find(|p| p.is_file())
+        .and_then(|p| std::fs::read(p).ok())
+}
+
 fn run(args: &[String]) -> Result<(), Fail> {
     let json = args.iter().any(|a| a == "--json");
     let quiet = args.iter().any(|a| a == "--quiet" || a == "-q");
@@ -246,6 +258,14 @@ fn run(args: &[String]) -> Result<(), Fail> {
                     .map_err(|_| fail("script is not UTF-8 text".into()))?;
                 (glb, src)
             };
+            // An .fbx may have its pictures beside it.
+            if let Some(scene) = pos.first().filter(|_| !build) {
+                for name in kimilti::fbx::pictures(&glb) {
+                    if let Some(bytes) = picture(std::path::Path::new(scene), &name) {
+                        opts.files.push((name, bytes));
+                    }
+                }
+            }
             let out = out.ok_or_else(|| usage("anim needs -o <out.glb>".into()))?;
             if preview.is_none() {
                 opts.frames = 0;

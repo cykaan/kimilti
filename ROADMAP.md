@@ -30,6 +30,7 @@
 - [x] Günlük hareketler: `otur`, `kucakla`, `kullan`, `it`, `çek`, `sinsi`, `fırlat`, `iç`, `kutla`, `doğrul`
 - [x] Oturma: `otur`, `otur, döngü` (nefes), `kalk`; istenen yükseklikte ya da yerde bağdaş; `bekle` ile uç uca bağlanır
 - [x] Klip bilgisi `.glb` içinde: döngü mü, ayakların hızı, önü, adım süresi, oturma yüksekliği (`extras.kimilti`)
+- [x] Mixamo karakterleri: `.fbx` model, kaplamaları ve kemikleriyle `.glb` olur
 - [x] Mixamo: `.fbx` dosyasındaki animasyon doğrudan oynar (`oyna "dans.fbx"`)
 - [x] Animasyon taşıma: `oyna "dans.glb"` ile başka modelin animasyonunu oynama
 - [x] Sıkıştırılmış modeller: meshopt ve küçültülmüş sayılar (`KHR_mesh_quantization`) okunurken açılır

@@ -268,6 +268,63 @@ fn png(b: &[u8]) -> Option<Pixels> {
     Some((w, h, out))
 }
 
+/// A TGA picture as a PNG, which is what a `.glb` may hold.
+pub fn tga(b: &[u8]) -> Option<Vec<u8>> {
+    let head = b.get(..18)?;
+    let word = |i: usize| head[i] as usize | (head[i + 1] as usize) << 8;
+    let (w, h, bits) = (word(12), word(14), head[16]);
+    let (packed, grey) = match head[2] {
+        2 => (false, false),
+        3 => (false, true),
+        10 => (true, false),
+        11 => (true, true),
+        _ => return None,
+    };
+    let wide = match (grey, bits) {
+        (true, 8) => 1,
+        (false, 24) => 3,
+        (false, 32) => 4,
+        _ => return None,
+    };
+    if head[1] != 0 || w == 0 || h == 0 || w > MOST || h > MOST {
+        return None;
+    }
+    let one = |at: usize| -> Option<[u8; 4]> {
+        Some(match b.get(at..at + wide)? {
+            [v] => [*v, *v, *v, 255],
+            [b, g, r] => [*r, *g, *b, 255],
+            [b, g, r, a] => [*r, *g, *b, *a],
+            _ => return None,
+        })
+    };
+    let mut at = 18 + head[0] as usize;
+    let mut px: Vec<[u8; 4]> = Vec::new();
+    while px.len() < w * h {
+        // So many more, each its own or all the same.
+        let (count, same) = if packed {
+            let n = *b.get(at)?;
+            at += 1;
+            ((n & 127) as usize + 1, n & 128 != 0)
+        } else {
+            (w * h, false)
+        };
+        for k in 0..count {
+            px.push(one(at)?);
+            if !same || k + 1 == count {
+                at += wide;
+            }
+        }
+    }
+    px.truncate(w * h);
+    // From the bottom up, unless it says otherwise.
+    if head[17] & 0x20 == 0 {
+        let rows: Vec<[u8; 4]> = px.chunks_exact(w).rev().flatten().copied().collect();
+        px = rows;
+    }
+    let all: Vec<u8> = px.into_iter().flatten().collect();
+    Some(crate::render::png_of(w, h, 4, &all))
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -352,6 +409,28 @@ mod tests {
                 assert!(off < Some(5), "{:?}, not {want:?}", px[at]);
             }
             assert!(Image::read(&all[..40]).is_err());
+        }
+    }
+
+    #[test]
+    fn tgas_become_pngs() {
+        // Two by two from the bottom up, plain and packed (one run, then two of their own).
+        let head = |kind: u8| [0, 0, kind, 0, 0, 0, 0, 0, 0, 0, 0, 0, 2, 0, 2, 0, 24, 0];
+        let plain = [&head(2)[..], &[1, 2, 3, 1, 2, 3, 4, 5, 6, 7, 8, 9]].concat();
+        let packed = [&head(10)[..], &[129, 1, 2, 3, 1, 4, 5, 6, 7, 8, 9]].concat();
+        for b in [plain, packed] {
+            let (w, h, px) = png(&tga(&b).unwrap()).unwrap();
+            assert_eq!((w, h), (2, 2));
+            assert_eq!(
+                px,
+                [
+                    [6, 5, 4, 255],
+                    [9, 8, 7, 255],
+                    [3, 2, 1, 255],
+                    [3, 2, 1, 255]
+                ]
+            );
+            assert!(tga(&b[..b.len() - 1]).is_none());
         }
     }
 
