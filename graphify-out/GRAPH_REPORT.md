@@ -1,18 +1,18 @@
 # Graph Report - kimilti  (2026-12-17)
 
 ## Corpus Check
-- 42 files · ~97,408 words
+- 42 files · ~97,418 words
 - Verdict: corpus is large enough that graph structure adds value.
 - Unclassified: 60 file(s) not represented in the graph (top: .glb 24, .kimilti 20, .kpr 7)
 - WARNING: 60 of 159 files seen (38%) have no supported extractor and are missing from this graph entirely. It may look complete while representing only part of the codebase.
 
 ## Summary
-- 869 nodes · 2961 edges · 39 communities (31 shown, 8 thin omitted)
-- Extraction: 81% EXTRACTED · 19% INFERRED · 0% AMBIGUOUS · INFERRED: 552 edges (avg confidence: 0.72)
+- 869 nodes · 2958 edges · 39 communities (31 shown, 8 thin omitted)
+- Extraction: 81% EXTRACTED · 19% INFERRED · 0% AMBIGUOUS · INFERRED: 552 edges (avg confidence: 0.73)
 - Token cost: 0 input · 0 output
 
 ## Graph Freshness
-- Built from commit: `469eaa7a`
+- Built from commit: `d5eb87ae`
 - Run `git rev-parse HEAD` and compare to check if the graph is stale.
 - Run `graphify update .` after code changes (no API cost).
 
@@ -64,28 +64,28 @@
 5. `M4` - 54 edges
 6. `scale()` - 50 edges
 7. `plan_all()` - 50 edges
-8. `animate()` - 49 edges
+8. `animate()` - 46 edges
 9. `m_mul()` - 44 edges
 10. `add()` - 43 edges
 
 ## Surprising Connections (you probably didn't know these)
 - `kımıltı — rehber / full guide` --references--> `kick()`  [INFERRED]
   docs/REHBER.md → tools/make_songs.py
-- `cubes()` --references--> `V3`  [INFERRED]
+- `build_runs_forma_when_available()` --calls--> `animate()`  [INFERRED]
+  tests/anim.rs → src/lib.rs
+- `Played` --references--> `M4`  [INFERRED]
   tests/anim.rs → src/math.rs
-- `local_at()` --references--> `Q`  [INFERRED]
+- `replay()` --references--> `M4`  [INFERRED]
   tests/anim.rs → src/math.rs
-- `local_at()` --references--> `V3`  [INFERRED]
-  tests/anim.rs → src/math.rs
-- `close()` --references--> `V3`  [INFERRED]
+- `world_after()` --references--> `M4`  [INFERRED]
   tests/anim.rs → src/math.rs
 
 ## Import Cycles
-- 2-file cycle: `src/anim/hold.rs -> src/anim/hold/meet.rs -> src/anim/hold.rs`
-- 2-file cycle: `src/anim/hold.rs -> src/anim/hold/swing.rs -> src/anim/hold.rs`
 - 2-file cycle: `src/anim.rs -> src/beast.rs -> src/anim.rs`
 - 2-file cycle: `src/anim.rs -> src/climb.rs -> src/anim.rs`
 - 2-file cycle: `src/act.rs -> src/anim.rs -> src/act.rs`
+- 2-file cycle: `src/anim/hold.rs -> src/anim/hold/meet.rs -> src/anim/hold.rs`
+- 2-file cycle: `src/anim/hold.rs -> src/anim/hold/swing.rs -> src/anim/hold.rs`
 - 3-file cycle: `src/anim.rs -> src/beast.rs -> src/climb.rs -> src/anim.rs`
 - 3-file cycle: `src/act.rs -> src/anim.rs -> src/beast.rs -> src/act.rs`
 - 3-file cycle: `src/act.rs -> src/climb.rs -> src/anim.rs -> src/act.rs`
@@ -226,7 +226,7 @@ Nodes (7): Pivot, Auto, Bottom, Center, Origin, Point, Top
 _Questions this graph is uniquely positioned to answer:_
 
 - **Why does `V3` connect `V3` to `V3`, `tests/anim.rs`, `Plan`, `Kind`, `src/beat.rs`, `Pivot`, `Bend`, `beast.rs`, `lang.rs`, `src/anim.rs`, `Act`, `rig.rs`?**
-  _High betweenness centrality (0.151) - this node is a cross-community bridge._
+  _High betweenness centrality (0.154) - this node is a cross-community bridge._
 - **Are the 97 inferred relationships involving `V3` (e.g. with `Arm` and `Aside`) actually correct?**
   _`V3` has 97 INFERRED edges - model-reasoned connections that need verification._
 - **What connects `Leg`, `Close`, `Meet` to the rest of the system?**
@@ -234,8 +234,8 @@ _Questions this graph is uniquely positioned to answer:_
 - **Should `V3` be split into smaller, more focused modules?**
   _Cohesion score 0.05683747877334932 - nodes in this community are weakly interconnected._
 - **Why does `Glb` connect `src/anim.rs` to `V3`, `tests/anim.rs`, `Plan`, `V3`, `rig.rs`?**
-  _High betweenness centrality (0.055) - this node is a cross-community bridge._
+  _High betweenness centrality (0.057) - this node is a cross-community bridge._
 - **Are the 11 inferred relationships involving `sub()` (e.g. with `around()` and `bend()`) actually correct?**
   _`sub()` has 11 INFERRED edges - model-reasoned connections that need verification._
 - **Should `tests/anim.rs` be split into smaller, more focused modules?**
-  _Cohesion score 0.06200202810372302 - nodes in this community are weakly interconnected._
+  _Cohesion score 0.061857163552078806 - nodes in this community are weakly interconnected._

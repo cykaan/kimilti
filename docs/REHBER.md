@@ -217,7 +217,7 @@ masa: ölçekle 1 1.15, 3..4, sek, menteşe=alt
   govde: tekme govde2, öl, 1.5..2.3
   ```
 
-  Karşılıklar: `sarsıl` (yazmazsan bu), `sendele`, `öl`, `savun` (bloklar), `sıyrıl` (geri kaçar), `çömel` (altından kaçar), `ıska` (hiçbir şey yapmaz). Aralarında 90-100 cm olsun; uzaksa program ne kadar yaklaşması gerektiğini söyler. `savur` için elde bir silah varsa 110-120 cm iyi durur; bıçak bloka çarpınca durmaz, yalnız zamanı tutar. `ittir` öbürünü geriye götürür, sonraki vuruştan önce yaklaş. Yere düşen önce kalkmalı: `doğrul` ya da `kaldır govde2`. Dört ayaklılar da saldırır: `kurt: saldır govde2`.
+  Karşılık yazmazsan `ittir` sendeletir, `yere-ser` düşürür, ötekiler sarsar. Yazabileceklerin: `sarsıl`, `sendele`, `öl`, `savun` (bloklar), `sıyrıl` (geri kaçar), `çömel` (altından kaçar), `ıska` (hiçbir şey yapmaz). Aralarında 90-100 cm olsun; uzaksa program ne kadar yaklaşması gerektiğini söyler. `savur` için elde bir silah varsa 110-120 cm iyi durur; bıçak bloka çarpınca durmaz, yalnız zamanı tutar. `ittir` öbürünü geriye götürür, sonraki vuruştan önce yaklaş. Yere düşen önce kalkmalı: `doğrul` ya da `kaldır govde2`. Dört ayaklılar da saldırır: `kurt: saldır govde2`.
 
   Oyun için: her vuruşun değdiği an dosyaya yazılır (`extras.kimilti.hits`: `time`, `by`, `on`, `move`, `answer`). Can azaltma, ses ve kıvılcım o ana bağlanabilir. Kaçılan vuruş listede olmaz.
 
