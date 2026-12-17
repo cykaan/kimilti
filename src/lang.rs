@@ -267,6 +267,10 @@ pub struct Act {
     /// In one hand or both (`None` = by its size), and where, for one hand.
     pub both: Option<bool>,
     pub grip: Option<V3>,
+    /// How far a door, lid or lever opens, in degrees, and whether the door's hinge is on the
+    /// figure's left.
+    pub angle: Option<f64>,
+    pub hinge: Option<bool>,
     /// Has it in hand from the beginning of the clip (`tut kutu, elde`): no move of its own.
     pub held: bool,
 }
@@ -773,7 +777,7 @@ fn parse_motion(
             };
             // A thing to do it with: `tut kutu`, `fırlat top (3,0,0)`.
             let takes = match crate::act::ACTIONS[action].names[0] {
-                "tut" | "birak" if !beasts_only => Some(false),
+                "tut" | "birak" | "ac" | "kapat" if !beasts_only => Some(false),
                 "firlat" if !beasts_only => Some(true),
                 _ => None,
             };
@@ -784,6 +788,18 @@ fn parse_motion(
                 (Some(false), _) => {
                     return Err(format!("{verb} needs the name of a thing: {verb} kutu"))
                 }
+                _ => (None, args),
+            };
+            let turns = !beasts_only && crate::act::ACTIONS[action].names[0] == "ac";
+            let (angle, args) = match args {
+                [d] if turns => match num(d) {
+                    Ok(d) if (1.0..=180.0).contains(&d) => (Some(d), &args[1..]),
+                    _ => {
+                        return Err(format!(
+                            "{verb} takes an optional angle (1 to 180): {verb} kapi 70"
+                        ))
+                    }
+                },
                 _ => (None, args),
             };
             let travels = travels || takes == Some(true) && object.is_some();
@@ -839,6 +855,8 @@ fn parse_motion(
                 object,
                 both: None,
                 grip: None,
+                angle,
+                hinge: None,
                 held: false,
             }))
         }
@@ -1136,6 +1154,13 @@ fn act_option(kind: &mut Kind, key: &str, val: Option<&str>) -> Result<bool, Str
         }
         ("iki-el" | "ikiel" | "two-hands" | "twohands", None) if a.object.is_some() => {
             a.both = Some(true);
+        }
+        ("mentese" | "hinge", Some(v)) if ["ac", "kapat"].contains(&verb) => {
+            a.hinge = Some(match fold(v).as_str() {
+                "sol" | "left" => true,
+                "sag" | "right" => false,
+                _ => return Err(format!("menteşe/hinge is sol/left or sağ/right, not '{v}'")),
+            });
         }
         ("kabza" | "grip", Some(v)) if a.object.is_some() => {
             a.grip = Some(vec3(v)?);

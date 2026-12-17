@@ -466,6 +466,10 @@ game character (one word each; each has its own length, a..b or a length changes
        a small or long one goes with one hand: tek-el|one-hand, iki-el|two-hands, sol|left,
        kabza|grip=(x,y,z) (a point of it, where it lies). tut THING, elde|in-hand: has it from
        the beginning, for a clip of its own (klip taşı, döngü)
+  aç|open THING [degrees]   kapat|close THING   a hand takes the handle and THING turns on its
+       hinge: a thin upright one is a door (opens away from the figure, hinge on its left;
+       menteşe|hinge=sağ|right or sol|left turns that round), a rod is a lever (comes towards
+       the figure), anything else a lid (the near edge comes up). kabza|grip=(x,y,z): the handle
   it|push [distance]   çek|pull [distance]   sinsi|sneak [distance]
   gerile|back-up [distance]   yanla|strafe [distance] (to its right; sol: left)
   tırman|climb [distance] (up a ladder)   yüz|swim [distance] (breaststroke)

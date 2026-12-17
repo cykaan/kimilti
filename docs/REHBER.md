@@ -88,6 +88,8 @@ masa: ölçekle 1 1.15, 3..4, sek, menteşe=alt
   | `doğrul` | `get-up` | `öl`'ün bıraktığı yerden ayağa kalkar | 2 s |
   | `tut kutu` | `hold kutu` | eğilip önündeki nesneyi alır, elinde tutar | 1.5 s |
   | `bırak kutu` | `put-down kutu` | elindekini önüne koyar | 1.5 s |
+  | `aç kapi` | `open kapi` | kapıyı, sandık kapağını ya da kolu tutup açar | 1.6 s |
+  | `kapat kapi` | `close kapi` | açık olanı kapatır | 1.6 s |
   | `fırlat top (4,0,0)` | `throw top (4,0,0)` | elindekini fırlatır, nesne oraya düşer | 0.9 s + uçuş |
   | `it` | `push` | ağır bir şeye yaslanıp ite ite yürür | adımı 1.1 s, döngü |
   | `çek` | `pull` | ağır bir şeyi geri geri çeker | adımı 1.2 s, döngü |
@@ -125,6 +127,22 @@ masa: ölçekle 1 1.15, 3..4, sek, menteşe=alt
   ```
 
   Büyük nesneyi iki eliyle, küçük ya da uzun olanı (top, kılıç) tek eliyle tutar; `tek-el`, `iki-el` ve `sol` bunu değiştirir. Tek elde tutulan şey elle birlikte hareket eder: kılıcı `tut`, sonra `savur`. Uzun nesneyi kendine yakın ucundan tutar; başka yerinden tutsun istersen `kabza=(x,y,z)` ile nesnenin sahnedeki o noktasını yaz. `yükseklik=` nesnenin konacağı masanın yüksekliğidir. Oyun için elinde eşyayla dönen klip: `govde: tut kutu, elde` (baştan elindedir) ve altına `govde: yürü`. Kendi klibinde tek başına yazılan `bırak kutu` da nesneyi baştan elinde sayar. Örnek: `examples/tasima.kimilti`, `examples/tasima.gif`.
+
+  Kapı, sandık, kol: `aç` ile `kapat` hem figürü hem nesneyi oynatır; el kolu tutar, nesne menteşesinden döner. Ne olduğunu biçiminden anlar:
+
+  - İnce ve dik duran **kapıdır**: figürden öteye açılır (90°), menteşesi figürün solundadır. `menteşe=sağ` ya da `sol` (sol elle açar) öbür yana alır.
+  - İnce uzun çubuk **koldur**: dibinden, figüre doğru döner (60°).
+  - Geri kalanı **kapaktır**: figüre yakın kenarı yukarı kalkar (100°). Sandığın gövdesi ile kapağı ayrı nesneler olsun, `aç kapak` yaz.
+
+  Açıyı sayıyla değiştirirsin: `aç kapi 70`. Kol uzanamaz olunca el bırakır, nesne gerisini kendi tamamlar. Kapı tokmağını `bağla tokmak -> kapi` ile bağla ki birlikte dönsün. Figür kapının yaklaşık 45 cm önünde dursun. Açıp içinden geçmek ve arkasından kapatmak:
+
+  ```text
+  govde: aç kapi, 0..1.6
+  govde: yürü yol (0,0,0) (0.5,-0.05,0) (1.5,-0.15,0) (1.9,0.1,0) (1.6,0.35,0) (1.5,0.35,0), 1.6..5, devam
+  govde: kapat kapi, 5..6.6, devam
+  ```
+
+  Kendi klibinde tek başına yazılan `kapat kapak` nesneyi açık sayarak başlar. Öteye açılmış bir kapıya figür durduğu yerden yetişemez; kapatmak için kapının ucuna yürüt, yoksa program uyarır. Örnek: `examples/kapi.kimilti`, `examples/kapi.gif`.
 
   `nişan-al`, `ateş`, `kucakla`, `iç`, `otur`, `savun` ve `çömel` daha uzun bir aralık alınca ağır çekime girmez, duruşu o kadar uzun tutar: `nişan-al, 0..5`. `ateş, 0..3` üç saniye boyunca nişan alıp sonunda ateş eder.
 
