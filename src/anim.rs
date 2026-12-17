@@ -18,6 +18,7 @@ use std::sync::Arc;
 
 mod face;
 mod hold;
+mod loose;
 use hold::Hold;
 
 /// One play of a motion on the timeline.
@@ -451,6 +452,8 @@ pub struct Plan {
     rides: Vec<hold::Mounted>,
     /// What faces and fingers do.
     faces: face::Faces,
+    /// Parts that hang and swing.
+    loose: loose::Loose,
 }
 
 /// What the run did, for people and agents.
@@ -507,6 +510,23 @@ fn node_bounds(glb: &Glb, nodes: &[Node], i: usize) -> Option<(V3, V3)> {
         return Some(b);
     }
     own_bounds(glb, nodes, i, &M_ID)
+}
+
+/// Where an attached part meets its parent: the middle of their overlap (or of the gap) on each
+/// axis, in the parent's frame.
+fn joint(glb: &Glb, nodes: &[Node], ni: usize) -> Option<V3> {
+    let p = nodes[ni].parent?;
+    let ex = &glb.json["nodes"][p]["extras"];
+    if ex["kimilti_bone"].as_bool() == Some(true) || ex["kipir_bone"].as_bool() == Some(true) {
+        return None;
+    }
+    let child = node_bounds(glb, nodes, ni)?;
+    let to_local = m_inverse(&local_matrix(&nodes[p]))?;
+    let par = own_bounds(glb, nodes, p, &to_local)?;
+    Some(std::array::from_fn(|k| {
+        let (lo, hi) = (child.0[k].max(par.0[k]), child.1[k].min(par.1[k]));
+        0.5 * (lo + hi)
+    }))
 }
 
 /// Two points written on a part of a skeleton's stand-in: its joints (`kimilti_ends`) or its box.
@@ -741,24 +761,7 @@ fn plan_all(glb: &Glb, script: &Script, zup: bool) -> Result<(Plan, Vec<String>)
             .unwrap_or(M_ID);
         let pt = |p: V3| m_point(&inv, to_file(p, zup));
         let vc = |v: V3| m_dir(&inv, to_file(v, zup));
-        let joint = || -> Option<V3> {
-            // Where an attached part meets its parent: the middle of their overlap (or of the gap)
-            // on each axis, in the parent's frame.
-            let p = nodes[ni].parent?;
-            let ex = &glb.json["nodes"][p]["extras"];
-            if ex["kimilti_bone"].as_bool() == Some(true)
-                || ex["kipir_bone"].as_bool() == Some(true)
-            {
-                return None;
-            }
-            let child = node_bounds(glb, &nodes, ni)?;
-            let to_local = m_inverse(&local_matrix(&nodes[p]))?;
-            let par = own_bounds(glb, &nodes, p, &to_local)?;
-            Some(std::array::from_fn(|k| {
-                let (lo, hi) = (child.0[k].max(par.0[k]), child.1[k].min(par.1[k]));
-                0.5 * (lo + hi)
-            }))
-        };
+        let joint = || joint(glb, &nodes, ni);
         let ends = given(glb, ni, "kimilti_ends");
         let pivot = match &m.pivot {
             Pivot::Auto | Pivot::Top if ends.is_some() => ends.expect("checked").0,
@@ -1060,6 +1063,7 @@ fn plan_all(glb: &Glb, script: &Script, zup: bool) -> Result<(Plan, Vec<String>)
         cords: Vec::new(),
         rides: Vec::new(),
         faces: face::Faces::default(),
+        loose: loose::Loose::default(),
     };
     plan.add_rides(glb, script, zup, &mut warnings)?;
     plan.add_holds(glb, script, zup, &mut warnings)?;
@@ -2694,10 +2698,18 @@ impl Plan {
 
     /// Local transform of node `ni` at time `t` (rest transform for unanimated nodes).
     pub fn local_at(&self, ni: usize, t: f64) -> (V3, Q, V3) {
-        match self.faces.of(ni) {
-            Some(f) => self.faces.local(f, t, self.moved_at(ni, t)),
-            None => self.moved_at(ni, t),
-        }
+        let at = self.moved_at(ni, t);
+        let at = match self.faces.of(ni) {
+            Some(f) => self.faces.local(f, t, at),
+            None => at,
+        };
+        let Some((pivot, q)) = self.loose.turn(ni, t) else {
+            return at;
+        };
+        let rest = m_inverse(&local_matrix(&self.nodes[ni])).unwrap_or(M_ID);
+        let now = m_trs(at.0, at.1, at.2);
+        let pivot = m_point(&m_mul(&now, &rest), pivot);
+        m_decompose(&m_mul(&about(pivot, &m_trs([0.0; 3], q, [1.0; 3])), &now))
     }
 
     /// The same without what its face and fingers do.
@@ -2950,9 +2962,14 @@ impl Plan {
         let all: Vec<(usize, Vec<f64>, bool)> = own.chain(bones).collect();
         let more = self.faces.nodes.iter();
         let more = more.filter(|f| !all.iter().any(|a| a.0 == f.node));
-        let more: Vec<_> = more
+        let mut more: Vec<_> = more
             .map(|f| (f.node, self.faces.times(f).to_vec(), f.moves()))
             .collect();
+        more.extend(
+            self.loose
+                .keys()
+                .filter(|l| !all.iter().any(|a| a.0 == l.0)),
+        );
         let beside = all.len();
         // Fingers of a hand move as one, and share their times.
         let mut shared: Option<(Vec<f64>, usize)> = None;

@@ -105,6 +105,22 @@ pub fn animate(glb_bytes: &[u8], script_src: &str, opts: &Options) -> Result<Out
         let pi = anim::find_node(&nodes, parent).map_err(at)?;
         glb.reparent(ci, pi).map_err(at)?;
     }
+    // Each hanging part from the one before it, the first from what the line says.
+    for d in &script.dangles {
+        let at = |e: String| format!("line {}: {e}", d.line);
+        let mut up = d.parent.clone();
+        for part in &d.parts {
+            let nodes = glb.nodes()?;
+            let ci = anim::find_node(&nodes, part).map_err(at)?;
+            if let Some(up) = &up {
+                let pi = anim::find_node(&nodes, up).map_err(at)?;
+                if nodes[ci].parent != Some(pi) {
+                    glb.reparent(ci, pi).map_err(at)?;
+                }
+            }
+            up = Some(part.clone());
+        }
+    }
     rig::resolve(&glb, &mut script)?;
     // A figure's body carries its legs, arms and head: loose parts are attached (as with bağla),
     // lower legs and forearms to the upper ones.
@@ -210,11 +226,13 @@ pub fn animate(glb_bytes: &[u8], script_src: &str, opts: &Options) -> Result<Out
             }
         })?;
         plan.follow(links.clone());
-        plan.add_faces(&glb, clip, zup)
-            .map_err(|e| match clips.len() {
-                1 => e,
-                _ => format!("clip '{name}': {e}"),
-            })?;
+        let in_clip = |e: String| match clips.len() {
+            1 => e,
+            _ => format!("clip '{name}': {e}"),
+        };
+        plan.add_faces(&glb, clip, zup).map_err(in_clip)?;
+        plan.add_loose(&stage, clip, &script, zup)
+            .map_err(in_clip)?;
         plans.push((plan, warnings));
     }
     let mut written = Vec::new();
@@ -569,6 +587,12 @@ ready-made characters (one piece with a skeleton, Mixamo and the like):
        If the names do not tell: figür <body bone>: bacaklar=.. .., dizler=.. .. as for parts.
        `kimilti nodes x.glb` says whether a skeleton is recognised. Names with a colon go in
        quotes: \"mixamorig:Head\": döndür y 20
+things that hang and swing by themselves (a cape, hair, a tail, ears, a flag), in every clip:
+  sarkan|dangle PART PART ... -> PARENT [, sertlik|stiff=0..1] [, rüzgar|wind=(x,y,z)]
+       from the top down, each from the one before. They trail behind a run, swing on after a stop
+       and stay out of the figure's body; as made is how they hang at rest. 0 is loose cloth, 1 a
+       rod; by default it goes by the name (cape, hair, tail, ear). wind: metres a second, in gusts
+  sarkan|dangle otomatik|auto   finds a skeleton's bones named for hair, cape, skirt, tail, ears
 faces and hands (beside whatever else the figure does; each on its own line, a..b says when):
   göz-kırp|blink [sol|sağ]   every few seconds; over a short a..b once, with one eye a wink
   konuş|talk \"Merhaba, nasılsın?\"   the mouth says it, vowel by vowel, and shuts at commas and
