@@ -80,6 +80,9 @@ impl Plan {
             if self.cords.iter().any(|c| c.node == node) {
                 continue;
             }
+            if node == bow || self.holds.iter().any(|h| h.object == node) {
+                return Err(format!("'{name}' cannot be the string: it is held itself"));
+            }
             let s = size(glb, &self.nodes, node).ok_or(format!("'{name}' has no shape"))?;
             let m = rest_world(&self.nodes, node);
             let (p, q) = tips(&s);
@@ -210,6 +213,14 @@ impl Plan {
             return Err("to draw a bow it needs two arms".into());
         }
         let (bow, grip, holds) = (hold.object, hold.hands[0].grip, hold.hands[0].k);
+        if arrow == bow || self.cords.iter().any(|c| c.node == arrow) {
+            return Err(format!("'{name}' is the bow itself; name an arrow"));
+        }
+        if self.holds.iter().any(|h| h.object == arrow) {
+            return Err(format!(
+                "'{name}' is in a hand already; ok-at takes it from the quiver by itself"
+            ));
+        }
         let draws = 1 - holds;
         if a.left != (holds == 1) {
             // The other way round for a bow in the right hand.
@@ -325,6 +336,10 @@ impl Plan {
         } else {
             add(shoulder(draws), scale(up, 0.1 * leg))
         };
+        let over = add(
+            add(shoulder(draws), scale(up, 0.62 * arm)),
+            add(scale(ahead, 0.3 * arm), scale(side, 0.25 * arm * right)),
+        );
         let last = a.limbs.elbows.get(draws).unwrap_or(&a.limbs.arms[draws]);
         let last = find_node(&self.nodes, last)?;
         let back = m_inverse(&rest_world(&self.nodes, last)).unwrap_or(M_ID);
@@ -342,6 +357,8 @@ impl Plan {
                 (looses + 0.1, part(0.94)),
                 vec![
                     (part(REACHES), taken),
+                    // Up over the shoulder and round to the front.
+                    (part(0.22), over),
                     (part(NOCKS), string),
                     (part(0.4), string),
                     (part(DRAWN), chin),
@@ -456,12 +473,14 @@ impl Plan {
     }
 }
 
-/// A point that goes from place to place, stopping at each.
+/// A point that flows from place to place.
 pub(super) fn along(path: &[(f64, V3)], t: f64) -> V3 {
-    let i = path.partition_point(|p| p.0 <= t);
-    match (i.checked_sub(1).map(|i| path[i]), path.get(i)) {
-        (Some((a, p)), Some((b, q))) => lerp(p, *q, smooth(t, a, *b)),
-        (Some((_, p)), None) => p,
-        (None, _) => path[0].1,
+    let [(first, p), .., (last, q)] = path else {
+        return path[0].1;
+    };
+    if t <= *first || t >= *last {
+        return if t <= *first { *p } else { *q };
     }
+    let times: Vec<f64> = path.iter().map(|p| p.0).collect();
+    std::array::from_fn(|k| crate::act::through(&times, &|i| path[i].1[k], t))
 }

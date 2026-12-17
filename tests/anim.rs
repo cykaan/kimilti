@@ -3781,6 +3781,12 @@ fn draws_a_bow_and_shoots() {
         dot(a, b).clamp(-1.0, 1.0).acos().to_degrees()
     };
     assert!(bent(0) < 1.0 && bent(at(1.6)) > 40.0 && bent(at(2.0)) < 3.0);
+    // The arm goes round smoothly from the quiver to the string.
+    let arm = k("rk");
+    for i in 1..=n {
+        let turn = |i: usize| m_decompose(&frames[i][arm]).1;
+        assert!(q_angle(turn(i - 1), turn(i)) < 12.0, "{i}");
+    }
     // A shield stays upright in front, whatever the forearm does.
     let (_, _, names, frames) = &all[1];
     let k = names.iter().position(|x| x == "kalkan").unwrap();
@@ -3796,6 +3802,12 @@ fn draws_a_bow_and_shoots() {
     for (s, e) in [
         ("govde: ok-at ok (12,2,0)", "needs a bow"),
         ("govde: ok-at", "name of a thing"),
+        ("govde: tut yay, yay, elde\ngovde: ok-at yay (6,1,0)", "bow itself"),
+        (
+            "govde: tut yay, yay, elde\ngovde: tut ok, elde\ngovde: ok-at ok (6,1,0)",
+            "in a hand already",
+        ),
+        ("govde: tut yay, kiriş=yay alt, elde\ngovde: bekle", "cannot be the string"),
         (
             "govde: tut yay, yay, elde\ngovde: ok-at ok (12,2,0), 0..2\ngovde: ok-at ok (12,2,0), 2..4",
             "shot already",
