@@ -165,15 +165,32 @@ fn close(kind: usize) -> Table {
         (t.right.at, t.right.along, t.right.palm) = (at, way, norm(cross(way, up)));
         (t.left.at, t.left.along) = (at, add(way, [0.0, 0.3, 0.0]));
         (t.way, t.up) = (way, up);
+    } else if kind <= 3 {
+        // A blade by the side, pointing down and back.
+        let (way, up) = (norm([-0.35, 0.12, -0.9]), norm([0.9, 0.1, -0.3]));
+        (t.right.at, t.right.along) = ([0.1, 0.62, -0.75], way);
+        t.right.palm = [0.0, -1.0, 0.0];
+        (t.way, t.up) = (way, up);
     }
     t
 }
 
 impl Table {
     /// So far on the way to `close`. A gun swings across level first, and only then down: over
-    /// what it was aimed past, not into it.
+    /// what it was aimed past, not into it. Past 1 it goes right against the chest, to 2.
     fn drawn_in(&self, kind: usize, x: f64) -> Table {
         let close = close(kind);
+        if x > 1.0 && kind <= 1 {
+            let mut flat = self::close(kind);
+            let (way, up) = (norm([0.0, -0.8, -0.6]), norm([0.3, -0.6, 0.8]));
+            let up = norm(sub(up, scale(way, dot(up, way))));
+            flat.right.at = [[0.2, 0.04, -0.4], [0.16, 0.16, -0.3]][kind];
+            (flat.right.along, flat.right.palm) = (way, norm(cross(way, up)));
+            (flat.left.at, flat.left.along) = (flat.right.at, add(way, [0.0, 0.3, 0.0]));
+            (flat.way, flat.up) = (way, up);
+            return close.mix(&flat, (x - 1.0).min(1.0));
+        }
+        let x = x.min(1.0);
         let mut t = self.mix(&close, x);
         if kind <= 1 {
             const ACROSS: V3 = [0.36, -0.93, -0.04];
@@ -265,6 +282,8 @@ struct Thing {
     up: V3,
     /// How far from there it goes on ahead.
     ahead: f64,
+    /// The middle of its front end.
+    end: V3,
     /// Half of how much it measures from side to side, and up and down.
     thick: f64,
     wide: f64,
@@ -294,6 +313,9 @@ pub(super) struct Carried {
     /// How far it is drawn in for something in its way, moment by moment; or it minds nothing.
     near: Vec<(f64, f64)>,
     through: bool,
+    /// How far its other hand is off to open a door, and how steeply up it aims on a stair.
+    lone: Vec<(f64, f64)>,
+    climbs: Vec<(f64, f64)>,
     /// It dies and lets go of what it holds.
     dies: Option<Dies>,
     /// It only hangs on the body.
@@ -677,6 +699,9 @@ impl Thing {
         });
         let way_ = scale(way, if rear_low { 1.0 } else { -1.0 });
         let tip = if rear_low { hi } else { -lo };
+        let front_end = all.iter().filter(|p| dot(**p, way_) > tip - 0.04 * long);
+        let (n, end) = front_end.fold((0.0, [0.0; 3]), |(n, s), p| (n + 1.0, add(s, *p)));
+        let end = scale(end, 1.0 / f64::max(n, 1.0));
         Some(Thing {
             node,
             rest,
@@ -684,6 +709,7 @@ impl Thing {
             way: way_,
             up: over_,
             ahead: tip - dot(grip, way_),
+            end,
             thick,
             wide: 0.5 * high,
             flat: third,
@@ -730,6 +756,7 @@ impl Thing {
             way,
             up,
             ahead: 2.0 * half,
+            end: mid,
             flat: way,
             corners: corners(all, [way, up, side]),
             thick: half,
@@ -753,6 +780,7 @@ impl Thing {
             way: gun.map_or([1.0, 0.0, 0.0], |g| g.way),
             up,
             ahead: 0.0,
+            end: mid,
             thick: 0.0,
             wide: 0.0,
             flat: up,
@@ -894,6 +922,8 @@ impl Plan {
             low,
             near: Vec::new(),
             through: s.through,
+            lone: Vec::new(),
+            climbs: Vec::new(),
             dies,
             worn_only: s.doing == Doing::Wear,
             worn,
@@ -908,6 +938,29 @@ impl Plan {
         Ok(())
     }
 
+    /// How steeply the stair or ramp goes up (in degrees) that a figure is on, evened out.
+    fn slope(&self, body: usize, t: f64) -> f64 {
+        let mine = self
+            .tracks
+            .iter()
+            .filter(|(i, _)| self.moves_for(*i) == body);
+        let moves: Vec<&Seg> = mine.flat_map(|(_, tr)| &tr.moves).collect();
+        let one = |t: f64| {
+            let now = moves.iter().rev().find(|s| s.start <= t && t < s.end)?;
+            let (Kind::Walk(_), Some(c)) = (&now.kind, &now.curve) else {
+                return None;
+            };
+            let d = c.at(now.travel((t - now.start) / (now.end - now.start))).1;
+            Some(d[1].atan2(d[0].hypot(d[2])).to_degrees())
+        };
+        let near = (-5..=5).map(|k| one(t + 0.1 * f64::from(k)).unwrap_or(0.0));
+        let mean = near.sum::<f64>() / 11.0;
+        if mean.abs() < 1e-6 {
+            return 0.0;
+        }
+        0.8 * mean.clamp(-40.0, 40.0)
+    }
+
     /// Whether a node is a part of some figure that moves, or something one has in its hands.
     fn lives(&self, i: usize, all: &[(Carried, [f64; 2])]) -> bool {
         let acts = |tr: &super::Track| {
@@ -916,7 +969,7 @@ impl Plan {
         };
         let moving = self.tracks.iter().filter(|(_, tr)| acts(tr));
         let mut bodies = moving.map(|(b, _)| self.moves_for(*b));
-        let mut held = self.holds.iter().map(|h| h.object);
+        let mut held = self.holds.iter().filter(|h| !h.swings()).map(|h| h.object);
         let mut own = all.iter().flat_map(|(s, _)| {
             let things = s.things.iter().map(|t| t.node);
             things.chain([s.body])
@@ -1103,6 +1156,28 @@ impl Plan {
                         1.0 - told
                     }
             };
+            // Hands at a door, before the stance has the body turn.
+            let by = self
+                .links
+                .iter()
+                .find(|l| l.bone == body && l.body == l.part);
+            let by = by.map_or(body, |l| l.body);
+            let doors: Vec<[Option<(f64, Goal)>; 2]> = local
+                .iter()
+                .zip(&times)
+                .map(|(l, &t)| {
+                    let mut world = None;
+                    [0, 1].map(|k| {
+                        let all = self.holds.iter().filter(|_| own);
+                        let w = all.map(|h| h.opens(by, k, t)).fold(0.0, f64::max);
+                        if w <= 0.0 {
+                            return None;
+                        }
+                        let world = world.get_or_insert_with(|| worlds(&nodes, l));
+                        Some((w, goal_of(&m, &m.arms[k], world)))
+                    })
+                })
+                .collect();
             if own {
                 self.stand(&nodes, &mut local, &m, (&times, round), &|t| {
                     let all = mine
@@ -1122,7 +1197,10 @@ impl Plan {
             let faces = headings(&nodes, &local, &m, (&times, round), (faces, wide, hides));
             // Stepping on the spot, it is the game that takes it somewhere, and who knows where to.
             let stays = self.info["speed"].as_f64().unwrap_or(0.0).abs() < 1e-9;
-            let guns = mine.iter().any(|s| s.0.kind <= 1 && !s.0.through);
+            let doors_too = own && self.holds.iter().any(|h| h.swings());
+            let guns = mine
+                .iter()
+                .any(|s| (s.0.kind <= 1 || doors_too) && !s.0.through);
             let floor = m
                 .legs
                 .iter()
@@ -1134,13 +1212,33 @@ impl Plan {
             };
             let mut mine: Vec<(Carried, [f64; 2])> = mine.iter().map(|s| (*s).clone()).collect();
             for (s, _) in &mut mine {
+                let other = usize::from(s.left);
+                let off = |t: f64| {
+                    let all = self.holds.iter();
+                    all.map(|h| h.opens(by, other, t)).fold(0.0, f64::max)
+                };
+                if s.kind <= 3 && own {
+                    let much = [0.6, 1.0, 1.0, 1.0][s.kind];
+                    let off = |t: f64| (t, much * ease(1.4 * off(t)));
+                    s.lone = times.iter().map(|&t| off(t)).collect();
+                }
+                if s.kind <= 1 && own {
+                    s.climbs = times.iter().map(|&t| (t, self.slope(body, t))).collect();
+                }
                 s.keep_clear(&mut walls, &m, (&nodes, &local), (&times, round), &faces);
             }
             for (k, l) in local.iter_mut().enumerate() {
                 let t = times[k];
                 let now: Vec<(&Carried, f64)> =
                     mine.iter().map(|s| (&s.0, share(s, t).max(1e-5))).collect();
-                arms(&nodes, l, &m, (t, faces[k]), &now);
+                let up = now.iter().map(|(s, w)| w * clear::at(&s.climbs, t));
+                let up = up.fold(0.0, |a: f64, b| if b.abs() > a.abs() { b } else { a });
+                if up != 0.0 {
+                    let right = q_rot(yaw(faces[k]), cross(m.front, [0.0, 1.0, 0.0]));
+                    let tip = q_axis_angle(right, 0.7 * up);
+                    look(&nodes, l, &m.upper[m.spine..], 0.0, tip);
+                }
+                arms(&nodes, l, &m, (t, faces[k]), &now, &doors[k]);
                 let hips = m_point(&worlds(&nodes, l)[m.legs[0].upper], m.legs[0].top);
                 for (s, _) in &now {
                     s.let_fall(&nodes, l, (t, hips), (&mut falls, &mut walls));
@@ -1342,7 +1440,9 @@ fn aim(
     // Kicked back and up.
     let kick = s.kick(t);
     let jump = [10.0, 5.0, 0.0, 0.0, 0.0][s.kind] * kick;
-    let mut turn = q_axis_angle(right, jump);
+    // Up or down the stairs it aims along them.
+    let pitch = clear::at(&s.climbs, t) * (1.0 - near).max(0.0);
+    let mut turn = q_axis_angle(right, jump + pitch);
     let mut shift = scale(front, -0.07 * long * kick);
     let change = s.change(t);
     if let Some(u) = change {
@@ -1358,7 +1458,11 @@ fn aim(
         shift = add(shift, scale(see(by), long * w));
     }
     let dir = |v: V3| q_rot(turn, see(v));
-    let held = add(add(mid, scale(see(table.right.at), long)), shift);
+    let rest_at = match pitch == 0.0 {
+        true => see(table.right.at),
+        false => q_rot(q_axis_angle(right, pitch), see(table.right.at)),
+    };
+    let held = add(add(mid, scale(rest_at, long)), shift);
     let (way, up) = (norm(dir(table.way)), norm(dir(table.up)));
     // On its way from the body it goes out first, then round to where it is held.
     let drawn = |k: usize, at: V3, (way, up): (V3, V3)| -> (V3, V3, V3, Q) {
@@ -1538,6 +1642,24 @@ fn shoulders(m: &Measured, world: &[M4]) -> (V3, f64) {
     (mid, reach(&m.arms[0]).min(reach(&m.arms[1])))
 }
 
+/// Where a hand is, as a goal for it to stay there.
+fn goal_of(m: &Measured, g: &Grasp, world: &[M4]) -> Goal {
+    let rest = |i: usize, p: V3| m_point(&m_inverse(&m.rest[i]).unwrap_or(M_ID), p);
+    let on = |i: usize, p: V3| m_point(&world[i], rest(i, p));
+    let last = g.hand.or(g.lower).unwrap_or(g.upper);
+    let back = m_inverse(&m.rest[last]).unwrap_or(M_ID);
+    let (top, mid) = (on(g.upper, g.top), on(g.lower.unwrap_or(g.upper), g.mid));
+    let at = on(last, g.tip);
+    // The elbow stays on its side of the line from shoulder to hand.
+    let half = scale(add(top, at), 0.5);
+    let out = add(sub(mid, half), [0.0, -0.02 * len(sub(at, top)), 0.0]);
+    Goal {
+        at,
+        turn: m_decompose(&m_mul(&world[last], &back)).1,
+        elbow: norm(out),
+    }
+}
+
 /// From shoulder to shoulder.
 fn wide(m: &Measured) -> f64 {
     len(sub(m.arms[0].top, m.arms[1].top))
@@ -1549,6 +1671,7 @@ fn arms(
     m: &Measured,
     (t, faces): (f64, f64),
     all: &[(&Carried, f64)],
+    opens: &[Option<(f64, Goal)>; 2],
 ) {
     if all.is_empty() {
         return;
@@ -1584,6 +1707,15 @@ fn arms(
                 elbow: norm(lerp(g.elbow, h.elbow, x)),
             }));
         }
+        // A hand at a door is where the door wants it.
+        let goal = match (goal, &opens[k]) {
+            (Some(g), Some((w, o))) => Some(Goal {
+                at: lerp(g.at, o.at, *w),
+                turn: q_lerp(g.turn, o.turn, *w),
+                elbow: norm(lerp(g.elbow, o.elbow, *w)),
+            }),
+            (g, _) => g,
+        };
         if let Some(goal) = goal {
             whole[k] = so_far.min(1.0) * (1.0 - taken);
             arm(nodes, local, m, g, &goal, whole[k]);

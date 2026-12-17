@@ -444,6 +444,17 @@ masa: ölçekle 1 1.15, 3..4, sek, menteşe=alt
 
   Tabanca ve tüfek duvara, sandığa, kapıya girmez: namlu değmeden hemen önce kendiliğinden göğse çekilir, önü açılınca yine nişan alır. Başka figürler ve zemin sayılmaz; yerinde adım atan döngülerde de bakılmaz, çünkü orada karakteri oyun taşır. Ne olursa olsun nişanda kalsın istersen `sabit` (`fixed`) yaz: `duruş tüfek tufek, sabit`. Ölenin düşen silahı da nesnenin içine değil yanına düşer.
 
+  Elde silah varken `aç kapi` ve `kapat kapi` boş elle yapılır: öbür el silahı göğse çeker (kılıcı yana indirir), kapı açılınca yine nişan alır. Merdivende ve rampada namlu eğime göre yukarı ya da aşağı bakar, düzlükte doğrulur:
+
+  ```
+  klip baskın
+  govde: duruş tüfek tufek
+  govde: aç kapi, 0..1.5
+  govde: yürü yol (0,0,0) (0.5,0.22,0) (2.1,0.25,0) (3.9,0.25,1.08) (4.8,0.25,1.08), 1.5..6.6, basamak=0.18, devam
+  ```
+
+  Örnek: `examples/baskin.kimilti`, `examples/baskin.gif`.
+
   Süre yazılırsa duruşlar birbirine yumuşakça geçer: `adam: duruş tüfek tufek, hazır, 0..0.4` ve altına `adam: duruş tüfek tufek, 0.4..`. Silah klip boyunca eldedir. `ateş 3` silahı her atışta geri teptirir. `savur`, `vur` gibi hareketler kolları kendi süresince alır, sonra duruş geri gelir. Aynı nesne için ayrıca `tut` yazılmaz.
 
   Böyle bir klipten `yön`, `dönüş` ve `geçiş` ile yapılan klipler de silahı tutar. Örnek: `examples/silahli.kimilti`, `examples/silahli.gif`.

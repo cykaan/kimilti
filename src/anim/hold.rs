@@ -133,6 +133,27 @@ fn doing(a: &Act) -> Option<Doing> {
     }
 }
 
+/// The hand (0: the left) that has no weapon in it, for a figure that holds one (`duruş tüfek`).
+fn free_hand(script: &Script, m: &Motion, a: &Act) -> Option<usize> {
+    use crate::face::Doing::{Draw, Keep};
+    let same = |o: &Motion, called: &Option<String>| {
+        let mine = a.limbs.called.as_ref();
+        o.node == m.node || mine.is_some_and(|n| called.as_ref() == Some(n) || o.node == *n)
+    };
+    let mut all = script.motions.iter().filter_map(|o| {
+        let Kind::Face(f) = &o.kind else { return None };
+        let crate::face::FaceDoing::Stance(s) = &f.doing else {
+            return None;
+        };
+        let held = matches!(s.doing, Keep | Draw) && s.kind <= 2 && !s.things.is_empty();
+        // What is drawn stays in hand; a duruş line lasts as long as it says.
+        let until = o.end.filter(|_| s.doing == Keep).unwrap_or(f64::MAX);
+        let now = o.start <= m.start + 1e-6 && m.start < until;
+        (held && now && same(o, &f.limbs.called)).then_some(usize::from(f.side == Some(0)))
+    });
+    all.next_back()
+}
+
 fn smooth(t: f64, a: f64, b: f64) -> f64 {
     let x = ((t - a) / (b - a).max(1e-9)).clamp(0.0, 1.0);
     x * x * (3.0 - 2.0 * x)
@@ -337,6 +358,20 @@ impl Hold {
     fn thick(&self) -> f64 {
         let r = self.real.into_iter().fold(f64::MAX, f64::min);
         ((r / (self.who.leg * self.unit) - 0.025) / 0.06).clamp(0.0, 1.0)
+    }
+
+    /// A door, lid or lever rather than something to carry.
+    pub(super) fn swings(&self) -> bool {
+        self.swing.is_some()
+    }
+
+    /// How much an arm of a figure is busy with a door at `t` (0..1).
+    pub(super) fn opens(&self, body: usize, arm: usize, t: f64) -> f64 {
+        let hand = self.hands.iter().any(|h| h.k == arm);
+        match self.body == body && self.swing.is_some() && hand && self.start <= t {
+            true => self.weight(t),
+            false => 0.0,
+        }
     }
 
     /// How much a hand is on the thing rather than where the figure's move has it.
@@ -578,7 +613,8 @@ impl Plan {
                 done.map_err(|e| format!("line {}: {e}", m.line))?;
                 continue;
             }
-            self.add_hold(glb, (m, a, what), body, zup, warnings)
+            let hand = free_hand(script, m, a);
+            self.add_hold(glb, (m, a, what), (body, hand), zup, warnings)
                 .map_err(|e| format!("line {}: {e}", m.line))?;
         }
         for h in &self.holds {
@@ -602,7 +638,7 @@ impl Plan {
         &mut self,
         glb: &Glb,
         (m, a, what): (&Motion, &Act, Doing),
-        body: usize,
+        (body, hand): (usize, Option<usize>),
         zup: bool,
         warnings: &mut Vec<String>,
     ) -> Result<(), String> {
@@ -636,7 +672,7 @@ impl Plan {
                 glb,
                 a,
                 (body, object, &size),
-                (start, end),
+                (start, end, hand),
                 zup,
                 (m.line, warnings),
             )?;

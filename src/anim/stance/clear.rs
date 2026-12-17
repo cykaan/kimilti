@@ -161,7 +161,12 @@ impl Carried {
         let up = scale(norm(m_dir(&now, gun.up)), 0.7 * gun.wide);
         // A little further than it goes, and from the body on: not from behind a thin wall.
         let tip = add(grip, scale(way, gun.ahead + 0.04 * long));
+        // The barrel lies above the hand.
+        let end = m_point(&now, gun.end);
+        let end = add(end, scale(q_rot(faces, m.front), 0.05 * long));
+        let rear = sub(end, scale(way, 0.8 * gun.ahead));
         !walls.between(mid, grip)
+            && !walls.between(rear, add(end, scale(way, 0.04 * long)))
             && !walls.between(grip, tip)
             && !walls.between(sub(grip, up), sub(tip, up))
     }
@@ -176,7 +181,14 @@ impl Carried {
         faces: &[f64],
     ) {
         self.near = Vec::new();
-        if self.kind > 1 || self.through || self.worn_only || walls.none() {
+        let at_door = self.lone.iter().any(|l| l.1 > 0.0);
+        // A blade may touch what it likes, but not the door it is taken through.
+        if self.kind > 3
+            || self.kind > 1 && !at_door
+            || self.through
+            || self.worn_only
+            || walls.none()
+        {
             return;
         }
         let step = |k: usize| k as f64 / STEPS as f64;
@@ -209,8 +221,10 @@ impl Carried {
                 if fits(now) {
                     continue;
                 }
-                let least = (1..=STEPS).rev().take_while(|k| fits(step(*k))).last();
-                let least = step(least.unwrap_or(STEPS));
+                // At a door it comes closer still.
+                let most = if at_door { 2 * STEPS } else { STEPS };
+                let least = (1..=most).rev().take_while(|k| fits(step(*k))).last();
+                let least = step(least.unwrap_or(most));
                 if least > need[k] {
                     (need[k], more) = (least, true);
                 }
@@ -233,13 +247,18 @@ impl Carried {
 
     /// How far it is drawn in at `t`, for something in its way.
     pub(super) fn drawn_in(&self, t: f64) -> f64 {
-        let k = self.near.partition_point(|n| n.0 <= t);
-        match (k.checked_sub(1).map(|i| self.near[i]), self.near.get(k)) {
-            (Some(a), Some(b)) => a.1 + (b.1 - a.1) * (t - a.0) / (b.0 - a.0).max(1e-9),
-            (Some(a), None) => a.1,
-            (None, Some(b)) => b.1,
-            _ => 0.0,
-        }
+        at(&self.near, t).max(at(&self.lone, t))
+    }
+}
+
+/// Between the values told for some moments; 0 when there are none.
+pub(super) fn at(all: &[(f64, f64)], t: f64) -> f64 {
+    let k = all.partition_point(|n| n.0 <= t);
+    match (k.checked_sub(1).map(|i| all[i]), all.get(k)) {
+        (Some(a), Some(b)) => a.1 + (b.1 - a.1) * (t - a.0) / (b.0 - a.0).max(1e-9),
+        (Some(a), None) => a.1,
+        (None, Some(b)) => b.1,
+        _ => 0.0,
     }
 }
 
