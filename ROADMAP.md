@@ -33,6 +33,7 @@
 - [x] `kimilti convert karakter.fbx -o karakter.glb`: hareket eklemeden çevirir
 - [x] Mixamo karakterleri: `.fbx` model, kaplamaları ve kemikleriyle `.glb` olur
 - [x] Mixamo: `.fbx` dosyasındaki animasyon doğrudan oynar (`oyna "dans.fbx"`)
+- [x] Dört ayaklılarda animasyon taşıma: geyiğin koşusu ata, kurdun uluması köpeğe; bacak kemikleri ayrı olsa da
 - [x] Animasyon taşıma: `oyna "dans.glb"` ile başka modelin animasyonunu oynama
 - [x] Sıkıştırılmış modeller: meshopt ve küçültülmüş sayılar (`KHR_mesh_quantization`) okunurken açılır
 - [x] Gerçek renkli önizleme: kaplamalar, yumuşak gölge, pürüzsüz kenarlar, resme göre seçilen 255 renk

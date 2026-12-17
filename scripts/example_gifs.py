@@ -105,6 +105,9 @@ MANY = {
     "sarkan": (3, 266, 48, [
         ("+koş", "koş", "yakin"), ("dön", "dönüş", "yakin"),
         ("+flama", "rüzgar=(2.6,0,0)", "flama")]),
+    "suru": (3, 266, 0, [
+        ("+koş", 'oyna "kurt.glb" "koş", yerinde', "capraz"),
+        ("+şahlan", 'oyna ... "şahlan"', "capraz"), ("ye", 'oyna ... "ye"', "capraz")]),
     "tasima": (3, 266, 0, [
         ("kutu_taşı", "tut, yürü, bırak", "capraz"), ("kılıç", "tut, savur, bırak", "capraz"),
         ("top_at", "tut, fırlat", "capraz")]),
