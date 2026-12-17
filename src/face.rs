@@ -31,9 +31,22 @@ pub enum FaceDoing {
     Stance(Stance),
 }
 
+/// What a line has a weapon do.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub enum Doing {
+    /// Stays in the hands.
+    Keep,
+    /// Stays on the body.
+    Wear,
+    Draw,
+    Stow,
+    Reload,
+}
+
 /// A weapon kept in hand while the rest of the figure does what it does.
 #[derive(Debug, Clone, PartialEq)]
 pub struct Stance {
+    pub doing: Doing,
     /// Which one, in `STANCES`.
     pub kind: usize,
     /// Lowered, not yet aimed or raised.
@@ -42,6 +55,17 @@ pub struct Stance {
     pub things: Vec<String>,
     /// Where the weapon is held, as it stands in the scene (file axes).
     pub grip: Option<V3>,
+}
+
+impl Stance {
+    /// How long it takes, for one that comes to an end.
+    pub fn seconds(&self) -> Option<f64> {
+        match self.doing {
+            Doing::Keep | Doing::Wear => None,
+            Doing::Draw | Doing::Stow => Some([0.6, 1.0, 0.8, 1.0, 1.0][self.kind]),
+            Doing::Reload => Some(1.9),
+        }
+    }
 }
 
 pub const STANCES: [&[&str]; 5] = [
@@ -299,7 +323,28 @@ pub fn parse(verb: &str, args: &[String], whole: &str) -> Option<Result<Face, St
             };
             face(FaceDoing::Watch(at), None)
         }
-        "durus" | "stance" => {
+        "doldur" | "reload" => match args {
+            [] | [_] => face(
+                FaceDoing::Stance(Stance {
+                    doing: Doing::Reload,
+                    kind: 0,
+                    ready: false,
+                    things: args.iter().map(|a| a.trim_matches('"').into()).collect(),
+                    grip: None,
+                }),
+                None,
+            ),
+            _ => Err(format!(
+                "{verb} takes nothing, or the magazine: {verb} sarjor"
+            )),
+        },
+        "durus" | "stance" | "kusan" | "wear" | "silah-cek" | "draw" | "kilifla" | "holster" => {
+            let doing = match name.as_str() {
+                "durus" | "stance" => Doing::Keep,
+                "kusan" | "wear" => Doing::Wear,
+                "silah-cek" | "draw" => Doing::Draw,
+                _ => Doing::Stow,
+            };
             let kind = args.first().map(|a| fold(a));
             let kind = STANCES
                 .iter()
@@ -309,10 +354,12 @@ pub fn parse(verb: &str, args: &[String], whole: &str) -> Option<Result<Face, St
                 .skip(1)
                 .map(|a| a.trim_matches('"').into())
                 .collect();
-            let most = [1, 1, 1, 2, 0];
+            let most = [2, 2, 1, 2, 0];
             match kind {
+                Some(_) if doing != Doing::Keep && things.is_empty() => Err(format!("{verb} needs the name of the weapon: {verb} tabanca silah")),
                 Some(k) if things.len() <= most[k] => face(
                     FaceDoing::Stance(Stance {
+                        doing,
                         kind: k,
                         ready: false,
                         things,

@@ -2441,6 +2441,7 @@ pub(crate) fn join_figures(sc: &mut Script) -> Result<(), String> {
                 crate::face::FaceDoing::Talk(s) if !s.is_empty() => {
                     Some((false, crate::face::speech(s).last().map_or(0.0, |k| k.0)))
                 }
+                crate::face::FaceDoing::Stance(s) => s.seconds().map(|s| (false, s)),
                 _ => None,
             },
             _ => None,

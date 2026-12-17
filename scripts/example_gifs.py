@@ -98,6 +98,10 @@ MANY = {
         ("+yürü", "yürü", "yan"), ("+tırıs", "tırıs", "yan"), ("+koş", "koş", "yan"),
         ("+saldır", "saldır", "yan"), ("+şahlan", "şahlan", "yan"), ("+atla", "atla", "yan"),
         ("+ye", "ye", "yan"), ("+ulu", "ulu", "yan"), ("öl", "öl", "yan")]),
+    "kusam": (3, 266, 0, [
+        ("silah_değiştir", "kılıfla tüfek; silah-çek tabanca", "önden"),
+        ("şarjör_değiştir", "duruş tüfek; doldur", "önden"),
+        ("kılıç_kalkan_çek", "silah-çek kılıç-kalkan", "önden")]),
     "macera": (4, 200, 44, [
         ("+nişan_al", "nişan-al", "capraz"), ("+ateş", "ateş", "capraz"),
         ("+gerile", "gerile", "capraz"), ("+yanla", "yanla", "capraz"),
