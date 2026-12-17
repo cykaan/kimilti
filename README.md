@@ -94,6 +94,8 @@ Measured on 14 December 2026, release build, one 2.3 GHz cloud CPU core:
 - **Weapons.** A sword in the hand reaches whoever it is for and stops at a shield or another blade
   (`savur eda, savun`, `sapla eda`). `ok-at ok eda` takes an arrow from the quiver, draws the bow, string
   and all, and the arrow sticks where it hits.
+- **Riding.** `bin at` (`mount-up`) gets on a horse, `in at` off it. The rider goes where the horse goes,
+  and can slash, shoot and block from the saddle, or be knocked out of it.
 - **Facts for the engine.** Each animation carries `extras.kimilti`: whether it loops, how fast its
   feet go (m/s), which way it faces, how long a step takes, how high it sits.
 - **Characters you already have.** One piece with a skeleton, from Mixamo or anywhere else:
@@ -135,6 +137,8 @@ Measured on 14 December 2026, release build, one 2.3 GHz cloud CPU core:
 ![Sword against shield, sword against sword, a cut ducked under](examples/kilic.gif)
 
 ![An archer draws and shoots; the arrow sticks in a shield](examples/okcu.gif)
+
+![Getting on a horse and off, a cut at full gallop, a fall](examples/binici.gif)
 
 ![Strafes, shoots, climbs a ladder and walks along the top of the wall](examples/macera_tirman.gif)
 

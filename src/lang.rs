@@ -808,7 +808,9 @@ fn parse_motion(
             // A thing to do it with: `tut kutu`, `fırlat top (3,0,0)`.
             let takes = match crate::act::ACTIONS[action].names[0] {
                 "tut" | "birak" | "ac" | "kapat" | "as" | "cik" if !beasts_only => Some(false),
-                "asil" | "asili" | "in" | "el-sik" | "cak" | "kaldir" if !beasts_only => {
+                "asil" | "asili" | "in" | "el-sik" | "cak" | "kaldir" | "bin" | "attan-in"
+                    if !beasts_only =>
+                {
                     Some(false)
                 }
                 "firlat" | "tirman" | "yanla" | "asili-yanla" if !beasts_only => Some(true),
@@ -1260,6 +1262,9 @@ fn act_option(kind: &mut Kind, key: &str, val: Option<&str>) -> Result<bool, Str
             let Some(i) = does else { return Ok(false) };
             a.answer = Some(Some(i));
         }
+        ("ustunde" | "mounted" | "riding", None) if verb == "bin" => {
+            a.action = crate::act::find("binili").expect("in the table");
+        }
         ("asili" | "hanging", None) if verb == "cik" => a.hung = true,
         ("dongu" | "loop", None) if verb == "asil" => {
             a.action = crate::act::find("asili").expect("in the table");
@@ -1585,6 +1590,55 @@ pub fn parse_with(src: &str, song: Option<Tempo>) -> Result<Script, String> {
 /// Added to the line of a move for what the other figure does in it.
 pub(crate) const PARTNER: usize = 1 << 28;
 
+/// The line that put a figure in a saddle, if it still sits there.
+pub(crate) fn riding<'a>(motions: &'a [Motion], node: &str, t: f64) -> Option<&'a Motion> {
+    use crate::act::ACTIONS;
+    let name = |m: &Motion| match &m.kind {
+        Kind::Act(a) if !a.beasts_only => ACTIONS[a.action].names[0],
+        _ => "",
+    };
+    let all = motions
+        .iter()
+        .filter(|m| m.node == node && m.start <= t + 1e-9);
+    let all = all.filter(|m| ["bin", "binili", "attan-in", "ol"].contains(&name(m)));
+    let last = all.max_by(|a, b| a.start.total_cmp(&b.start))?;
+    ["bin", "binili"].contains(&name(last)).then_some(last)
+}
+
+/// `in at` gets off it, and what is done in the saddle can be done there.
+fn mind_the_saddle(motions: &mut [Motion], four: &[String]) -> Result<(), String> {
+    use crate::act::{find, ACTIONS};
+    for m in motions.iter_mut() {
+        if let Kind::Act(a) = &mut m.kind {
+            let animal = a.object.as_ref().is_some_and(|o| four.contains(o));
+            if animal && !a.beasts_only && ACTIONS[a.action].names[0] == "in" {
+                a.action = find("attan-in").expect("in the table");
+                a.verb = "attan-in".into();
+            }
+        }
+    }
+    for m in motions.iter() {
+        let Some(on) = riding(motions, &m.node, m.start) else {
+            continue;
+        };
+        let what = match &m.kind {
+            _ if std::ptr::eq(on, m) => continue,
+            Kind::Walk(_) => "yürü/koş",
+            Kind::Act(a) if a.held || ACTIONS[a.action].from_a_saddle() => continue,
+            Kind::Act(a) if ACTIONS[a.action].rides() => continue,
+            Kind::Act(a) => ACTIONS[a.action].names[0],
+            _ => continue,
+        };
+        let Kind::Act(on) = &on.kind else { continue };
+        let on = on.object.as_deref().unwrap_or("at");
+        return Err(format!(
+            "line {}: '{}' sits on '{on}' and cannot {what} there; write what '{on}' does, or have it get off first: in {on}",
+            m.line, m.node
+        ));
+    }
+    Ok(())
+}
+
 /// What can be done about a blow.
 const ANSWERS: [&str; 6] = ["sarsil", "sendele", "ol", "savun", "siyril", "comel"];
 
@@ -1705,9 +1759,17 @@ fn answer_blows(
             "yere-ser" => "ol",
             _ => "sarsil",
         };
-        let Some(does) = a.answer.unwrap_or(find(usual)) else {
+        let Some(mut does) = a.answer.unwrap_or(find(usual)) else {
             continue;
         };
+        if riding(motions, &other, m.start).is_some() {
+            // As much of it as can be done sitting there.
+            does = match ACTIONS[does].names[0] {
+                "sendele" => find("sarsil").expect("in the table"),
+                "comel" => find("siyril").expect("in the table"),
+                _ => does,
+            };
+        }
         // Whoever sees it coming is ready by then.
         let early = match ACTIONS[does].names[0] {
             "savun" => 0.26,
@@ -1724,7 +1786,7 @@ fn answer_blows(
         let mut dir = None;
         if let Some(k) = before {
             if let Kind::Act(o) = &motions[k].kind {
-                if ACTIONS[o.action].stays() {
+                if ACTIONS[o.action].stays() && !ACTIONS[o.action].rides() {
                     return Err(at(format!(
                         "'{other}' is not on its feet any more; have it stand up first (doğrul, kalk, or kaldır {other})"
                     )));
@@ -1791,8 +1853,10 @@ pub(crate) fn join_figures(sc: &mut Script) -> Result<(), String> {
         .filter(|f| f.2.four)
         .map(|f| f.1.clone())
         .collect();
+    mind_the_saddle(&mut sc.motions, &four)?;
     bring_partners(&mut sc.motions, sc.duration, &four)?;
     for (_, c) in &mut sc.clips {
+        mind_the_saddle(&mut c.motions, &four)?;
         bring_partners(&mut c.motions, c.duration, &four)?;
     }
     up_from_the_ground(&mut sc.motions);

@@ -106,6 +106,8 @@ masa: ölçekle 1 1.15, 3..4, sek, menteşe=alt
   | `yere-ser eda` | `takedown eda` | omuzlarından tutup sırtüstü yere yatırır | 1.5 s |
   | `sapla eda` | `stab eda` | elindeki kılıcı düz ileri saplar | 0.8 s |
   | `ok-at ok eda` | `shoot-arrow ok eda` | sırtından ok alır, yayı gerer, atar | 2.4 s |
+  | `bin at` | `mount-up at` | dört ayaklı bir figürün sırtına çıkar, orada kalır | 2.4 s |
+  | `in at` | `let-go at` | sırtından iner | 2 s |
   | `sendele` | `stagger` | dengesini kaybedip geri geri adımlar | adım adım |
   | `sıyrıl` | `evade` | geriye yaslanıp vuruştan kaçar | 0.8 s |
   | `fırlat top (4,0,0)` | `throw top (4,0,0)` | elindekini fırlatır, nesne oraya düşer | 0.9 s + uçuş |
@@ -245,6 +247,19 @@ masa: ölçekle 1 1.15, 3..4, sek, menteşe=alt
   Ok bir figüre (`ok-at ok eda`) ya da bir noktaya (`ok-at ok (8,0,1)`) gider, değdiği yere saplanıp onunla birlikte hareket eder. Kalkana da saplanır; kaçılırsa geçip yere düşer. Her atış için ayrı ok gerekir. Havada hep 0.3 saniye kalır.
 
   Örnek: `examples/kilic.kimilti`, `examples/kilic.gif`, `examples/okcu.kimilti`, `examples/okcu.gif`.
+
+  At üstünde: binici at nereye giderse onunla gider, dörtnalda öne eğilir. Atın hareketini kendi satırına, binicininkini kendi satırına yaz:
+
+  ```text
+  at: koş (9,0,0), 0..2
+  govde: bin at, üstünde
+  govde: tut kilic, elde
+  govde: savur govde2, 0.5..1.4
+  ```
+
+  `bin at, üstünde` klibe atın üstünde başlar; `üstünde` yazmazsan figür yanından biner. Binmek için atın sırtının ortasında, yanında dursun (gövdesine 15-90 cm); uzaksa program ne kadar olduğunu söyler. Binip inerken at dursun (`at: bekle`). Eyer üstünde `savur`, `sapla`, `ok-at`, `vur`, `savun` ve öbür üst gövde hareketleri çalışır; gövdesini hedefe döndürür. `öl` attan düşürür, ardından `doğrul, ..., devam` yazılabilir. `in at, ..., devam` sonrasında yürüyüp gidebilir.
+
+  Örnek: `examples/binici.kimilti`, `examples/binici.gif`.
 
   `nişan-al`, `ateş`, `kucakla`, `iç`, `otur`, `savun` ve `çömel` daha uzun bir aralık alınca ağır çekime girmez, duruşu o kadar uzun tutar: `nişan-al, 0..5`. `ateş, 0..3` üç saniye boyunca nişan alıp sonunda ateş eder.
 
