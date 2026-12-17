@@ -452,6 +452,9 @@ impl Plan {
                     done: start,
                     let_go: (start, start),
                 }),
+                upright: false,
+                shield: false,
+                wrists: Vec::new(),
             });
         }
         let mut swing = Swing {
@@ -525,6 +528,9 @@ impl Plan {
             end: None,
             meet: None,
             swing: Some(swing),
+            upright: false,
+            shield: false,
+            wrists: Vec::new(),
         });
         Ok(())
     }

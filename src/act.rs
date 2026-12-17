@@ -42,6 +42,9 @@ const LOOK: usize = 19;
 const GRIP: usize = 20;
 const N: usize = 21;
 
+/// How long an arrow is in the air, however far it goes, in seconds.
+pub const ARROW: f64 = 0.3;
+
 type Key = (f64, &'static [(usize, f64)]);
 
 pub struct Action {
@@ -279,6 +282,150 @@ pub const ACTIONS: &[Action] = &[
                 ],
             ),
             (0.75, &[]),
+            (1.0, &[]),
+        ],
+        ..STILL
+    },
+    Action {
+        // What `savun` is with a shield on the left arm.
+        names: &["kalkanla-savun", "shield-block"],
+        seconds: 1.0,
+        held: Some((0.18, 0.75)),
+        keys: &[
+            (
+                0.18,
+                &[
+                    (DROP, 0.16),
+                    (LEAN, 10.0),
+                    (NOD, 4.0),
+                    (TURN, -22.0),
+                    (LOOK, 18.0),
+                    (l(SWING), 42.0),
+                    (l(OUT), -14.0),
+                    (l(ELBOW), 82.0),
+                    (r(SWING), -18.0),
+                    (r(SIDE), 14.0),
+                    (r(ELBOW), 62.0),
+                ],
+            ),
+            (0.75, &[]),
+            (1.0, &[]),
+        ],
+        ..STILL
+    },
+    Action {
+        // What `savun` is with a blade in the hand: held up across.
+        names: &["kilicla-savun", "parry"],
+        seconds: 1.0,
+        held: Some((0.18, 0.75)),
+        keys: &[
+            (
+                0.18,
+                &[
+                    (DROP, 0.1),
+                    (LEAN, -4.0),
+                    (TURN, 14.0),
+                    (LOOK, -12.0),
+                    (r(SWING), 70.0),
+                    (r(OUT), -22.0),
+                    (r(ELBOW), 52.0),
+                    (l(SWING), -15.0),
+                    (l(SIDE), 22.0),
+                    (l(ELBOW), 40.0),
+                ],
+            ),
+            (0.75, &[]),
+            (1.0, &[]),
+        ],
+        ..STILL
+    },
+    Action {
+        // A thrust with whatever is in the hand.
+        names: &["sapla", "stab", "thrust"],
+        seconds: 0.8,
+        hits: Some(0.46),
+        keys: &[
+            (
+                0.26,
+                &[
+                    (DROP, 0.08),
+                    (FWD, -0.05),
+                    (TURN, -28.0),
+                    (LOOK, 25.0),
+                    (r(SWING), -18.0),
+                    (r(ELBOW), 92.0),
+                    (l(SWING), 45.0),
+                    (l(ELBOW), 45.0),
+                ],
+            ),
+            (0.36, &[(R_FOOT, 0.2), (R_FOOT + 1, 0.1)]),
+            (
+                0.46,
+                &[
+                    (DROP, 0.16),
+                    (FWD, 0.22),
+                    (LEAN, 12.0),
+                    (TURN, 28.0),
+                    (LOOK, -25.0),
+                    (R_FOOT, 0.42),
+                    (R_FOOT + 1, 0.0),
+                    (r(SWING), 82.0),
+                    (r(ELBOW), 6.0),
+                    (l(SWING), -20.0),
+                    (l(ELBOW), 30.0),
+                ],
+            ),
+            (0.58, &[]),
+            (
+                0.8,
+                &[
+                    (DROP, 0.06),
+                    (FWD, 0.05),
+                    (LEAN, 3.0),
+                    (TURN, 0.0),
+                    (LOOK, 0.0),
+                    (R_FOOT, 0.16),
+                    (R_FOOT + 1, 0.08),
+                    (r(SWING), 10.0),
+                    (r(ELBOW), 60.0),
+                    (l(SWING), 0.0),
+                ],
+            ),
+            (1.0, &[]),
+        ],
+        ..STILL
+    },
+    Action {
+        // An arrow out of the quiver, on the string and away (hands: see `anim::hold::bow`).
+        names: &["ok-at", "shoot-arrow", "loose"],
+        seconds: 2.4,
+        hits: Some(0.7),
+        keys: &[
+            (0.12, &[(NOD, 2.0), (TURN, 8.0), (LOOK, -6.0)]),
+            (0.24, &[(L_FOOT, 0.14), (L_FOOT + 1, 0.08)]),
+            (
+                0.36,
+                &[
+                    (DROP, 0.05),
+                    (TURN, -40.0),
+                    (LOOK, 36.0),
+                    (L_FOOT, 0.26),
+                    (L_FOOT + 1, 0.0),
+                ],
+            ),
+            (0.58, &[(TURN, -52.0), (LOOK, 47.0), (LEAN, -2.0)]),
+            (0.7, &[]),
+            (0.76, &[(LEAN, -4.0)]),
+            (
+                0.9,
+                &[
+                    (DROP, 0.03),
+                    (TURN, -12.0),
+                    (LOOK, 10.0),
+                    (L_FOOT, 0.1),
+                    (L_FOOT + 1, 0.07),
+                ],
+            ),
             (1.0, &[]),
         ],
         ..STILL
@@ -1919,6 +2066,8 @@ pub(crate) struct Performer {
     pub aside: Option<Aside>,
     /// How much further and higher than made its kick goes.
     pub kick: (f64, f64),
+    /// How much of its way ahead it goes.
+    pub lunge: f64,
 }
 
 /// A step away from its spot and back to it: where to, and the parts of the move it takes.
@@ -2181,6 +2330,7 @@ impl Performer {
             p[foot] *= self.kick.0;
             p[foot + 1] *= self.kick.1;
         }
+        p[FWD] *= self.lunge;
         // Step by step: one table per stride, getting in and out of it from standing.
         let mut strides = u.clamp(0.0, 1.0) * self.strides;
         if self.pole.is_some_and(|p| p.down) {

@@ -8,9 +8,11 @@
 
 use super::*;
 
+mod bow;
 mod meet;
 mod strike;
 mod swing;
+pub(super) use bow::{Cord, Shot};
 use meet::Meet;
 use swing::Swing;
 
@@ -39,6 +41,24 @@ pub(super) struct Hold {
     swing: Option<Swing>,
     /// No thing at all but another figure's hand.
     meet: Option<Meet>,
+    /// Turned as the body is, not as the hand; and one to hide behind.
+    upright: bool,
+    shield: bool,
+    /// Moments the wrist turns it some way.
+    wrists: Vec<Wrist>,
+}
+
+/// A long thing in one hand pointing some way for a while, whatever the arm does.
+#[derive(Debug)]
+struct Wrist {
+    on: (f64, f64),
+    off: (f64, f64),
+    /// When its way was told.
+    then: f64,
+    /// From the grip to its far end as it sees itself; which way that is to point, for a body
+    /// at rest.
+    own: V3,
+    way: V3,
 }
 
 #[derive(Debug)]
@@ -84,9 +104,13 @@ enum Doing {
     Close,
     Meet,
     Strike,
+    Shoot,
 }
 
 fn doing(a: &Act) -> Option<Doing> {
+    if ACTIONS[a.action].names[0] == "sapla" {
+        return Some(Doing::Strike); // with or without someone to stab
+    }
     a.object.as_ref().filter(|_| !ACTIONS[a.action].walls)?;
     match ACTIONS[a.action].names[0] {
         "tut" => Some(Doing::Take),
@@ -95,6 +119,7 @@ fn doing(a: &Act) -> Option<Doing> {
         "kapat" => Some(Doing::Close),
         "firlat" => Some(Doing::Throw),
         "el-sik" | "cak" | "kaldir" => Some(Doing::Meet),
+        "ok-at" => Some(Doing::Shoot),
         _ if ACTIONS[a.action].hits.is_some() => Some(Doing::Strike),
         _ => None,
     }
@@ -182,6 +207,12 @@ fn thing(glb: &Glb, nodes: &[Node], a: &Act) -> Result<(usize, Size), String> {
     Ok((i, s))
 }
 
+/// Something long for one hand: a sword, a stick.
+pub(super) fn is_blade(glb: &Glb, nodes: &[Node], a: &Act) -> Result<bool, String> {
+    let (_, s) = thing(glb, nodes, a)?;
+    Ok(s.long() && a.both != Some(true))
+}
+
 /// Bends the figure just as deep as its arms need for a thing: not at all for one on a table,
 /// down to its heels for one on the ground.
 pub(super) fn bend(
@@ -246,6 +277,30 @@ pub(super) fn bend(
 }
 
 impl Hold {
+    /// Hands that go somewhere with nothing in them.
+    fn empty(body: usize, who: Performer, hands: Vec<Hand>, on: (f64, f64)) -> Hold {
+        Hold {
+            body,
+            object: body,
+            who,
+            both: true,
+            mid: [0.0; 3],
+            hands,
+            start: on.0,
+            grab: on.1,
+            ready: on.1,
+            from: M_ID,
+            carry: M_ID,
+            taken: M_ID,
+            end: None,
+            swing: None,
+            meet: None,
+            upright: false,
+            shield: false,
+            wrists: Vec::new(),
+        }
+    }
+
     /// How much a hand is on the thing rather than where the figure's move has it.
     fn weight(&self, t: f64) -> f64 {
         let on = smooth(t, self.start, self.grab);
@@ -305,6 +360,9 @@ impl Plan {
 
     /// Where a held thing is in the scene, from the moment it is first taken.
     pub(super) fn held_at(&self, ni: usize, t: f64) -> Option<M4> {
+        if let Some(m) = self.arrow_at(ni, t).or_else(|| self.cord_at(ni, t)) {
+            return Some(m);
+        }
         let mut all = self
             .holds
             .iter()
@@ -344,7 +402,26 @@ impl Plan {
         if let Some((e, x)) = lower {
             m = mix(&m, &e.given, x, h.mid);
         }
-        Some(m_mul(&self.hand(h, t), &m))
+        let mut m = m_mul(&self.hand(h, t), &m);
+        let grip = h.hands[0].grip;
+        if h.upright {
+            let (_, q, s) = m_decompose(&m);
+            let body = m_mul(&self.swept(h.body, t), &rest_world(&self.nodes, ni));
+            let (_, stands, _) = m_decompose(&body);
+            let w = rise * (1.0 - lower.map_or(0.0, |(_, x)| x));
+            m = around(m_point(&m, grip), q_lerp(q, stands, w), s, grip);
+        }
+        for w in &h.wrists {
+            let x = smooth(t, w.on.0, w.on.1) * (1.0 - smooth(t, w.off.0, w.off.1));
+            if x > 0.0 {
+                let (_, q, s) = m_decompose(&m);
+                let now = norm(q_rot(q, mul(s, w.own)));
+                let front = norm(m_dir(&self.swept(h.body, w.then), w.way));
+                let to = q_norm(q_mul(turn_to(now, front), q));
+                m = around(m_point(&m, grip), q_lerp(q, to, x), s, grip);
+            }
+        }
+        Some(m)
     }
 
     /// The part a thing in one hand goes with.
@@ -356,6 +433,9 @@ impl Plan {
     /// Where a hand goes for its thing, in the scene.
     fn goal(&self, h: &Hold, hand: &Hand, t: f64) -> V3 {
         if let Some(m) = &h.meet {
+            if !m.path.is_empty() {
+                return bow::along(&m.path, t);
+            }
             return match m.struck {
                 Some((who, until)) => m_point(&self.swept(who, t.min(until)), hand.grip),
                 None => self.meeting(m, t),
@@ -447,11 +527,15 @@ impl Plan {
                     .map_err(|e| format!("line {}: {e}", m.line))?;
                 continue;
             }
-            if what == Doing::Strike {
+            if what == Doing::Strike || what == Doing::Shoot {
                 let line = m.line + PARTNER;
                 let other = script.motions.iter().find(|o| o.line == line);
-                self.add_strike(glb, (m, a), other, zup, warnings)
-                    .map_err(|e| format!("line {}: {e}", m.line))?;
+                let done = if what == Doing::Shoot {
+                    self.add_shot(glb, (m, a), other, zup, warnings)
+                } else {
+                    self.add_strike(glb, (m, a), other, zup, warnings)
+                };
+                done.map_err(|e| format!("line {}: {e}", m.line))?;
                 continue;
             }
             self.add_hold(glb, (m, a, what), body, zup, warnings)
@@ -464,6 +548,11 @@ impl Plan {
                 if !self.tracks.iter().any(|(k, _)| *k == i) {
                     self.tracks.push((i, Track::default()));
                 }
+            }
+        }
+        for i in self.bow_nodes() {
+            if !self.tracks.iter().any(|(k, _)| *k == i) {
+                self.tracks.push((i, Track::default()));
             }
         }
         Ok(())
@@ -529,6 +618,7 @@ impl Plan {
                 [start, part(TAKE.0), part(TAKE.1)]
             };
             self.take(glb, a, body, (object, &size), when, zup)?;
+            self.add_cords(glb, a, object)?;
             if !held {
                 self.check_reach(name, warnings, m.line);
             }
@@ -675,7 +765,20 @@ impl Plan {
                 let back = m_inverse(&rest_world(&self.nodes, object)).unwrap_or(M_ID);
                 grip = m_point(&back, to_file(p, zup));
             }
-            if size.long() {
+            if a.upright {
+                // Behind a shield, around a bow.
+                if a.shield && a.grip.is_none() {
+                    let back = [-turned[0], -turned[1], -turned[2], turned[3]];
+                    // Clear of the fingers, where there are any.
+                    let fingers = if floor_of(glb, body).is_some() {
+                        0.2 * leg
+                    } else {
+                        0.0
+                    };
+                    let d = scale(q_rot(back, front), -size.along(turned, front) - fingers);
+                    grip = std::array::from_fn(|i| size.mid[i] + d[i] / s[i]);
+                }
+            } else if size.long() {
                 // By the end nearer to the hand, pointing ahead and down.
                 let mut e = [0.0; 3];
                 e[along] = 1.0;
@@ -734,6 +837,9 @@ impl Plan {
             end: None,
             swing: None,
             meet: None,
+            upright: a.upright && !both,
+            shield: a.shield,
+            wrists: Vec::new(),
         });
         if !both && grab.is_finite() {
             let h = self.holds.last().expect("just added");
@@ -876,12 +982,12 @@ impl Plan {
     pub(super) fn landed(&self) -> f64 {
         let ends = self.holds.iter().filter_map(|h| h.end.as_ref());
         ends.filter_map(|e| Some(e.let_go + e.flight.as_ref()?.seconds))
-            .fold(0.0, f64::max)
+            .fold(self.shot_there(), f64::max)
     }
 
     /// Moments worth a key of their own.
     pub(super) fn held_times(&self) -> Vec<f64> {
-        let mut out = Vec::new();
+        let mut out = self.bow_times();
         for h in &self.holds {
             out.push(h.grab);
             out.extend(h.swing.as_ref().map(|s| s.done));

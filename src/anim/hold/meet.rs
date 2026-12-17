@@ -18,9 +18,23 @@ pub(super) struct Meet {
     pub(super) off: (f64, f64),
     /// Goes for a place on this body instead, and follows it until then.
     pub(super) struck: Option<(usize, f64)>,
+    /// Goes from place to place in the scene instead.
+    pub(super) path: Vec<(f64, V3)>,
 }
 
 impl Meet {
+    pub(super) fn new(who: (usize, usize), on: (f64, f64), off: (f64, f64)) -> Meet {
+        Meet {
+            ends: [(who.0, [0.0; 3]), (who.1, [0.0; 3])],
+            over: 0.0,
+            shake: (0.0, 1.0, on.0, off.1),
+            on,
+            off,
+            struck: None,
+            path: Vec::new(),
+        }
+    }
+
     pub(super) fn hold(&self, t: f64) -> f64 {
         smooth(t, self.on.0, self.on.1) * (1.0 - smooth(t, self.off.0, self.off.1))
     }
@@ -94,6 +108,7 @@ impl Plan {
             on: (part(0.0), part(0.24)),
             off: (part(0.8), part(0.97)),
             struck: None,
+            path: Vec::new(),
         };
         let apart = |p: &Plan, over: f64, t: f64| {
             let [a, b] = ends.map(|(i, s)| m_point(&p.swept(i, t), s));
@@ -137,21 +152,8 @@ impl Plan {
         }
         for (body, who, _, _, _, hands) in sides {
             self.holds.push(Hold {
-                body,
-                object: body,
-                who,
-                both: true,
-                mid: [0.0; 3],
-                hands,
-                start,
-                grab: meet.on.1,
-                ready: meet.on.1,
-                from: M_ID,
-                carry: M_ID,
-                taken: M_ID,
-                end: None,
-                swing: None,
                 meet: Some(meet.clone()),
+                ..Hold::empty(body, who, hands, (start, meet.on.1))
             });
         }
         Ok(())

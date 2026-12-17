@@ -278,6 +278,13 @@ pub struct Act {
     pub running: bool,
     /// What the one it lands on does about it (`vur eda, savun`); `Some(None)`: it misses.
     pub answer: Option<Option<usize>>,
+    /// Who an arrow is for (`ok-at ok eda`).
+    pub at: Option<String>,
+    /// Held as it stands, whatever the arm does (a bow, a torch), and held to hide behind.
+    pub upright: bool,
+    pub shield: bool,
+    /// The two halves of a bow's string.
+    pub string: Option<Vec<String>>,
     /// The two of them as the script calls them, and when it lands.
     pub(crate) names: Option<(String, String, f64)>,
     /// Hangs from the edge already.
@@ -290,6 +297,14 @@ pub struct Act {
 }
 
 impl Act {
+    /// Who or what it is aimed at.
+    pub(crate) fn target(&self) -> Option<&String> {
+        match crate::act::ACTIONS[self.action].names[0] {
+            "ok-at" => self.at.as_ref(),
+            _ => self.object.as_ref(),
+        }
+    }
+
     pub(crate) fn repeats(&self, m: &Motion) -> bool {
         m.repeat.is_some() || m.pingpong
     }
@@ -797,6 +812,7 @@ fn parse_motion(
                     Some(false)
                 }
                 "firlat" | "tirman" | "yanla" | "asili-yanla" if !beasts_only => Some(true),
+                "ok-at" if !beasts_only => Some(false),
                 _ if hits => Some(true),
                 _ => None,
             };
@@ -811,6 +827,14 @@ fn parse_motion(
                 }
                 _ => (None, args),
             };
+            let arrow = !beasts_only && crate::act::ACTIONS[action].names[0] == "ok-at";
+            let (at, args) = match args {
+                [name] if arrow && !is_vec(name) => {
+                    (Some(name.trim_matches('"').to_string()), &args[1..])
+                }
+                _ => (None, args),
+            };
+            let hits = hits && !arrow;
             // `yanla duvar`: along its edge, hanging from it.
             let action = match crate::act::ACTIONS[action].names[0] {
                 "yanla" if !beasts_only && object.is_some() => {
@@ -833,7 +857,9 @@ fn parse_motion(
                 },
                 _ => (None, args),
             };
-            let travels = travels || takes == Some(true) && object.is_some() && !steps && !hits;
+            let travels = travels
+                || arrow && at.is_none()
+                || takes == Some(true) && object.is_some() && !steps && !hits;
             let distance = match args {
                 [d] if steps => {
                     let d = num(d).map_err(|_| {
@@ -892,6 +918,10 @@ fn parse_motion(
                 drawer: false,
                 running: false,
                 answer: None,
+                at,
+                upright: false,
+                shield: false,
+                string: None,
                 names: None,
                 hung: false,
                 pole: None,
@@ -1207,12 +1237,23 @@ fn act_option(kind: &mut Kind, key: &str, val: Option<&str>) -> Result<bool, Str
         ("iterek" | "push" | "pushing", None) if ["ac", "kapat"].contains(&verb) => {
             a.pull = Some(false);
         }
+        ("dik" | "upright", None) if verb == "tut" => a.upright = true,
+        ("kalkan" | "shield", None) if verb == "tut" => {
+            (a.upright, a.shield, a.left, a.both) = (true, true, true, Some(false));
+        }
+        ("yay" | "bow", None) if verb == "tut" => {
+            (a.upright, a.left, a.both) = (true, true, Some(false));
+        }
+        ("kiris" | "string", Some(v)) if verb == "tut" => {
+            (a.upright, a.left, a.both) = (true, true, Some(false));
+            a.string = Some(pair("kiriş", v)?);
+        }
         ("iska" | "miss", None)
-            if a.object.is_some() && crate::act::ACTIONS[a.action].hits.is_some() =>
+            if a.target().is_some() && crate::act::ACTIONS[a.action].hits.is_some() =>
         {
             a.answer = Some(None);
         }
-        (k, None) if a.object.is_some() && crate::act::ACTIONS[a.action].hits.is_some() => {
+        (k, None) if a.target().is_some() && crate::act::ACTIONS[a.action].hits.is_some() => {
             let k = if k == "dodge" { "siyril" } else { k };
             let does =
                 crate::act::find(k).filter(|&i| ANSWERS.contains(&crate::act::ACTIONS[i].names[0]));
@@ -1618,7 +1659,7 @@ fn answer_blows(
 ) -> Result<(), String> {
     use crate::act::{find, ACTIONS};
     let blow = |m: &Motion| match &m.kind {
-        Kind::Act(a) if a.object.is_some() && !a.beasts_only => ACTIONS[a.action].hits,
+        Kind::Act(a) if a.target().is_some() && !a.beasts_only => ACTIONS[a.action].hits,
         _ => None,
     };
     let mut all: Vec<usize> = (0..motions.len())
@@ -1634,7 +1675,7 @@ fn answer_blows(
             continue; // seen to already
         }
         let at = |e: String| format!("line {}: {e}", m.line);
-        let other = a.object.clone().expect("checked");
+        let other = a.target().cloned().expect("checked");
         if other == m.node {
             return Err(at("it takes two figures".into()));
         }
@@ -1651,7 +1692,10 @@ fn answer_blows(
             _ => (ACTIONS[a.action].seconds, hit),
         };
         let end = end.unwrap_or(m.start + seconds);
-        let lands = m.start + (end - m.start) * hit;
+        let mut lands = m.start + (end - m.start) * hit;
+        if a.at.is_some() {
+            lands += crate::act::ARROW;
+        }
         motions[i].end = Some(end);
         if let Kind::Act(a) = &mut motions[i].kind {
             a.names = Some((m.node.clone(), other.clone(), lands));
@@ -1695,6 +1739,7 @@ fn answer_blows(
         }
         let mut b = a.clone();
         (b.object, b.limbs, b.dir, b.answer) = (None, Limbs::default(), dir, None);
+        (b.at, b.toss) = (None, None);
         (b.left, b.action, b.verb) = (false, does, ACTIONS[does].names[0].into());
         let natural = match ACTIONS[does].names[0] {
             "comel" => 0.9,

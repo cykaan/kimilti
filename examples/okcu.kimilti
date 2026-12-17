@@ -1,0 +1,47 @@
+zemin = box(9, 9, 0.1) | mat("zemin", color=(0.78, 0.78, 0.74)) | move(1, 0, -0.05)
+govde = box(0.26, 0.42, 0.66) | mat("yesil", color=(0.2, 0.55, 0.35)) | move(0, 0, 1.2)
+kafa = sphere(0.18) | mat("ten", color=(0.85, 0.68, 0.55)) | move(0, 0, 1.74)
+sol_uyluk = box(0.17, 0.17, 0.45) | mat("koyu", color=(0.2, 0.22, 0.26)) | move(0, 0.12, 0.645)
+sag_uyluk = box(0.17, 0.17, 0.45) | mat("koyu", color=(0.2, 0.22, 0.26)) | move(0, -0.12, 0.645)
+sol_baldir = box(0.15, 0.15, 0.42) | mat("gri", color=(0.6, 0.62, 0.66)) | move(0, 0.12, 0.21)
+sag_baldir = box(0.15, 0.15, 0.42) | mat("gri", color=(0.6, 0.62, 0.66)) | move(0, -0.12, 0.21)
+sol_kol = box(0.12, 0.12, 0.33) | mat("yesil", color=(0.2, 0.55, 0.35)) | move(0, 0.28, 1.365)
+sag_kol = box(0.12, 0.12, 0.33) | mat("yesil", color=(0.2, 0.55, 0.35)) | move(0, -0.28, 1.365)
+sol_on_kol = box(0.1, 0.1, 0.32) | mat("ten", color=(0.85, 0.68, 0.55)) | move(0, 0.28, 1.04)
+sag_on_kol = box(0.1, 0.1, 0.32) | mat("ten", color=(0.85, 0.68, 0.55)) | move(0, -0.28, 1.04)
+govde2 = box(0.26, 0.42, 0.66) | mat("yesil", color=(0.25, 0.35, 0.65)) | move(3.4, -0, 1.2)
+kafa2 = sphere(0.18) | mat("ten", color=(0.85, 0.68, 0.55)) | move(3.4, -0, 1.74)
+sol_uyluk2 = box(0.17, 0.17, 0.45) | mat("koyu", color=(0.2, 0.22, 0.26)) | move(3.4, -0.12, 0.645)
+sag_uyluk2 = box(0.17, 0.17, 0.45) | mat("koyu", color=(0.2, 0.22, 0.26)) | move(3.4, 0.12, 0.645)
+sol_baldir2 = box(0.15, 0.15, 0.42) | mat("gri", color=(0.6, 0.62, 0.66)) | move(3.4, -0.12, 0.21)
+sag_baldir2 = box(0.15, 0.15, 0.42) | mat("gri", color=(0.6, 0.62, 0.66)) | move(3.4, 0.12, 0.21)
+sol_kol2 = box(0.12, 0.12, 0.33) | mat("yesil", color=(0.25, 0.35, 0.65)) | move(3.4, -0.28, 1.365)
+sag_kol2 = box(0.12, 0.12, 0.33) | mat("yesil", color=(0.25, 0.35, 0.65)) | move(3.4, 0.28, 1.365)
+sol_on_kol2 = box(0.1, 0.1, 0.32) | mat("ten", color=(0.85, 0.68, 0.55)) | move(3.4, -0.28, 1.04)
+sag_on_kol2 = box(0.1, 0.1, 0.32) | mat("ten", color=(0.85, 0.68, 0.55)) | move(3.4, 0.28, 1.04)
+yay = box(0.03, 0.03, 1.1) | mat("ahsap", color=(0.5, 0.3, 0.15)) | move(0.1, 0.28, 0.95)
+yay_ust = box(0.12, 0.03, 0.03) | mat("ahsap", color=(0.5, 0.3, 0.15)) | move(0.05, 0.28, 1.49)
+yay_alt = box(0.12, 0.03, 0.03) | mat("ahsap", color=(0.5, 0.3, 0.15)) | move(0.05, 0.28, 0.41)
+ip_ust = box(0.01, 0.01, 0.54) | mat("ip", color=(0.95, 0.95, 0.9)) | move(0, 0.28, 1.22)
+ip_alt = box(0.01, 0.01, 0.54) | mat("ip", color=(0.95, 0.95, 0.9)) | move(0, 0.28, 0.68)
+ok = box(0.02, 0.02, 0.75) | mat("ok", color=(0.85, 0.7, 0.4)) | move(-0.2, -0.15, 1.2)
+kalkan = box(0.05, 0.5, 0.6) | mat("kalkan", color=(0.6, 0.3, 0.2)) | move(3.3, -0.28, 0.9)
+camera("yandan", at=(1.7, -7.6, 1.9), target=(1.7, 0, 0.95), fov=34)
+camera("okcudan", at=(1.5, -3.2, 1.7), target=(0.3, 0, 1.25), fov=36)
+
+--- hareket ---
+# Sırtından ok alır, kirişe takar, gerer ve bırakır.
+bağla yay_ust -> yay
+bağla yay_alt -> yay
+figür govde: bacaklar=sol_uyluk sag_uyluk, dizler=sol_baldir sag_baldir, kollar=sol_kol sag_kol, dirsekler=sol_on_kol sag_on_kol, kafa=kafa
+figür govde2: bacaklar=sol_uyluk2 sag_uyluk2, dizler=sol_baldir2 sag_baldir2, kollar=sol_kol2 sag_kol2, dirsekler=sol_on_kol2 sag_on_kol2, kafa=kafa2
+
+klip ok_at
+govde: tut yay, yay, kiriş=ip_ust ip_alt, elde
+govde2: tut kalkan, kalkan, elde
+govde: ok-at ok govde2
+
+klip kalkana
+govde: tut yay, yay, kiriş=ip_ust ip_alt, elde
+govde2: tut kalkan, kalkan, elde
+govde: ok-at ok govde2, savun

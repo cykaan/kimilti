@@ -6,7 +6,16 @@
 
 use super::*;
 
-const DODGES: [&str; 2] = ["siyril", "comel"];
+pub(super) const DODGES: [&str; 2] = ["siyril", "comel"];
+
+/// A blade in one hand: which hold it is, where it is held, how long it is from there to its far
+/// end (as it sees itself, and in the scene).
+struct Blade {
+    hold: usize,
+    k: usize,
+    own: V3,
+    long: f64,
+}
 
 impl Plan {
     /// Tells the engine when a blow lands; one that the other dodges does not.
@@ -23,7 +32,11 @@ impl Plan {
             return;
         };
         self.hits.push(json!({
-            "time": short(*at), "by": by, "on": on, "move": what, "answer": if names[0] == "ol" { "fall" } else { names[1] },
+            "time": short(*at), "by": by, "on": on, "move": what, "answer": match names[0] {
+                "ol" => "fall",
+                "kalkanla-savun" | "kilicla-savun" => "block",
+                _ => names[1],
+            },
         }));
     }
 
@@ -38,17 +51,33 @@ impl Plan {
         let action = &ACTIONS[a.action];
         let name = action.names[0];
         let body = find_node(&self.nodes, &m.node)?;
-        let to = find_node(&self.nodes, a.object.as_deref().unwrap_or_default())?;
         let (by, on_whom, hit) = a.names.clone().unwrap_or_default();
-        // It misses.
+        let end = m.end.unwrap_or(m.start + action.seconds);
+        let part = |x: f64| m.start + (end - m.start) * x;
+        let blade = if ["savur", "sapla"].contains(&name) {
+            self.blade_of(glb, body, m.start)
+        } else {
+            None
+        };
+        let front = front_of(a.dir, zup);
+        if let Some(b) = blade.as_ref().filter(|_| name == "sapla") {
+            let wrist = Wrist {
+                on: (part(0.04), part(0.26)),
+                off: (part(0.66), part(0.98)),
+                then: m.start,
+                own: b.own,
+                way: front,
+            };
+            self.holds[b.hold].wrists.push(wrist);
+        }
+        // It misses, or is for nobody.
         let Some(other) = other else { return Ok(()) };
+        let to = find_node(&self.nodes, a.object.as_deref().unwrap_or_default())?;
         let (answer, b) = match &other.kind {
             Kind::Act(b) => (ACTIONS[b.action].names, Some(b)),
             _ => ([""; 2].as_slice(), None),
         };
         let misses = DODGES.contains(&answer[0]);
-        let end = m.end.unwrap_or(m.start + action.seconds);
-        let part = |x: f64| m.start + (end - m.start) * x;
         let who = performer(glb, &self.nodes, body, a, zup)?;
         if name == "tekme" && who.legs.is_empty() {
             return Err("to kick someone it needs legs; name them with bacaklar=/legs=".into());
@@ -115,7 +144,7 @@ impl Plan {
                     m.line, by, on_whom
                 ));
         }
-        let mut short_of = 0.0;
+        let short_of;
         if name == "tekme" {
             let k = usize::from(!a.left).min(who.legs.len() - 1);
             let l = &who.legs[k];
@@ -141,7 +170,127 @@ impl Plan {
                 );
                 self.recast(m.line, &p);
             }
-        } else if name != "savur" {
+        } else if ["savur", "sapla"].contains(&name) {
+            // Where the edge (or the point) goes, as the other one's body sees it at rest.
+            let back = m_inverse(&there).unwrap_or(M_ID);
+            let shield = self.shield_of(to, hit).and_then(|i| {
+                let s = size(glb, &self.nodes, i)?;
+                let m = self.held_at(i, hit)?;
+                let (_, q, _) = m_decompose(&m);
+                let d = norm([d[0], 0.0, d[2]]);
+                // A cut comes down on its upper edge.
+                let high = if name == "savur" { s.along(q, up) } else { 0.0 };
+                let face = add(m_point(&m, s.mid), scale(d, s.along(q, d)));
+                Some(add(face, scale(up, high)))
+            });
+            let parry = (answer[0] == "kilicla-savun")
+                .then(|| self.blade_of(glb, to, hit))
+                .flatten()
+                .and_then(|b| {
+                    let h = &self.holds[b.hold];
+                    let m = self.held_at(h.object, hit)?;
+                    let p = add(h.hands[0].grip, scale(b.own, 0.5));
+                    Some(m_point(&m, p))
+                });
+            let goal = match (shield.or(parry).filter(|_| !misses), &head) {
+                (Some(p), _) => m_point(&back, p),
+                (None, Some(h)) if answer[0] == "savun" || misses && name == "savur" => add(
+                    on(h, 0.25, 0.0),
+                    scale(way, if misses { 0.0 } else { 0.28 * leg }),
+                ),
+                _ => on(&trunk, if name == "savur" { 0.85 } else { 0.6 }, 0.0),
+            };
+            let blocked = ["savun", "kalkanla-savun", "kilicla-savun"].contains(&answer[0]);
+            let k = blade
+                .as_ref()
+                .map_or(usize::from(!a.left).min(who.arms.len() - 1), |b| b.k);
+            let arm = &who.arms[k];
+            let joint = arm.elbow.unwrap_or(arm.hand);
+            let long = unit * (len(sub(joint, arm.shoulder)) + len(sub(arm.hand, joint)));
+            let mut from = m_point(&self.swept(body, hit), m_point(&home, arm.shoulder));
+            let at = m_point(&there, goal);
+            // Level for a thrust; for a cut it comes down from a little above.
+            let level = norm([at[0] - from[0], 0.0, at[2] - from[2]]);
+            let lies = if name == "sapla" {
+                level
+            } else {
+                norm(add(level, scale(up, 0.45)))
+            };
+            let blade_long = blade.as_ref().map_or(0.0, |b| b.long);
+            if name == "sapla" {
+                // Steps in only as far as there is room for the blade.
+                let room = dot(sub(at, from), level);
+                let over = 0.6 * long + 0.94 * blade_long - room;
+                if let Some(mut p) = self.cast(m.line).filter(|_| over > 0.0) {
+                    p.lunge = (1.0 - over / (0.22 * leg)).max(-0.5);
+                    p.kick.0 = p.lunge.max(0.1);
+                    self.recast(m.line, &p);
+                }
+                from = m_point(&self.swept(body, hit), m_point(&home, arm.shoulder));
+                if dot(sub(at, from), level) < 0.05 * long + 0.94 * blade_long {
+                    warnings.push(format!(
+                        "line {}: '{by}' stands too close to '{on_whom}' for a blade this long; have it step back",
+                        m.line
+                    ));
+                }
+            }
+            let hand = |f: f64| sub(at, scale(lies, f * blade_long));
+            let far = |f: f64| len(sub(hand(f), from));
+            // With the far end of the blade, or nearer to the hand where there is no room.
+            let (most, least) = if name == "sapla" {
+                if shield.is_some() {
+                    (1.0, 1.0)
+                } else {
+                    (0.94, 0.94)
+                }
+            } else {
+                (0.85, 0.3)
+            };
+            let room = |f: &f64| far(*f) >= 0.55 * long && dot(sub(hand(*f), from), level) > 0.0;
+            let f = (0..=20)
+                .map(|i| most + (least - most) * f64::from(i) / 20.0)
+                .find(room)
+                .unwrap_or(least);
+            short_of = far(most) - long;
+            let f = if short_of > 0.0 { most } else { f };
+            let grips = vec![(k, m_point(&back, hand(f)))];
+            let mut path = Vec::new();
+            if misses && name == "savur" {
+                // Right on through the air over there.
+                let across = scale(norm(m_dir(&home, who.side())), -who.arms[k].out * leg);
+                path = vec![(hit, hand(f)), (part(0.68), add(hand(f), across))];
+            }
+            let (on, off) = if blocked {
+                ((part(0.28), hit), (part(0.68), part(0.96)))
+            } else if !path.is_empty() {
+                ((part(0.28), hit), (part(0.66), part(0.92)))
+            } else if name == "sapla" {
+                ((part(0.28), hit), (part(0.58), part(0.8)))
+            } else {
+                ((part(0.28), hit), (part(0.53), part(0.7)))
+            };
+            let hands = self.hands(a, body, &who, grips)?;
+            self.holds.push(Hold {
+                meet: Some(Meet {
+                    struck: Some((to, if misses { other.start } else { hit })),
+                    path,
+                    ..Meet::new((body, to), on, off)
+                }),
+                ..Hold::empty(body, who, hands, on)
+            });
+            if let Some(b) = blade.filter(|_| name == "savur") {
+                // Which way that is for the body as it was made.
+                let now = m_inverse(&self.swept(body, m.start)).unwrap_or(M_ID);
+                let way = norm(m_dir(&now, lies));
+                self.holds[b.hold].wrists.push(Wrist {
+                    on,
+                    off,
+                    then: m.start,
+                    own: b.own,
+                    way,
+                });
+            }
+        } else {
             let both = name != "vur" && who.arms.len() > 1;
             let shoulder = |k: usize| m_point(&home, who.arms[k].shoulder);
             let wide = 0.5 * len(sub(shoulder(0), shoulder(who.arms.len() - 1)));
@@ -174,31 +323,13 @@ impl Plan {
                     part(0.8),
                 ),
             };
-            let ends = [(body, [0.0; 3]), (to, [0.0; 3])];
             let hands = self.hands(a, body, &who, grips)?;
             self.holds.push(Hold {
-                body,
-                object: body,
-                who,
-                both: true,
-                mid: [0.0; 3],
-                hands,
-                start: on.0,
-                grab: on.1,
-                ready: on.1,
-                from: M_ID,
-                carry: M_ID,
-                taken: M_ID,
-                end: None,
-                swing: None,
                 meet: Some(Meet {
-                    ends,
-                    over: 0.0,
-                    shake: (0.0, 1.0, on.0, off.1),
-                    on,
-                    off,
                     struck: Some((to, until)),
+                    ..Meet::new((body, to), on, off)
                 }),
+                ..Hold::empty(body, who, hands, on)
             });
         }
         if short_of > 0.1 * leg && !misses {
@@ -208,5 +339,28 @@ impl Plan {
             ));
         }
         Ok(())
+    }
+
+    /// The blade a figure has in one hand at that moment.
+    fn blade_of(&self, glb: &Glb, body: usize, t: f64) -> Option<Blade> {
+        let has = |h: &Hold| {
+            let free = h.meet.is_none() && h.swing.is_none() && !h.both && !h.upright;
+            let now = h.grab <= t + 1e-9 && h.end.as_ref().is_none_or(|e| t < e.start);
+            h.body == body && free && now
+        };
+        let hold = self.holds.iter().rposition(has)?;
+        let h = &self.holds[hold];
+        let s = size(glb, &self.nodes, h.object).filter(Size::long)?;
+        let along = s.order()[0];
+        let mut own = [0.0; 3];
+        let from = h.hands[0].grip[along] - s.mid[along];
+        own[along] = -from.signum() * s.half[along] - from;
+        let (_, _, real) = m_decompose(&rest_world(&self.nodes, h.object));
+        Some(Blade {
+            hold,
+            k: h.hands[0].k,
+            own,
+            long: len(mul(own, real)),
+        })
     }
 }

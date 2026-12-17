@@ -1465,7 +1465,9 @@ const PARTS: [&str; 10] = [
 #[test]
 fn every_move_is_smooth_stays_above_the_floor_and_comes_back() {
     for a in kimilti::act::ACTIONS.iter().filter(|a| {
-        !a.reaches && !a.walls && !["el-sik", "cak", "kaldir", "sendele"].contains(&a.names[0])
+        !a.reaches
+            && !a.walls
+            && !["el-sik", "cak", "kaldir", "sendele", "ok-at"].contains(&a.names[0])
     }) {
         let verb = a.names[0];
         let n = 400;
@@ -2272,7 +2274,9 @@ fn skeletons_play_the_moves() {
     let o = [0.0; 3];
     let length = |a: V3, b: V3| len(sub(a, b));
     for a in kimilti::act::ACTIONS.iter().filter(|a| {
-        !a.reaches && !a.walls && !["el-sik", "cak", "kaldir", "sendele"].contains(&a.names[0])
+        !a.reaches
+            && !a.walls
+            && !["el-sik", "cak", "kaldir", "sendele", "ok-at"].contains(&a.names[0])
     }) {
         let at = play(a.names[0], 120);
         for i in 0..=120 {
@@ -3629,6 +3633,176 @@ fn blows_land_on_the_other_figure() {
             .err()
             .unwrap();
         assert!(got.contains(part), "{verb}: {got}");
+    }
+}
+
+/// Two figures of boxes, the second facing the first that far away, and things to fight with.
+fn armed(far: f64) -> (Vec<u8>, String) {
+    let one = [
+        ("govde", [0.0, 2.0, 0.0]),
+        ("su", [0.0, 1.0, -0.5]),
+        ("ru", [0.0, 1.0, 0.5]),
+        ("sb", [0.0, 0.0, -0.5]),
+        ("rb", [0.0, 0.0, 0.5]),
+        ("sk", [0.0, 2.0, -1.0]),
+        ("rk", [0.0, 2.0, 1.0]),
+        ("so", [0.0, 1.0, -1.0]),
+        ("ro", [0.0, 1.0, 1.0]),
+        ("kafa", [0.0, 3.0, 0.0]),
+    ];
+    let two = one.map(|(n, p): (&str, V3)| (format!("{n}2"), [far - p[0], p[1], -p[2]]));
+    let mut all = one.to_vec();
+    all.extend(two.iter().map(|(n, p)| (n.as_str(), *p)));
+    let mut g = Glb::parse(&cubes(&all, false)).unwrap();
+    let mesh = g.json["nodes"][0]["mesh"].clone();
+    // Their sizes and middles; the mesh is a cube from 0 to 1.
+    for (name, size, at) in [
+        ("yay", [0.06, 1.8, 0.06], [0.6, 1.0, -0.5]),
+        ("ust", [0.02, 0.9, 0.02], [0.5, 1.45, -0.5]),
+        ("alt", [0.02, 0.9, 0.02], [0.5, 0.55, -0.5]),
+        ("ok", [0.04, 1.6, 0.04], [-0.1, 2.3, 1.3]),
+        ("kilic", [0.06, 1.5, 0.1], [0.55, 0.3, 1.5]),
+        ("kalkan", [0.1, 1.0, 1.0], [far + 0.4, 1.0, 1.5]),
+    ] {
+        let nodes = g.json["nodes"].as_array_mut().unwrap();
+        let at: V3 = std::array::from_fn(|k| at[k] - 0.5 * size[k]);
+        nodes.push(json!({"name": name, "mesh": mesh, "scale": size, "translation": at}));
+        let i = nodes.len() - 1;
+        g.json["scenes"][0]["nodes"]
+            .as_array_mut()
+            .unwrap()
+            .push(i.into());
+    }
+    let second = FIGURE.trim_end().replace("figür govde", "figür govde2");
+    let second = ["su", "ru", "sb", "rb", "sk", "rk", "so", "ro"]
+        .iter()
+        .fold(second, |s, n| s.replace(n, &format!("{n}2")))
+        .replace("=kafa", "=kafa2");
+    (g.to_bytes(), format!("{FIGURE}{second}\n"))
+}
+
+#[test]
+fn a_blade_lands_where_it_is_aimed_and_stops_there() {
+    let (glb, figures) = armed(3.6);
+    let n = 400;
+    let src = format!(
+        "{figures}klip kalkan\ngovde: tut kilic, elde\ngovde2: tut kalkan, kalkan, elde\n\
+         govde: savur govde2, savun\nklip kes\ngovde: tut kilic, elde\ngovde: savur govde2\n\
+         klip sapla\ngovde: tut kilic, elde\ngovde: sapla govde2\n\
+         klip kac\ngovde: tut kilic, elde\ngovde: savur govde2, çömel"
+    );
+    let opts = Options::default();
+    let out = animate(&glb, &src, &opts).unwrap();
+    for (c, (name, facts, names, frames)) in clips(&glb, &src, n).into_iter().enumerate() {
+        let seconds = out.report.clips[c].1;
+        let k = |s: &str| names.iter().position(|x| x == s).unwrap();
+        // The nearest any bit of the blade comes to a box.
+        let gap = |i: usize, thing: &str| {
+            let back = m_inverse(&frames[i][k(thing)]).unwrap();
+            let (_, _, size) = m_decompose(&frames[i][k(thing)]);
+            (0..=60)
+                .map(|j| {
+                    let p = [0.5, f64::from(j) / 60.0, 0.5];
+                    let q = m_point(&back, m_point(&frames[i][k("kilic")], p));
+                    len(std::array::from_fn(|a| {
+                        ((q[a] - 0.5).abs() - 0.5).max(0.0) * size[a]
+                    }))
+                })
+                .fold(f64::MAX, f64::min)
+        };
+        let hit = &facts["hits"][0];
+        if name == "kac" {
+            assert!(hit.is_null());
+            let near = (0..=n).map(|i| gap(i, "kafa2")).fold(f64::MAX, f64::min);
+            assert!(near > 0.05, "{near}");
+            continue;
+        }
+        let at = |t: f64| (t / seconds * n as f64).round() as usize;
+        let i = at(hit["time"].as_f64().unwrap());
+        let thing = if name == "kalkan" { "kalkan" } else { "govde2" };
+        assert!(gap(i, thing) < 0.16, "{name}: {}", gap(i, thing));
+        assert!(gap(at(0.1), thing) > 0.3, "{name}: {}", gap(at(0.1), thing));
+        if name == "kalkan" {
+            assert_eq!(hit["answer"], "block");
+            assert!(gap(i + 15, thing) < 0.2, "stays: {}", gap(i + 15, thing));
+        }
+    }
+}
+
+#[test]
+fn both_face_each_other_whoever_begins() {
+    let (glb, figures) = armed(3.6);
+    let opts = Options::default();
+    let src = "govde: tut kilic, elde\ngovde2: tut kalkan, kalkan, elde\n\
+               govde: savur govde2, savun, 0..0.8\ngovde2: vur govde, savun, 1.4..2\n\
+               govde: savur govde2, savun, 2.4..3.2";
+    let tell = |s: &str| animate(&glb, &format!("{figures}{s}"), &opts).unwrap();
+    let all = tell(src);
+    let warned = &all.report.warnings;
+    assert!(
+        !warned.iter().any(|w| w.contains("does not face")),
+        "{warned:?}"
+    );
+    // The same as if it were told.
+    let told = src.replace("tut kalkan, kalkan", "tut kalkan, kalkan, yön=-x");
+    assert!(tell(&told).glb == all.glb);
+}
+
+#[test]
+fn draws_a_bow_and_shoots() {
+    let (glb, figure) = armed(40.0);
+    let n = 480;
+    let src = format!(
+        "{figure}klip a\ngovde: tut yay, yay, kiriş=ust alt, elde\ngovde: ok-at ok (12,2,0), 0..2.4\n\
+         klip b\ngovde2: tut kalkan, kalkan, elde\ngovde2: savun, yön=-x"
+    );
+    let all = clips(&glb, &src, n);
+    let (_, _, names, frames) = &all[0];
+    let k = |s: &str| names.iter().position(|x| x == s).unwrap();
+    let mid = |i: usize, s: &str| {
+        // All the boxes are the same mesh.
+        m_point(&frames[i][k(s)], [0.5; 3])
+    };
+    let seconds = 2.4;
+    let at = |t: f64| (t / seconds * n as f64).round() as usize;
+    // On its back until it is taken, out on the string, and where it was sent.
+    assert!(len(sub(mid(0, "ok"), mid(at(0.2), "ok"))) < 0.3);
+    let (drawn, flown) = (mid(at(1.6), "ok"), mid(at(2.1), "ok"));
+    assert!(drawn[0] > 0.5 && (drawn[1] - 3.0).abs() < 0.4, "{drawn:?}");
+    assert!(flown[0] > 10.0, "{flown:?}");
+    assert!(len(sub(mid(n, "ok"), flown)) < 1e-6);
+    // The string comes back with the hand, and is straight again after.
+    let bent = |i: usize| {
+        let (a, b) = (frames[i][k("ust")], frames[i][k("alt")]);
+        let (a, b) = (
+            norm(m_dir(&a, [0.0, 1.0, 0.0])),
+            norm(m_dir(&b, [0.0, 1.0, 0.0])),
+        );
+        dot(a, b).clamp(-1.0, 1.0).acos().to_degrees()
+    };
+    assert!(bent(0) < 1.0 && bent(at(1.6)) > 40.0 && bent(at(2.0)) < 3.0);
+    // A shield stays upright in front, whatever the forearm does.
+    let (_, _, names, frames) = &all[1];
+    let k = names.iter().position(|x| x == "kalkan").unwrap();
+    let (low, up) = (&frames[0][k], &frames[n / 2][k]);
+    assert!(up[13] > low[13] + 0.2 && up[12] < low[12] - 0.2);
+    assert!(norm(m_dir(up, [0.0, 1.0, 0.0]))[1] > 0.95);
+
+    let opts = Options::default();
+    let tell = |s: &str| animate(&glb, &format!("{figure}{s}"), &opts);
+    let en = "govde: hold yay, bow, string=ust alt, in-hand\ngovde: shoot-arrow ok (12,2,0)";
+    let tr = "govde: tut yay, yay, kiriş=ust alt, elde\ngovde: ok-at ok (12,2,0)";
+    assert!(tell(en).unwrap().glb == tell(tr).unwrap().glb);
+    for (s, e) in [
+        ("govde: ok-at ok (12,2,0)", "needs a bow"),
+        ("govde: ok-at", "name of a thing"),
+        (
+            "govde: tut yay, yay, elde\ngovde: ok-at ok (12,2,0), 0..2\ngovde: ok-at ok (12,2,0), 2..4",
+            "shot already",
+        ),
+    ] {
+        let got = tell(s).err().unwrap();
+        assert!(got.contains(e), "{s}: {got}");
     }
 }
 

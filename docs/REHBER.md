@@ -104,6 +104,8 @@ masa: ölçekle 1 1.15, 3..4, sek, menteşe=alt
   | `savur eda` | `slash eda` | elindeki silahı ona savurur | 0.8 s |
   | `ittir eda` | `shove eda` | iki eliyle göğsünden iter, öbürü geri sendeler | 0.8 s |
   | `yere-ser eda` | `takedown eda` | omuzlarından tutup sırtüstü yere yatırır | 1.5 s |
+  | `sapla eda` | `stab eda` | elindeki kılıcı düz ileri saplar | 0.8 s |
+  | `ok-at ok eda` | `shoot-arrow ok eda` | sırtından ok alır, yayı gerer, atar | 2.4 s |
   | `sendele` | `stagger` | dengesini kaybedip geri geri adımlar | adım adım |
   | `sıyrıl` | `evade` | geriye yaslanıp vuruştan kaçar | 0.8 s |
   | `fırlat top (4,0,0)` | `throw top (4,0,0)` | elindekini fırlatır, nesne oraya düşer | 0.9 s + uçuş |
@@ -217,11 +219,32 @@ masa: ölçekle 1 1.15, 3..4, sek, menteşe=alt
   govde: tekme govde2, öl, 1.5..2.3
   ```
 
-  Karşılık yazmazsan `ittir` sendeletir, `yere-ser` düşürür, ötekiler sarsar. Yazabileceklerin: `sarsıl`, `sendele`, `öl`, `savun` (bloklar), `sıyrıl` (geri kaçar), `çömel` (altından kaçar), `ıska` (hiçbir şey yapmaz). Aralarında 90-100 cm olsun; uzaksa program ne kadar yaklaşması gerektiğini söyler. `savur` için elde bir silah varsa 110-120 cm iyi durur; bıçak bloka çarpınca durmaz, yalnız zamanı tutar. `ittir` öbürünü geriye götürür, sonraki vuruştan önce yaklaş. Yere düşen önce kalkmalı: `doğrul` ya da `kaldır govde2`. Dört ayaklılar da saldırır: `kurt: saldır govde2`.
+  Karşılık yazmazsan `ittir` sendeletir, `yere-ser` düşürür, ötekiler sarsar. Yazabileceklerin: `sarsıl`, `sendele`, `öl`, `savun` (bloklar), `sıyrıl` (geri kaçar), `çömel` (altından kaçar), `ıska` (hiçbir şey yapmaz). Aralarında 90-100 cm olsun; uzaksa program ne kadar yaklaşması gerektiğini söyler. `ittir` öbürünü geriye götürür, sonraki vuruştan önce yaklaş. Yere düşen önce kalkmalı: `doğrul` ya da `kaldır govde2`. Dört ayaklılar da saldırır: `kurt: saldır govde2`.
 
   Oyun için: her vuruşun değdiği an dosyaya yazılır (`extras.kimilti.hits`: `time`, `by`, `on`, `move`, `answer`). Can azaltma, ses ve kıvılcım o ana bağlanabilir. Kaçılan vuruş listede olmaz.
 
   Örnek: `examples/dovus.kimilti`, `examples/dovus.gif`.
+
+  Silahlar: elde kılıç varsa `savur` ve `sapla` kılıcı hedefe değdirir. Öbürü `savun` ise kılıç kalkanda ya da öbür kılıçta durur; `çömel` ise üstünden geçer. `savun` eldekine bakar: kalkan varsa arkasına saklanır, kılıç varsa onu kaldırır, boş elle kollarıyla korunur.
+
+  ```text
+  govde: tut kilic, elde
+  govde2: tut kalkan, kalkan, elde
+  govde: savur govde2, savun, 0.2..1.2
+  ```
+
+  `tut kalkan, kalkan` kalkanı sol kola takar. `tut yay, yay` yayı sol ele verir. `tut mesale, dik` ise kol ne yaparsa yapsın nesneyi dik tutar (meşale, bayrak). Aralık: 80 cm'lik kılıçla `savur` için 130-160 cm, `sapla` için 160-170 cm. Saplamaya yer yoksa program söyler.
+
+  Ok ve yay: oku figürün sırtında, kuyruğu omuz hizasında ve yukarıda olacak biçimde modelle. Kiriş iki yarım ince parça olsun; gerilince ele kadar gelir, bırakınca düzelir.
+
+  ```text
+  govde: tut yay, yay, kiriş=ip_ust ip_alt, elde
+  govde: ok-at ok govde2, savun
+  ```
+
+  Ok bir figüre (`ok-at ok eda`) ya da bir noktaya (`ok-at ok (8,0,1)`) gider, değdiği yere saplanıp onunla birlikte hareket eder. Kalkana da saplanır; kaçılırsa geçip yere düşer. Her atış için ayrı ok gerekir. Havada hep 0.3 saniye kalır.
+
+  Örnek: `examples/kilic.kimilti`, `examples/kilic.gif`, `examples/okcu.kimilti`, `examples/okcu.gif`.
 
   `nişan-al`, `ateş`, `kucakla`, `iç`, `otur`, `savun` ve `çömel` daha uzun bir aralık alınca ağır çekime girmez, duruşu o kadar uzun tutar: `nişan-al, 0..5`. `ateş, 0..3` üç saniye boyunca nişan alıp sonunda ateş eder.
 

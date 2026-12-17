@@ -491,6 +491,14 @@ game character (one word each; each has its own length, a..b or a length changes
        strikes another figure facing it, 0.9-1 leg lengths away; OTHER reacts as it lands. What it
        does can be said: , sarsıl|hit (as usual)   , sendele|stagger (ittir)   , öl|fall (yere-ser)   , savun|block   , sıyrıl|dodge
        , çömel|duck   , ıska|miss (nothing). extras.kimilti.hits tells the engine when each one lands
+  sapla|stab [OTHER]   a thrust with the blade in its hand, level and straight ahead
+       A blade (tut kilic, elde) reaches OTHER itself: 1.3-1.7 m for a person and a 0.8 m sword.
+       It stops at savun: against a shield, another blade, or bare arms
+  ok-at|shoot-arrow ARROW [OTHER | (dx,dy,dz)] [, savun...]   from the quiver onto the string, drawn and
+       shot; ARROW is made on its back, tail up by the shoulder; one for each shot. It needs a bow:
+       tut|hold BOW, yay|bow[, kiriş|string=UPPER LOWER], elde   on the left arm, with its string in two halves
+  tut|hold SHIELD, kalkan|shield[, elde]   on the left arm; savun goes behind it
+  tut|hold THING, dik|upright   stays as it stands whatever the arm does (a torch, a flag)
   sendele|stagger [0.8]   a few steps back, off balance   sıyrıl|evade   leans back out of the way
   kay|slide [(dx,dy,dz)]   down on one hip, feet first, and up again; best after koş
   it|push [distance]   çek|pull [distance]   sinsi|sneak [distance]
