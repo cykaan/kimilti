@@ -51,6 +51,8 @@ pub struct Stance {
     pub kind: usize,
     /// Lowered, not yet aimed or raised.
     pub ready: bool,
+    /// Stays aimed whatever stands in its way.
+    pub through: bool,
     /// The weapon, and for `kılıç-kalkan` the shield.
     pub things: Vec<String>,
     /// Where the weapon is held, as it stands in the scene (file axes).
@@ -330,6 +332,7 @@ pub fn parse(verb: &str, args: &[String], whole: &str) -> Option<Result<Face, St
                     doing: Doing::Reload,
                     kind: 0,
                     ready: false,
+                    through: false,
                     things: args.iter().map(|a| a.trim_matches('"').into()).collect(),
                     grip: None,
                 }),
@@ -363,6 +366,7 @@ pub fn parse(verb: &str, args: &[String], whole: &str) -> Option<Result<Face, St
                         doing,
                         kind: k,
                         ready: false,
+                        through: false,
                         things,
                         grip: None,
                     }),

@@ -4,6 +4,7 @@
 //! worked out as ever; then the arms go where the weapon is, which stays level and points ahead
 //! while the body sways under it.
 
+mod clear;
 mod gear;
 
 use super::around::{look, put, yaw};
@@ -16,6 +17,7 @@ use crate::glb::{Glb, Node};
 use crate::lang::{Kind, Motion};
 use crate::math::*;
 use crate::rig::turn_to;
+use clear::Walls;
 use std::sync::Arc;
 
 /// How long it takes to get in and out of one, in seconds.
@@ -168,6 +170,24 @@ fn close(kind: usize) -> Table {
 }
 
 impl Table {
+    /// So far on the way to `close`. A gun swings across level first, and only then down: over
+    /// what it was aimed past, not into it.
+    fn drawn_in(&self, kind: usize, x: f64) -> Table {
+        let close = close(kind);
+        let mut t = self.mix(&close, x);
+        if kind <= 1 {
+            const ACROSS: V3 = [0.36, -0.93, -0.04];
+            let (a, b) = ((1.7 * x).min(1.0), (1.8 * x - 0.8).max(0.0));
+            let turn = q_lerp(QI, turn_to(self.way, ACROSS), a);
+            let up = q_rot(turn, self.up);
+            let way = q_rot(turn, self.way);
+            (t.way, t.up) = (norm(lerp(way, close.way, b)), norm(lerp(up, close.up, b)));
+            (t.right.along, t.right.palm) = (t.way, norm(cross(t.way, t.up)));
+            t.left.along = add(t.way, [0.0, 0.3, 0.0]);
+        }
+        t
+    }
+
     fn mix(&self, to: &Table, x: f64) -> Table {
         let n = |a: V3, b: V3| norm(lerp(a, b, x));
         let hand = |a: &Hand, b: &Hand| Hand {
@@ -185,6 +205,25 @@ impl Table {
             feet: self.feet.map(|f| f * (1.0 - x)),
         }
     }
+}
+
+/// How far out of sight behind its cover it is at `t` (0..1).
+fn out_of_sight(low: &[Low], t: f64) -> f64 {
+    let hides = |l: &Low, t: f64| match l.2.as_deref()? {
+        super::Show::Person(p) => p.hidden(((t - l.0) / (l.1 - l.0).max(1e-9)).min(1.0)),
+        _ => None,
+    };
+    let last = low.iter().rposition(|l| l.0 <= t + 1e-9);
+    last.and_then(|k| {
+        let l = &low[k];
+        let was = || {
+            // Off at a run, the weapon comes up on the way.
+            let was = hides(low[..k].last()?, l.0)?;
+            Some(was * (1.0 - ease((t - l.0) / 0.4)))
+        };
+        hides(l, t).or_else(was)
+    })
+    .unwrap_or(0.0)
 }
 
 /// The turn that takes one pair of directions to another, the first of them exactly.
@@ -252,6 +291,9 @@ pub(super) struct Carried {
     busy: Vec<Busy>,
     /// Behind cover the weapon is held close, not aimed.
     low: Vec<Low>,
+    /// How far it is drawn in for something in its way, moment by moment; or it minds nothing.
+    near: Vec<(f64, f64)>,
+    through: bool,
     /// It dies and lets go of what it holds.
     dies: Option<Dies>,
     /// It only hangs on the body.
@@ -297,26 +339,16 @@ impl Carried {
         into * (1.0 - out)
     }
 
-    /// How it is held at `t`.
-    fn table(&self, t: f64) -> Table {
+    /// How it is held at `t`, drawn in so much for something in the way.
+    fn table(&self, t: f64, near: f64) -> Table {
+        // Struck down, it aims no more.
+        let t = self.dies.map_or(t, |d| t.min(d.from));
         let table = table(self.kind, self.ready);
-        let hides = |l: &Low, t: f64| match l.2.as_deref()? {
-            super::Show::Person(p) => p.hidden(((t - l.0) / (l.1 - l.0).max(1e-9)).min(1.0)),
-            _ => None,
-        };
-        let last = self.low.iter().rposition(|l| l.0 <= t + 1e-9);
-        let hidden = last.and_then(|k| {
-            let l = &self.low[k];
-            let was = || {
-                // Off at a run, the weapon comes up on the way.
-                let was = hides(self.low[..k].last()?, l.0)?;
-                Some(was * (1.0 - ease((t - l.0) / 0.4)))
-            };
-            hides(l, t).or_else(was)
-        });
-        match hidden {
-            // Lowered first of all, and raised only clear of the cover.
-            Some(x) if x > 0.0 && self.kind < 4 => table.mix(&close(self.kind), ease(x / 0.4)),
+        let hidden = out_of_sight(&self.low, t);
+        // Lowered first of all, and raised only clear of the cover.
+        let hidden = ease(hidden / 0.5);
+        match hidden.max(near) {
+            x if x > 0.0 && self.kind < 4 => table.drawn_in(self.kind, x),
             _ => table,
         }
     }
@@ -359,11 +391,19 @@ struct Fall {
     /// Its last place in the hand, and when.
     last: (M4, f64),
     gone: bool,
+    /// How far it goes aside and turns round to lie where there is room.
+    aside: (V3, f64),
 }
 
 impl Carried {
     /// Once its hands open, what is in them drops and comes to lie flat.
-    fn let_fall(&self, nodes: &[Node], local: &mut [(V3, Q, V3)], t: f64, falls: &mut Vec<Fall>) {
+    fn let_fall(
+        &self,
+        nodes: &[Node],
+        local: &mut [(V3, Q, V3)],
+        (t, hips): (f64, V3),
+        (falls, walls): (&mut Vec<Fall>, &mut Walls),
+    ) {
         let Some(d) = self.dies.filter(|d| self.state(d.drops).held) else {
             return;
         };
@@ -389,6 +429,7 @@ impl Carried {
                         speed: [0.0; 3],
                         last: (is, t),
                         gone: false,
+                        aside: ([0.0; 3], 0.0),
                     });
                     falls.len() - 1
                 }
@@ -409,7 +450,8 @@ impl Carried {
                 f.last = (is, t);
                 continue;
             }
-            if !f.gone {
+            let lands = !f.gone;
+            if lands {
                 (f.gone, f.from) = (true, is);
                 let v = f.speed;
                 let fast = len(v).max(1e-9);
@@ -435,8 +477,25 @@ impl Carried {
             } else {
                 at[1] + v * x - 0.5 * 9.81 * x * x
             };
+            if lands {
+                // Where it would come to lie, and how.
+                let end = [at[0] + f.speed[0] * whole, rest, at[2] + f.speed[2] * whole];
+                let all = thing.corners.iter();
+                // A finger above the floor, not to count that.
+                let all = all.map(|c| {
+                    let c = q_rot(lies, m_dir(&from, sub(*c, mid)));
+                    [c[0], c[1].max(0.0) + 0.01, c[2]]
+                });
+                let all: Vec<V3> = all.collect();
+                walls.now(&now);
+                let over = [hips[0], rest, hips[2]];
+                f.aside = clear::room(walls, &all, end, over);
+            }
+            let part = x / whole.max(1e-9);
+            let (off, round) = f.aside;
             let to = [at[0] + f.speed[0] * x, y, at[2] + f.speed[2] * x];
-            let q = q_lerp(QI, lies, x / whole.max(1e-9));
+            let to = add(to, scale(off, ease((2.0 * part).min(1.0))));
+            let q = q_mul(yaw(round * part), q_lerp(QI, lies, part));
             let fall = m_mul(
                 &m_trs(to, q, [1.0; 3]),
                 &m_trs(scale(at, -1.0), QI, [1.0; 3]),
@@ -803,6 +862,14 @@ impl Plan {
         }
         let (shots, busy, dies) = self.arm_moves(body);
         let low = self.low_moves(body);
+        // Struck down behind cover it has the weapon close: it lets go of it there and then.
+        let dies = dies.map(|d| match out_of_sight(&low, d.from) > 0.3 {
+            true => Dies {
+                drops: d.drops.min(d.from + 0.02),
+                ..d
+            },
+            false => d,
+        });
         let nodes = &self.nodes[..real];
         let worn = match keeps {
             true => Vec::new(),
@@ -825,6 +892,8 @@ impl Plan {
             shots,
             busy,
             low,
+            near: Vec::new(),
+            through: s.through,
             dies,
             worn_only: s.doing == Doing::Wear,
             worn,
@@ -837,6 +906,24 @@ impl Plan {
             belt,
         });
         Ok(())
+    }
+
+    /// Whether a node is a part of some figure that moves, or something one has in its hands.
+    fn lives(&self, i: usize, all: &[(Carried, [f64; 2])]) -> bool {
+        let acts = |tr: &super::Track| {
+            let who = |s: &Seg| matches!(s.kind, Kind::Act(_) | Kind::Walk(_) | Kind::Beast(_));
+            tr.moves.iter().any(who)
+        };
+        let moving = self.tracks.iter().filter(|(_, tr)| acts(tr));
+        let mut bodies = moving.map(|(b, _)| self.moves_for(*b));
+        let mut held = self.holds.iter().map(|h| h.object);
+        let mut own = all.iter().flat_map(|(s, _)| {
+            let things = s.things.iter().map(|t| t.node);
+            things.chain([s.body])
+        });
+        bodies.any(|b| self.under(b, i))
+            || held.any(|b| self.under(b, i))
+            || own.any(|b| self.under(b, i))
     }
 
     /// The body that a part the moves are told to stands for.
@@ -1030,19 +1117,33 @@ impl Plan {
             });
             let mut falls: Vec<Fall> = Vec::new();
             // Out of cover it turns on its heel, and the weapon with it.
-            let wide = if mine.iter().any(|s| !s.0.low.is_empty()) {
-                0.08
-            } else {
-                0.3
+            let hides = mine.iter().any(|s| !s.0.low.is_empty());
+            let wide = if hides { 0.08 } else { 0.3 };
+            let faces = headings(&nodes, &local, &m, (&times, round), (faces, wide, hides));
+            // Stepping on the spot, it is the game that takes it somewhere, and who knows where to.
+            let stays = self.info["speed"].as_f64().unwrap_or(0.0).abs() < 1e-9;
+            let guns = mine.iter().any(|s| s.0.kind <= 1 && !s.0.through);
+            let floor = m
+                .legs
+                .iter()
+                .map(|l| m_point(&m.rest[l.holds], l.own)[1])
+                .fold(f64::MAX, f64::min);
+            let mut walls = match stays && guns {
+                true => Walls::around(glb, &nodes, &|i| self.lives(i, all), floor + 0.15 * m.high),
+                false => Walls::default(),
             };
-            let faces = headings(&nodes, &local, &m, (&times, round), (faces, wide));
+            let mut mine: Vec<(Carried, [f64; 2])> = mine.iter().map(|s| (*s).clone()).collect();
+            for (s, _) in &mut mine {
+                s.keep_clear(&mut walls, &m, (&nodes, &local), (&times, round), &faces);
+            }
             for (k, l) in local.iter_mut().enumerate() {
                 let t = times[k];
                 let now: Vec<(&Carried, f64)> =
                     mine.iter().map(|s| (&s.0, share(s, t).max(1e-5))).collect();
                 arms(&nodes, l, &m, (t, faces[k]), &now);
+                let hips = m_point(&worlds(&nodes, l)[m.legs[0].upper], m.legs[0].top);
                 for (s, _) in &now {
-                    s.let_fall(&nodes, l, t, &mut falls);
+                    s.let_fall(&nodes, l, (t, hips), (&mut falls, &mut walls));
                 }
                 for (o, hand, held) in &held {
                     carry(&nodes, l, *o, *hand, held);
@@ -1098,7 +1199,7 @@ impl Plan {
             // As if all the way in it; how far it is comes on top.
             let sum = |f: &dyn Fn(&Carried, &Table) -> f64| -> f64 {
                 let all = each[k].iter();
-                let all: f64 = all.map(|(s, w)| w * f(s, &s.table(times[k]))).sum();
+                let all: f64 = all.map(|(s, w)| w * f(s, &s.table(times[k], 0.0))).sum();
                 all / whole.max(1e-9)
             };
             let whole = whole.min(1.0);
@@ -1168,13 +1269,19 @@ fn headings(
     local: &[Vec<(V3, Q, V3)>],
     m: &Measured,
     (times, round): (&[f64], bool),
-    (facing, wide): (Facing, f64),
+    (facing, wide, leans): (Facing, f64, bool),
 ) -> Vec<f64> {
     let mut all: Vec<f64> = Vec::new();
     for l in local {
         let w = worlds(nodes, l);
         let back = m_inverse(&m.rest[m.body]).unwrap_or(M_ID);
-        let f = m_dir(&m_mul(&w[m.body], &back), m.front);
+        let moved = m_mul(&w[m.body], &back);
+        let (f, up) = (m_dir(&moved, m.front), m_dir(&moved, [0.0, 1.0, 0.0]));
+        let f = match leans {
+            // However far it bends down and over to a side.
+            true => sub(scale(f, up[1]), scale(up, f[1])),
+            false => f,
+        };
         let a = (cross(m.front, f)[1]).atan2(dot(f, m.front)).to_degrees();
         let before = all.last().copied().unwrap_or(0.0);
         all.push(before + (a - before + 540.0).rem_euclid(360.0) - 180.0);
@@ -1215,8 +1322,9 @@ fn aim(
     (mid, faces): (V3, Q),
     (long, t): (f64, f64),
     world: &[M4],
+    near: f64,
 ) -> Aim {
-    let table = s.table(t);
+    let table = s.table(t, near);
     let front = q_rot(faces, m.front);
     let right = scale(
         norm(cross(front, [0.0, 1.0, 0.0])),
@@ -1420,6 +1528,16 @@ fn aim(
     }
 }
 
+/// Between the shoulders, and how far an arm reaches.
+fn shoulders(m: &Measured, world: &[M4]) -> (V3, f64) {
+    let rest = |i: usize, p: V3| m_point(&m_inverse(&m.rest[i]).unwrap_or(M_ID), p);
+    // A shoulder goes with what it hangs from, not with the arm.
+    let top = |g: &Grasp| m_point(&world[g.upper], rest(g.upper, g.top));
+    let mid = scale(add(top(&m.arms[0]), top(&m.arms[1])), 0.5);
+    let reach = |g: &Grasp| len(sub(g.mid, g.top)) + len(sub(g.tip, g.mid));
+    (mid, reach(&m.arms[0]).min(reach(&m.arms[1])))
+}
+
 /// From shoulder to shoulder.
 fn wide(m: &Measured) -> f64 {
     len(sub(m.arms[0].top, m.arms[1].top))
@@ -1436,15 +1554,16 @@ fn arms(
         return;
     }
     let world = worlds(nodes, local);
-    let rest = |i: usize, p: V3| m_point(&m_inverse(&m.rest[i]).unwrap_or(M_ID), p);
-    // A shoulder goes with what it hangs from, not with the arm.
-    let top = |g: &Grasp| m_point(&world[g.upper], rest(g.upper, g.top));
-    let mid = scale(add(top(&m.arms[0]), top(&m.arms[1])), 0.5);
-    let reach = |g: &Grasp| len(sub(g.mid, g.top)) + len(sub(g.tip, g.mid));
-    let long = reach(&m.arms[0]).min(reach(&m.arms[1]));
+    let (mid, long) = shoulders(m, &world);
     let aims: Vec<(Aim, f64, &Carried)> = all
         .iter()
-        .map(|(s, w)| (aim(s, m, (mid, yaw(faces)), (long, t), &world), *w, *s))
+        .map(|(s, w)| {
+            (
+                aim(s, m, (mid, yaw(faces)), (long, t), &world, s.drawn_in(t)),
+                *w,
+                *s,
+            )
+        })
         .collect();
     let sum: f64 = aims.iter().map(|a| a.1).sum();
     let taken = aims.iter().map(|a| a.2.taken(t) * a.1 / sum).sum::<f64>();
