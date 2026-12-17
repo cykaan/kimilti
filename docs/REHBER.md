@@ -317,7 +317,13 @@ masa: ölçekle 1 1.15, 3..4, sek, menteşe=alt
   kimilti anim karakter.fbx hareket.kpr -o karakter.glb
   ```
 
-  Boyu metreye, yukarısı Y'ye çevrilir. Deri, malzeme rengi, kaplama, normal haritası, yüz şekilleri ve dosyanın kendi animasyonları gelir. Kaplamalar dosyanın içinde değilse yanında, `<ad>.fbm` ya da `textures` klasöründe aranır; bulunamayan raporda yazar. PNG, JPEG ve TGA okunur. Işıklar ve kameralar gelmez.
+  Hareket eklemeden yalnızca `.glb`'ye çevirmek için:
+
+  ```text
+  kimilti convert karakter.fbx -o karakter.glb
+  ```
+
+  Boyu metreye, yukarısı Y'ye çevrilir. Deri, malzeme rengi, kaplama, normal haritası, yüz şekilleri ve dosyanın kendi animasyonları (yüz dahil) gelir. Kaplamalar dosyanın içinde değilse yanında, `<ad>.fbm` ya da `textures` klasöründe aranır; bulunamayan raporda yazar. PNG, JPEG ve TGA okunur. Işıklar ve kameralar gelmez.
 - Yüz ve eller: figür ne yapıyorsa yapsın, yanına ayrı satırlarla eklenir.
 
   ```text

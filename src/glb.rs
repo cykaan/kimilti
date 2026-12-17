@@ -770,6 +770,16 @@ impl Glb {
         i
     }
 
+    /// What a mesh says of each of its points; returns the accessor index.
+    pub(crate) fn push_points(&mut self, data: &[f32], kind: &str) -> usize {
+        let i = self.push_floats(data, kind, kind == "VEC3");
+        let last = self.json["bufferViews"].as_array_mut();
+        if let Some(view) = last.and_then(|v| v.last_mut()) {
+            view["target"] = json!(34962);
+        }
+        i
+    }
+
     /// Triangles' corners, each two or four bytes; returns the accessor index.
     pub(crate) fn push_indices(&mut self, bytes: &[u8], count: usize, ctype: u32) -> usize {
         let view = self.push_view(bytes);
@@ -789,16 +799,20 @@ impl Glb {
             "componentType": 5126, "count": count, "type": "VEC3",
             "min": edge(f32::min), "max": edge(f32::max),
         });
-        if !some.is_empty() {
-            let which: Vec<u8> = some.iter().flat_map(|s| s.0.to_le_bytes()).collect();
-            let what = some.iter().flat_map(|s| s.1).flat_map(f32::to_le_bytes);
-            let what: Vec<u8> = what.collect();
-            let (which, what) = (self.push_view(&which), self.push_view(&what));
-            a["sparse"] = json!({
-                "count": some.len(), "indices": {"bufferView": which, "componentType": 5125},
-                "values": {"bufferView": what},
-            });
-        }
+        // Some readers want to see at least one, even where nothing moves.
+        let some = if some.is_empty() {
+            &[(0, [0.0; 3])]
+        } else {
+            some
+        };
+        let which: Vec<u8> = some.iter().flat_map(|s| s.0.to_le_bytes()).collect();
+        let what = some.iter().flat_map(|s| s.1).flat_map(f32::to_le_bytes);
+        let what: Vec<u8> = what.collect();
+        let (which, what) = (self.push_view(&which), self.push_view(&what));
+        a["sparse"] = json!({
+            "count": some.len(), "indices": {"bufferView": which, "componentType": 5125},
+            "values": {"bufferView": what},
+        });
         self.add_to("accessors", a)
     }
 

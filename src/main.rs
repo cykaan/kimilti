@@ -13,6 +13,8 @@ USAGE:
   kimilti build <model.sculta|.forma> <motion.kpr> -o <out.glb> [same options as anim] [--sculta <path>]
   kimilti build <model+motion.kimilti> -o <out.glb> ...   one file: Sculta model, then a line
                                        '--- hareket ---', then the motion script
+  kimilti convert <model.fbx> -o <out.glb> [--json] [--quiet]
+                                       the model as a .glb, with its own clips and nothing added
   kimilti nodes <scene.glb> [--json]     list the node names a script can move
   kimilti tempo <song.mp3|wav> [--json]  find a song's tempo, first beat and quiet/loud parts
   kimilti spec                           print the script language
@@ -67,6 +69,13 @@ fn picture(scene: &std::path::Path, name: &str) -> Option<Vec<u8>> {
     let mut all = told.into_iter().chain([own]).chain(usual);
     all.find(|p| p.is_file())
         .and_then(|p| std::fs::read(p).ok())
+}
+
+/// The pictures that the model at `scene` wears from outside its file, as many as can be found.
+fn pictures(scene: &str, model: &[u8]) -> Vec<(String, Vec<u8>)> {
+    let all = kimilti::fbx::pictures(model).into_iter();
+    all.filter_map(|name| picture(scene.as_ref(), &name).map(|bytes| (name, bytes)))
+        .collect()
 }
 
 fn run(args: &[String]) -> Result<(), Fail> {
@@ -148,6 +157,44 @@ fn run(args: &[String]) -> Result<(), Fail> {
                 }
                 for (n, d) in &clips {
                     eprintln!("# a clip of {d:.1} s: \"{n}\"");
+                }
+            }
+            Ok(())
+        }
+        Some("convert") => {
+            let (mut from, mut out) = (None, None);
+            let mut it = args[1..].iter();
+            while let Some(a) = it.next() {
+                match a.as_str() {
+                    "-o" | "--out" => {
+                        let path = it.next();
+                        out = Some(path.ok_or_else(|| usage(format!("{a} needs a value")))?);
+                    }
+                    "--json" | "--quiet" | "-q" => {}
+                    s if s.starts_with('-') && s != "-" => {
+                        return Err(usage(format!("unknown option '{s}'")))
+                    }
+                    _ if from.is_none() => from = Some(a),
+                    s => return Err(usage(format!("convert takes one model, not also '{s}'"))),
+                }
+            }
+            let from = from.ok_or_else(|| usage("convert needs a model (.fbx or .glb)".into()))?;
+            let out = out.ok_or_else(|| usage("convert needs -o <out.glb>".into()))?;
+            let model = read_input(from).map_err(fail)?;
+            let (glb, warnings) =
+                kimilti::convert(&model, &pictures(from, &model)).map_err(fail)?;
+            std::fs::write(out, &glb).map_err(|e| fail(format!("cannot write {out}: {e}")))?;
+            if json {
+                println!(
+                    "{}",
+                    serde_json::json!({"ok": true, "out": out, "bytes": glb.len(), "warnings": warnings})
+                );
+            } else {
+                if !quiet {
+                    println!("OK {out} ({} KB)", glb.len().div_ceil(1024));
+                }
+                for w in &warnings {
+                    eprintln!("WARN: {w}");
                 }
             }
             Ok(())
@@ -264,11 +311,7 @@ fn run(args: &[String]) -> Result<(), Fail> {
             };
             // An .fbx may have its pictures beside it.
             if let Some(scene) = pos.first().filter(|_| !build) {
-                for name in kimilti::fbx::pictures(&glb) {
-                    if let Some(bytes) = picture(std::path::Path::new(scene), &name) {
-                        opts.files.push((name, bytes));
-                    }
-                }
+                opts.files = pictures(scene, &glb);
             }
             let out = out.ok_or_else(|| usage("anim needs -o <out.glb>".into()))?;
             if preview.is_none() {

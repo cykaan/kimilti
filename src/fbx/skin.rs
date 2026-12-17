@@ -143,16 +143,9 @@ impl Scene<'_> {
             pictures: HashMap::new(),
             missing: Vec::new(),
         };
-        let meshes: HashMap<i64, &Node> = self.by_id("Geometry");
         let mut any = false;
-        for (i, model) in self.models.iter().enumerate() {
-            let mine = self.below(model.id()).iter();
-            let Some(mesh) = mine.filter_map(|m| meshes.get(&m.0)).next() else {
-                continue;
-            };
-            if mesh.text(2) != "Mesh" {
-                continue;
-            }
+        for i in 0..self.models.len() {
+            let Some(mesh) = self.worn(i) else { continue };
             any |= self.mesh(glb, i, mesh, &mut paints)?;
         }
         if !any {
@@ -165,7 +158,7 @@ impl Scene<'_> {
 
     /// The bones that hold a mesh.
     fn skin(&self, mesh: &Node, points: usize) -> Option<Skin> {
-        let parts: HashMap<i64, &Node> = self.by_id("Deformer");
+        let parts = &self.parts;
         let mut below = self.below(mesh.id()).iter();
         let skin = below.find(|d| parts.get(&d.0).is_some_and(|d| d.text(2) == "Skin"))?;
         let mut joints = Vec::new();
@@ -211,41 +204,57 @@ impl Scene<'_> {
         })
     }
 
+    /// The mesh of a model.
+    pub(super) fn worn(&self, model: usize) -> Option<&Node> {
+        let mine = self.below(self.models[model].id()).iter();
+        let mesh = mine.filter_map(|m| self.lumps.get(&m.0)).next()?;
+        (mesh.text(2) == "Mesh").then_some(*mesh)
+    }
+
+    /// What moves a mesh to each shape it can take, with the shape.
+    pub(super) fn channels(&self, mesh: &Node) -> Vec<(&Node, &Node)> {
+        let all = self.below(mesh.id()).iter().flat_map(|d| self.below(d.0));
+        all.filter_map(|(c, _)| {
+            let c = self
+                .parts
+                .get(c)
+                .filter(|c| c.text(2) == "BlendShapeChannel")?;
+            // Of several on the way, the last is the whole of it.
+            let mut all = self
+                .below(c.id())
+                .iter()
+                .filter_map(|l| self.lumps.get(&l.0));
+            Some((*c, *all.next_back()?))
+        })
+        .collect()
+    }
+
     /// The shapes a mesh can take.
     fn shapes(&self, mesh: &Node) -> Vec<Shape> {
-        let (parts, lumps): (HashMap<i64, &Node>, HashMap<i64, &Node>) =
-            (self.by_id("Deformer"), self.by_id("Geometry"));
         let mut out = Vec::new();
-        for (d, _) in self.below(mesh.id()) {
-            for (c, _) in self.below(*d) {
-                let Some(c) = parts.get(c).filter(|c| c.text(2) == "BlendShapeChannel") else {
-                    continue;
-                };
-                // Of several on the way, the last is the whole of it.
-                let mut all = self.below(c.id()).iter().filter_map(|l| lumps.get(&l.0));
-                let Some(lump) = all.next_back() else {
-                    continue;
-                };
-                let (which, places) = (lump.list("Indexes"), lump.list("Vertices"));
-                let normals = lump.list("Normals");
-                let three = |v: &[f64], k: usize| match v.get(3 * k..3 * k + 3) {
-                    Some(v) => [v[0], v[1], v[2]],
-                    None => [0.0; 3],
-                };
-                let moves = which.iter().enumerate();
-                let moves =
-                    moves.map(|(k, p)| (*p as usize, (three(&places, k), three(&normals, k))));
-                out.push(Shape {
-                    name: c
-                        .called()
-                        .rsplit('.')
-                        .next()
-                        .unwrap_or_default()
-                        .to_string(),
-                    weight: c.number("DeformPercent").unwrap_or(0.0) / 100.0,
-                    moves: moves.collect(),
-                });
-            }
+        for (c, lump) in self.channels(mesh) {
+            let (which, places) = (lump.list("Indexes"), lump.list("Vertices"));
+            let normals = lump.list("Normals");
+            let three = |v: &[f64], k: usize| match v.get(3 * k..3 * k + 3) {
+                Some(v) => [v[0], v[1], v[2]],
+                None => [0.0; 3],
+            };
+            let moves = which.iter().enumerate();
+            let moves = moves.map(|(k, p)| (*p as usize, (three(&places, k), three(&normals, k))));
+            out.push(Shape {
+                name: c
+                    .called()
+                    .rsplit('.')
+                    .next()
+                    .unwrap_or_default()
+                    .to_string(),
+                weight: c
+                    .number("DeformPercent")
+                    .or(c.kid("DeformPercent").and_then(|d| d.props.first()?.num()))
+                    .unwrap_or(0.0)
+                    / 100.0,
+                moves: moves.collect(),
+            });
         }
         out
     }
@@ -384,15 +393,15 @@ impl Scene<'_> {
             };
             let mut attributes = json!({});
             let placed = wide(&|c| at(points[c.point as usize]));
-            attributes["POSITION"] = json!(glb.push_floats(&placed, "VEC3", true));
+            attributes["POSITION"] = json!(glb.push_points(&placed, "VEC3"));
             if normals.is_some() {
                 let all = wide(&|c| c.normal.map(|v| f64::from(f32::from_bits(v))));
-                attributes["NORMAL"] = json!(glb.push_floats(&all, "VEC3", false));
+                attributes["NORMAL"] = json!(glb.push_points(&all, "VEC3"));
             }
             if places.is_some() {
                 let all = corners.iter().flat_map(|c| c.place.map(f32::from_bits));
                 let all: Vec<f32> = all.collect();
-                attributes["TEXCOORD_0"] = json!(glb.push_floats(&all, "VEC2", false));
+                attributes["TEXCOORD_0"] = json!(glb.push_points(&all, "VEC2"));
             }
             if colours.is_some() {
                 let all: Vec<u8> = corners.iter().flat_map(|c| c.colour).collect();
@@ -411,7 +420,7 @@ impl Scene<'_> {
                     }
                 }
                 attributes["JOINTS_0"] = json!(glb.push_raw(&joints, n, 5123, "VEC4", None));
-                attributes["WEIGHTS_0"] = json!(glb.push_floats(&weights, "VEC4", false));
+                attributes["WEIGHTS_0"] = json!(glb.push_points(&weights, "VEC4"));
             }
             let indices = match n < usize::from(u16::MAX) {
                 true => {

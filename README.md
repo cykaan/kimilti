@@ -184,6 +184,7 @@ scratch by [`tools/make_songs.py`](tools/make_songs.py).
 kimilti anim scene.glb motion.kpr -o out.glb      add motion to any .glb or .fbx
 kimilti build model.sculta motion.kpr -o out.glb   model with Sculta-TR, then move it
 kimilti build both.kimilti -o out.glb             model and motion in one file
+kimilti convert hero.fbx -o hero.glb              the model as a .glb, nothing added
 kimilti nodes scene.glb                           the parts a script can move
 kimilti tempo song.mp3                            a song's tempo, first beat, quiet and loud parts
 kimilti spec                                      the whole script language

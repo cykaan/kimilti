@@ -33,7 +33,7 @@ enum Prop {
     Raw(Vec<u8>),
 }
 
-#[derive(Debug, Default)]
+#[derive(Debug, Clone, Default)]
 struct Node {
     name: String,
     props: Vec<Prop>,
@@ -424,10 +424,71 @@ fn parse(bytes: &[u8]) -> Result<Node, String> {
     if version < 7000 {
         return Err(OLD.into());
     }
-    Ok(Node {
+    let mut file = Node {
         kids,
         ..Node::default()
-    })
+    };
+    file.fill();
+    Ok(file)
+}
+
+impl Node {
+    /// Objects leave out what is as usual for their kind, which is told once for all of them:
+    /// gives them what is asked for here.
+    fn fill(&mut self) {
+        // Each with an older name: who says that says this.
+        const MODEL: [(&str, &str); 5] = [
+            ("RotationActive", ""),
+            ("RotationSpaceForLimitOnly", ""),
+            ("RotationOrder", ""),
+            ("InheritType", ""),
+            ("Lcl Scaling", ""),
+        ];
+        const MATERIAL: [(&str, &str); 6] = [
+            ("DiffuseColor", "Diffuse"),
+            ("EmissiveColor", "Emissive"),
+            ("EmissiveFactor", ""),
+            ("TransparentColor", "Opacity"),
+            ("TransparencyFactor", "Opacity"),
+            ("ShininessExponent", "Shininess"),
+        ];
+        for (kind, names) in [("Model", &MODEL[..]), ("Material", &MATERIAL[..])] {
+            let usual: Vec<(String, Vec<(&str, Node)>)> = {
+                let all = self.kid("Definitions").unwrap_or(&NONE).all("ObjectType");
+                let all = all.filter(|o| o.text(0) == kind);
+                let all = all.flat_map(|o| o.all("PropertyTemplate"));
+                all.map(|t| {
+                    let found = names.iter().filter_map(|(name, old)| {
+                        let p = t.kid("Properties70")?;
+                        let p = p.all("P").find(|p| p.text(0) == *name)?;
+                        Some((*old, p.clone()))
+                    });
+                    (t.text(0).to_lowercase(), found.collect())
+                })
+                .collect()
+            };
+            let objects = self.kids.iter_mut().find(|k| k.name == "Objects");
+            let objects = objects.into_iter().flat_map(|o| o.kids.iter_mut());
+            for o in objects.filter(|o| o.name == kind) {
+                // Materials are of several kinds: `phong` is an `FbxSurfacePhong`.
+                let way = o.kid("ShadingModel").map_or("", |s| s.text(0));
+                let way = way.to_lowercase();
+                let mine = usual.iter().find(|u| u.0.ends_with(&way));
+                let Some((_, usual)) = mine else { continue };
+                let lacks = |n: &str| n.is_empty() || o.property(n).is_none();
+                let more = usual.iter().filter(|u| lacks(u.1.text(0)) && lacks(u.0));
+                let more: Vec<Node> = more.map(|u| u.1.clone()).collect();
+                match o.kids.iter_mut().find(|k| k.name == "Properties70") {
+                    Some(p) => p.kids.extend(more),
+                    None => o.kids.push(Node {
+                        name: "Properties70".into(),
+                        kids: more,
+                        ..Node::default()
+                    }),
+                }
+            }
+        }
+    }
 }
 
 // ---- What it means.
@@ -591,6 +652,8 @@ struct Placing {
     turn_about: V3,
     size_off: V3,
     size_about: V3,
+    /// Its parent's size is not its own (Maya's bones).
+    apart: bool,
 }
 
 /// Three turns about the axes, the first of `order` first.
@@ -631,7 +694,20 @@ impl Placing {
             turn_about: v("RotationPivot"),
             size_off: v("ScalingOffset"),
             size_about: v("ScalingPivot"),
+            apart: n.number("InheritType") == Some(2.0),
         }
+    }
+
+    /// `m`, in a parent stretched by `size`, without that.
+    fn freed(&self, mut m: M4, size: V3) -> M4 {
+        if self.apart && size.iter().all(|s| s.abs() > 1e-6) {
+            for c in 0..3 {
+                for k in 0..3 {
+                    m[4 * c + k] /= size[k];
+                }
+            }
+        }
+        m
     }
 
     fn matrix(&self, place: V3, turn: V3, size: V3) -> M4 {
@@ -672,6 +748,9 @@ struct Scene<'a> {
     /// What is connected to each thing, and to what of it.
     under: HashMap<i64, Vec<(i64, &'a str)>>,
     parent: Vec<Option<usize>>,
+    /// Meshes and their shapes; what bends them.
+    lumps: HashMap<i64, &'a Node>,
+    parts: HashMap<i64, &'a Node>,
     /// The models, parents first.
     order: Vec<usize>,
     placing: Vec<Placing>,
@@ -685,6 +764,11 @@ static NONE: Node = Node {
     props: Vec::new(),
     kids: Vec::new(),
 };
+
+fn by_id<'a>(objects: &'a Node, kind: &str) -> HashMap<i64, &'a Node> {
+    let all = objects.kids.iter().filter(|n| n.name == kind);
+    all.filter_map(|n| Some((n.int(0)?, n))).collect()
+}
 
 impl<'a> Scene<'a> {
     fn new(file: &'a Node) -> Result<Scene<'a>, String> {
@@ -704,7 +788,9 @@ impl<'a> Scene<'a> {
                 continue;
             };
             under.entry(b).or_default().push((a, c.text(3)));
-            if let (Some(&a), Some(&b)) = (index.get(&a), index.get(&b)) {
+            // One object to a property of another (what it looks at, say) does not hang from it.
+            let hangs = c.text(0) != "OP";
+            if let (Some(&a), Some(&b), true) = (index.get(&a), index.get(&b), hangs) {
                 parent[a] = parent[a].or(Some(b));
             }
         }
@@ -745,6 +831,8 @@ impl<'a> Scene<'a> {
         };
         let unit = set.number("UnitScaleFactor").filter(|u| *u > 0.0);
         Ok(Scene {
+            lumps: by_id(objects, "Geometry"),
+            parts: by_id(objects, "Deformer"),
             objects,
             placing: models.iter().map(|m| Placing::read(m)).collect(),
             models,
@@ -762,8 +850,7 @@ impl<'a> Scene<'a> {
     }
 
     fn by_id(&self, kind: &str) -> HashMap<i64, &'a Node> {
-        let all = self.objects.kids.iter().filter(|n| n.name == kind);
-        all.filter_map(|n| Some((n.int(0)?, n))).collect()
+        by_id(self.objects, kind)
     }
 
     fn bone(&self, i: usize) -> bool {
@@ -817,7 +904,11 @@ impl<'a> Scene<'a> {
             let p = &self.placing[i];
             let local = match bound.get(&i) {
                 Some(m) => m_mul(&m_inverse(&up).unwrap_or(M_ID), m),
-                None => p.matrix(p.place, if zeroed { [0.0; 3] } else { p.turn }, p.size),
+                None => {
+                    let turn = if zeroed { [0.0; 3] } else { p.turn };
+                    let up = self.parent[i].map_or([1.0; 3], |p| self.placing[p].size);
+                    p.freed(p.matrix(p.place, turn, p.size), up)
+                }
             };
             place[i] = m_decompose(&local);
             still[i] = m_mul(&up, &m_trs(place[i].0, place[i].1, place[i].2));
@@ -888,11 +979,25 @@ impl<'a> Scene<'a> {
                 }
             }
         }
+        // And which shape of a mesh.
+        let mut shaped: HashMap<i64, i64> = HashMap::new();
+        for d in self.objects.all("Deformer") {
+            let mine = self.below(d.id()).iter().filter(|g| g.1 == "DeformPercent");
+            shaped.extend(mine.map(|g| (g.0, d.id())));
+        }
         for stack in self.objects.all("AnimationStack") {
             let mut moves: HashMap<usize, Moves> = HashMap::new();
+            let mut shapes: HashMap<i64, &Curve> = HashMap::new();
             let mine = self.below(stack.id()).iter();
             for (layer, _) in mine.filter(|l| layers.contains_key(&l.0)) {
                 for (group, _) in self.below(*layer) {
+                    if let Some(&shape) = shaped.get(group) {
+                        let curve = self.below(*group).iter().find_map(|c| curves.get(&c.0));
+                        if let Some(c) = curve {
+                            shapes.entry(shape).or_insert(c);
+                        }
+                        continue;
+                    }
                     let Some(&(i, what)) = moved.get(group) else {
                         continue;
                     };
@@ -913,7 +1018,7 @@ impl<'a> Scene<'a> {
             }
             let time = |k: &str| Some(stack.property(k)?.first()?.int()? as f64 / SECOND);
             let span = (time("LocalStart"), time("LocalStop"));
-            self.write(glb, stack.called(), (&moves, span), place, still);
+            self.write(glb, stack.called(), (&moves, &shapes, span), place, still);
         }
     }
 }
@@ -997,7 +1102,7 @@ impl Scene<'_> {
         &self,
         glb: &mut Glb,
         name: &str,
-        (moves, span): (&HashMap<usize, Moves>, Span),
+        (moves, shapes, span): (&HashMap<usize, Moves>, &HashMap<i64, &Curve>, Span),
         rest: &[(V3, Q, V3)],
         still: &[bool],
     ) {
@@ -1005,7 +1110,19 @@ impl Scene<'_> {
             let curves = m.of.iter().flatten().flat_map(|w| w.1).flatten();
             curves.flat_map(|c| c.times.iter().copied()).collect()
         };
-        let all: Vec<f64> = moves.values().flat_map(keys).collect();
+        // The meshes whose shapes change, with a curve for each shape that does.
+        let faces: Vec<(usize, Vec<Option<&Curve>>)> = (0..self.models.len())
+            .filter(|i| glb.json["nodes"][*i]["mesh"].is_u64())
+            .filter_map(|i| {
+                let all = self.channels(self.worn(i)?);
+                let all = all.iter().map(|c| shapes.get(&c.0.id()).copied());
+                let all: Vec<Option<&Curve>> = all.collect();
+                all.iter().any(Option::is_some).then_some((i, all))
+            })
+            .collect();
+        let mut all: Vec<f64> = moves.values().flat_map(keys).collect();
+        let curves = faces.iter().flat_map(|f| f.1.iter().flatten());
+        all.extend(curves.flat_map(|c| &c.times));
         let first = all.iter().copied().reduce(f64::min);
         let (Some(first), Some(last)) = (first, all.iter().copied().reduce(f64::max)) else {
             return;
@@ -1014,37 +1131,48 @@ impl Scene<'_> {
         let from = span.0.filter(|t| *t < last).unwrap_or(first).max(first);
         let to = span.1.filter(|t| *t > from).unwrap_or(last).min(last);
         let (mut channels, mut samplers) = (Vec::new(), Vec::new());
-        for (i, p) in self.placing.iter().enumerate() {
-            if still[i] {
-                continue;
-            }
-            let mine = moves.get(&i);
-            let mut times = mine.map(keys).unwrap_or_default();
+        // Those moments in the clip, its ends, and enough between them.
+        let dense = |mut times: Vec<f64>| -> Vec<f64> {
             times.extend([from, to]);
             times.retain(|t| (from..=to).contains(t));
             times.sort_by(f64::total_cmp);
             times.dedup_by(|a, b| (*a - *b).abs() < 1e-6);
-            if mine.is_none() {
-                times.truncate(1);
-            }
             let mut full: Vec<f64> = Vec::with_capacity(times.len());
-            for &t in &times {
+            for t in times {
                 if let Some(&last) = full.last() {
                     let n = ((t - last) / STEP - 1e-3).ceil().clamp(1.0, 1e5) as usize;
                     full.extend((1..n).map(|k| last + (t - last) * k as f64 / n as f64));
                 }
                 full.push(t);
             }
-            let now = |what: usize, t: f64| -> V3 {
-                match mine.and_then(|m| m.of[what].as_ref()) {
-                    Some((v, own)) => std::array::from_fn(|k| own[k].map_or(v[k], |c| c.at(t))),
-                    None => [p.place, p.turn, p.size][what],
-                }
+            full
+        };
+        let now = |i: usize, what: usize, t: f64| -> V3 {
+            let p = &self.placing[i];
+            match moves.get(&i).and_then(|m| m.of[what].as_ref()) {
+                Some((v, own)) => std::array::from_fn(|k| own[k].map_or(v[k], |c| c.at(t))),
+                None => [p.place, p.turn, p.size][what],
+            }
+        };
+        for (i, p) in self.placing.iter().enumerate() {
+            if still[i] {
+                continue;
+            }
+            let up = self.parent[i].filter(|_| p.apart);
+            let who = [
+                Some(i),
+                up.filter(|u| moves.get(u).is_some_and(|m| m.of[2].is_some())),
+            ];
+            let who: Vec<&Moves> = who.iter().flatten().filter_map(|i| moves.get(i)).collect();
+            let full = match who.is_empty() {
+                true => vec![from],
+                false => dense(who.into_iter().flat_map(keys).collect()),
             };
             let mut parts: [Vec<f32>; 3] = Default::default();
             let mut before = QI;
             for &t in &full {
-                let at = m_decompose(&p.matrix(now(0, t), now(1, t), now(2, t)));
+                let at = p.matrix(now(i, 0, t), now(i, 1, t), now(i, 2, t));
+                let at = m_decompose(&p.freed(at, up.map_or([1.0; 3], |u| now(u, 2, t))));
                 let (place, turn, size) = self.out(i, at);
                 let near: f64 = (0..4).map(|k| turn[k] * before[k]).sum();
                 before = if near < 0.0 { turn.map(|v| -v) } else { turn };
@@ -1094,6 +1222,35 @@ impl Scene<'_> {
                 let k = samplers.len() - 1;
                 channels.push(json!({"sampler": k, "target": {"node": i, "path": path}}));
             }
+        }
+        for (i, shapes) in faces {
+            let mesh =
+                &glb.json["meshes"][glb.json["nodes"][i]["mesh"].as_u64().unwrap_or(0) as usize];
+            let rest = mesh["weights"].as_array().into_iter().flatten();
+            let rest: Vec<f64> = rest.filter_map(Value::as_f64).collect();
+            let times = shapes
+                .iter()
+                .flatten()
+                .flat_map(|c| c.times.iter().copied());
+            let times = dense(times.collect());
+            let each = times.iter().flat_map(|&t| {
+                let all = shapes.iter().zip(&rest);
+                all.map(move |(c, r)| c.map_or(*r, |c| c.at(t) / 100.0) as f32)
+            });
+            let each: Vec<f32> = each.collect();
+            if each.chunks_exact(rest.len()).all(|w| {
+                w.iter()
+                    .zip(&rest)
+                    .all(|(a, b)| (f64::from(*a) - b).abs() < 1e-5)
+            }) {
+                continue;
+            }
+            let input: Vec<f32> = times.iter().map(|t| (t - from) as f32).collect();
+            let input = glb.push_floats(&input, "SCALAR", true);
+            let output = glb.push_floats(&each, "SCALAR", false);
+            samplers.push(json!({"input": input, "output": output, "interpolation": "LINEAR"}));
+            let k = samplers.len() - 1;
+            channels.push(json!({"sampler": k, "target": {"node": i, "path": "weights"}}));
         }
         if channels.is_empty() {
             return;
