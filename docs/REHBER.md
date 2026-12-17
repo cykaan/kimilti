@@ -481,7 +481,7 @@ masa: ölçekle 1 1.15, 3..4, sek, menteşe=alt
   | `kafa`, `karın` | `head`, `belly` | ikisinde |
   | `bacak`, `omuz` | `leg`, `shoulder` | `sarsıl` (sağı; `soldan` ile solu) |
   | `hafif`, `sert` | `light`, `hard` | `sarsıl` |
-  | `dizüstü` | `on-knees` | `öl`: önce dizlerine çöker, sonra yüzüstü düşer |
+  | `dizüstü` ya da `bacak` | `on-knees`, `leg` | `öl`: önce dizlerine çöker, sonra yüzüstü düşer |
   | `savrularak` | `blown` | `öl`: patlamayla geriye uçar |
 
   `öl` önden sırtüstü, arkadan yüzüstü, soldan sağ yanına düşürür; `kafa` bir anda, `karın` karnını tutarak. Elinde `duruş` ile silah varsa silah düşer ve yerde yatar; `kuşan` ile üstünde olan kalır. `sarsıl` silahlı nişanı sarsar, silahı düşürmez; yürürken ve koşarken de oynar.

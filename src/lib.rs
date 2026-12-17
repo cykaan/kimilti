@@ -683,7 +683,7 @@ game character (one word each; each has its own length, a..b or a length changes
   tekme|kick   savun|block   sarsıl|hit (is hit)   öl|die (falls and stays down)
        sarsıl, öl: where the blow comes from  , önden|from-front (as usual)  , arkadan|from-behind  , soldan|from-left
        , sağdan|from-right   and what it strikes  , kafa|head  , karın|belly   sarsıl also  , bacak|leg  , omuz|shoulder
-       and  , hafif|light  , sert|hard   öl also  , dizüstü|on-knees  , savrularak|blown (by a blast)
+       and  , hafif|light  , sert|hard   öl also  , dizüstü|on-knees (bacak|leg does the same)  , savrularak|blown (by a blast)
        With a duruş the weapon drops. doğrul gets up from the way it fell; in a klip of its own say it:
        , yüzüstü|face-down  , soldan  , sağdan (as it was struck)
        The same after a blow at someone: vur eda, kafa   vur eda, öl, arkadan
