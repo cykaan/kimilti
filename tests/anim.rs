@@ -2025,6 +2025,10 @@ fn beast_words_and_errors() {
 /// +Z, bones named as Mixamo does, under an armature lying on its back at a hundredth of the size.
 /// Its left is +X. Boxes of flesh hang on the bones.
 fn skeleton(prefix: &str) -> Vec<u8> {
+    rigged(&body_bones(prefix))
+}
+
+fn body_bones(prefix: &str) -> Vec<Bone> {
     // Name, parent, joint (metres), and the middle and size of its flesh.
     type Bone = (&'static str, Option<usize>, V3, V3, V3);
     let bones: [Bone; 17] = [
@@ -2148,7 +2152,9 @@ fn skeleton(prefix: &str) -> Vec<u8> {
             [0.1, 0.08, 0.24],
         ),
     ];
-    rigged(&bones.map(|(n, p, at, mid, size)| (format!("{prefix}{n}"), p, at, mid, size)))
+    bones
+        .map(|(n, p, at, mid, size)| (format!("{prefix}{n}"), p, at, mid, size))
+        .to_vec()
 }
 
 /// A bone: its name, the one it hangs from, its joint, and the middle and size of its flesh.
@@ -4300,4 +4306,275 @@ fn skeleton_bones_are_found_or_named() {
         let e = animate(glb, src, &opts).err().unwrap();
         assert!(e.contains(want) && e.starts_with("line "), "{src}: {e}");
     }
+}
+
+/// The same figure with fingers, as Mixamo names them, palms down.
+fn handed() -> Vec<Bone> {
+    let mut bones = body_bones("mixamorig:");
+    let arm = bones.iter().position(|b| b.0.ends_with("RightForeArm"));
+    let hand = ([-0.7, 1.45, 0.0], [-0.74, 1.45, 0.0], [0.08, 0.03, 0.08]);
+    bones.push(("mixamorig:RightHand".into(), arm, hand.0, hand.1, hand.2));
+    for (side, x) in [("Left", 1.0), ("Right", -1.0)] {
+        let hand = bones
+            .iter()
+            .position(|b| b.0.ends_with(&format!("{side}Hand")));
+        for (f, z) in [
+            ("Index", 0.03),
+            ("Middle", 0.01),
+            ("Ring", -0.01),
+            ("Pinky", -0.03),
+        ] {
+            let mut up = hand;
+            for j in 0..4 {
+                let at = [x * (0.79 + 0.03 * f64::from(j)), 1.45, z];
+                let mid = [at[0] + x * 0.015, 1.45, z];
+                let name = format!("mixamorig:{side}Hand{f}{}", j + 1);
+                bones.push((name, up, at, mid, [0.03, 0.014, 0.014]));
+                up = Some(bones.len() - 1);
+            }
+        }
+        let mut up = hand;
+        for j in 0..4 {
+            let d = 0.025 * f64::from(j);
+            let at = [x * (0.72 + 0.7 * d), 1.445, 0.03 + 0.7 * d];
+            let name = format!("mixamorig:{side}HandThumb{}", j + 1);
+            bones.push((name, up, at, at, [0.014; 3]));
+            up = Some(bones.len() - 1);
+        }
+    }
+    bones
+}
+
+#[test]
+fn fingers_close_round_things_and_into_fists() {
+    let mut g = Glb::parse(&rigged(&handed())).unwrap();
+    // A stick as thick as a broom's, standing at the figure's right.
+    let stick = Glb::parse(&cubes(&[("x", [0.0; 3])], false)).unwrap();
+    let pos = stick.mesh_prims(0).unwrap()[0].pos.clone();
+    let pos: Vec<f32> = pos.iter().flatten().map(|v| *v as f32).collect();
+    let a = g.push_floats(&pos, "VEC3", true);
+    let mesh = json!({"primitives": [{"attributes": {"POSITION": a}}]});
+    g.json["meshes"].as_array_mut().unwrap().push(mesh);
+    let nodes = g.json["nodes"].as_array_mut().unwrap();
+    nodes.push(json!({"name": "sopa", "mesh": 1, "translation": [-0.5, 0.0, 0.3], "scale": [0.03, 0.9, 0.03]}));
+    let n = nodes.len() - 1;
+    g.json["scenes"][0]["nodes"]
+        .as_array_mut()
+        .unwrap()
+        .push(json!(n));
+    let glb = g.to_bytes();
+    let opts = Options {
+        frames: 0,
+        ..Options::default()
+    };
+    let play = |src: &str| {
+        let out = animate(&glb, &format!("figür adam: otomatik\n{src}"), &opts).unwrap();
+        replay(&out.glb, 40)
+    };
+    // From the wrist to the tips of the fingers, at a frame.
+    let reach = |(names, frames): &(Vec<String>, Vec<Vec<M4>>), i: usize, side: &str| -> f64 {
+        let at = |n: &str| {
+            let k = names
+                .iter()
+                .position(|m| *m == format!("mixamorig:{side}Hand{n}"));
+            m_point(&frames[i][k.unwrap()], [0.0; 3])
+        };
+        ["Index4", "Middle4", "Ring4", "Pinky4"]
+            .map(|f| len(sub(at(f), at(""))))
+            .iter()
+            .sum::<f64>()
+            / 4.0
+    };
+    let straight = 0.18;
+    let idle = play("adam: bekle");
+    for side in ["Left", "Right"] {
+        let d = reach(&idle, 10, side) / straight;
+        assert!((0.8..0.97).contains(&d), "{side} hangs loose: {d}");
+    }
+    // Fists for a punch, from a loose hand and back to one.
+    let punch = play("adam: vur");
+    for (i, want) in [(0, 0.8..0.97), (20, 0.3..0.65), (40, 0.8..0.97)] {
+        let d = reach(&punch, i, "Right") / straight;
+        assert!(want.contains(&d), "#{i}: {d}");
+    }
+    // One told what to do, the other not.
+    let points = play("adam: bekle, 0..2\nadam: el yumruk, sol");
+    assert!(reach(&points, 20, "Left") < 0.65 * straight);
+    assert!(reach(&points, 20, "Right") > 0.8 * straight);
+    // Round a stick: it lies in the palm, inside the fingers.
+    let holds = play("adam: tut sopa, elde\nadam: savur");
+    let (names, frames) = &holds;
+    let find = |n: &str| names.iter().position(|m| m.ends_with(n)).unwrap();
+    for (i, f) in frames.iter().enumerate() {
+        assert!(reach(&holds, i, "Right") < 0.8 * straight, "#{i}");
+        let back = m_inverse(&f[find("sopa")]).unwrap();
+        for j in ["Index2", "Pinky2"] {
+            let p = m_point(&back, m_point(&f[find(&format!("RightHand{j}"))], [0.0; 3]));
+            // Off the stick's middle line, in metres.
+            let off = (0.03 * (p[0] - 0.5)).hypot(0.03 * (p[2] - 0.5));
+            assert!((0.004..0.05).contains(&off), "#{i} {j}: {off}");
+        }
+    }
+    // Only their turns are written, and few keys where nothing changes.
+    let out = animate(&glb, "figür adam: otomatik\nadam: bekle", &opts).unwrap();
+    let g = Glb::parse(&out.glb).unwrap();
+    let a = &g.json["animations"][0];
+    let thumb = find("LeftHandThumb1");
+    let mine: Vec<&Value> = a["channels"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .filter(|c| c["target"]["node"] == thumb)
+        .collect();
+    assert_eq!(mine.len(), 1);
+    let s = &a["samplers"][mine[0]["sampler"].as_u64().unwrap() as usize];
+    let keys = &g.json["accessors"][s["input"].as_u64().unwrap() as usize]["count"];
+    assert_eq!(keys, 2);
+}
+
+#[test]
+fn a_face_of_parts_blinks_talks_and_frowns() {
+    let glb = with(&[
+        ("goz1", [1.0, 3.6, 0.2], [0.05, 0.2, 0.1]),
+        ("goz2", [1.0, 3.6, 0.7], [0.05, 0.2, 0.1]),
+        ("kas1", [1.0, 3.85, 0.15], [0.05, 0.04, 0.2]),
+        ("kas2", [1.0, 3.85, 0.65], [0.05, 0.04, 0.2]),
+        ("agiz", [1.0, 3.2, 0.4], [0.05, 0.04, 0.2]),
+    ]);
+    let figure = format!(
+        "{}, gözler=goz1 goz2, kaşlar=kas1 kas2, ağız=agiz\n",
+        FIGURE.trim_end()
+    );
+    let opts = Options {
+        frames: 0,
+        ..Options::default()
+    };
+    let run = |s: &str| animate(&glb, &format!("{figure}{s}"), &opts).unwrap();
+    // Height of a part as the head sees it, and how high its middle is there.
+    let tall = |(names, frames): &(Vec<String>, Vec<Vec<M4>>), i: usize, part: &str| {
+        let find = |n: &str| names.iter().position(|m| m == n).unwrap();
+        let back = m_inverse(&frames[i][find("kafa")]).unwrap();
+        let m = m_mul(&back, &frames[i][find(part)]);
+        let (lo, hi) = (m_point(&m, [0.5, 0.0, 0.5]), m_point(&m, [0.5, 1.0, 0.5]));
+        (len(sub(hi, lo)), 0.5 * (lo[1] + hi[1]))
+    };
+    // It walks, and blinks and talks as it goes.
+    let out = run("govde: yürü (3,0,0), 0..3\ngovde: göz-kırp, 1..1.4\ngovde: konuş \"baba\", 2");
+    let p = replay(&out.glb, 300);
+    let shut: Vec<usize> = (0..=300)
+        .filter(|&i| tall(&p, i, "goz1").0 < 0.06)
+        .collect();
+    assert!(
+        !shut.is_empty() && shut.iter().all(|i| (100..140).contains(i)),
+        "{shut:?}"
+    );
+    assert!((tall(&p, 20, "goz1").0 - 0.2).abs() < 1e-6);
+    assert!(
+        (tall(&p, 20, "goz1").1 - 0.7).abs() < 0.01,
+        "goes with the head"
+    );
+    let open = |i: usize| tall(&p, i, "agiz").0 > 0.1;
+    let times = (1..=300).filter(|&i| open(i) && !open(i - 1)).count();
+    assert_eq!(times, 2, "ba-ba");
+    assert!(!open(0) && !open(300));
+    let g = Glb::parse(&run("govde: konuş \"baba\", 1..").glb).unwrap();
+    let last = g.json["accessors"].as_array().unwrap().iter();
+    let last = last.filter_map(|a| a["max"][0].as_f64().filter(|_| a["type"] == "SCALAR"));
+    let last = last.fold(0.0, f64::max);
+    assert!(
+        (1.4..1.8).contains(&last),
+        "from 1 on, for as long as it takes: {last}"
+    );
+    // A wink is the one eye; both languages say the same.
+    let a = run("govde: göz-kırp sol, 0..0.5");
+    let b = run("govde: blink, 0..0.5, left");
+    assert_eq!(a.glb, b.glb);
+    let p = replay(&a.glb, 100);
+    let least = |part: &str| (0..=100).map(|i| tall(&p, i, part).0).fold(1.0, f64::min);
+    assert!(least("goz1") < 0.06 && least("goz2") > 0.19);
+    // The ends of the brows by the nose go down in anger and up in sorrow.
+    let inner = |mood: &str| {
+        let p = replay(&run(&format!("süre 1\ngovde: ifade {mood}")).glb, 10);
+        let find = |n: &str| p.0.iter().position(|m| m == n).unwrap();
+        let y = |part: &str, z: f64| m_point(&p.1[5][find(part)], [0.5, 0.5, z])[1];
+        // The first one is at its left, which is -Z for a figure facing +X.
+        (
+            y("kas1", 1.0) - y("kas1", 0.0),
+            y("kas2", 0.0) - y("kas2", 1.0),
+        )
+    };
+    let (angry, sad) = (inner("kızgın"), inner("sad"));
+    assert!(angry.0 < -0.03 && angry.1 < -0.03, "{angry:?}");
+    assert!(sad.0 > 0.03 && sad.1 > 0.03, "{sad:?}");
+    for (src, want) in [
+        ("govde: el yumruk", "no fingers"),
+        ("govde: el karate", "does not know"),
+        ("govde: ifade garip", "mutlu"),
+        ("govde: konuş merhaba", "quotes"),
+        ("govde: göz-kırp, yumuşak", "shape"),
+        ("govde: göz-kırp, git-gel", "does not apply"),
+        ("govde: konuş \"merhaba dünya\", 0.2", "too short"),
+    ] {
+        let e = animate(&glb, &format!("{figure}{src}"), &opts)
+            .err()
+            .unwrap();
+        assert!(e.contains(want) && e.starts_with("line 2"), "{src}: {e}");
+    }
+    let e = animate(&glb, &format!("{FIGURE}govde: göz-kırp"), &opts)
+        .err()
+        .unwrap();
+    assert!(e.contains("gözler=") && e.contains("no such shapes"), "{e}");
+}
+
+#[test]
+fn a_face_of_shapes_blinks_and_talks() {
+    let mut g = Glb::parse(&cubes(&[("yuz", [0.0; 3])], false)).unwrap();
+    let n = g.mesh_prims(0).unwrap()[0].pos.len();
+    let whole = g.push_floats(&vec![0.5; 3 * n], "VEC3", true);
+    // One that only says which points move: the second, by (1, 2, 3).
+    let which = g.push_floats(&[f32::from_bits(1)], "SCALAR", false);
+    let what = g.push_floats(&[1.0, 2.0, 3.0], "VEC3", false);
+    let view = |g: &Glb, a: usize| g.json["accessors"][a]["bufferView"].clone();
+    let (i, v) = (view(&g, which), view(&g, what));
+    let accessors = g.json["accessors"].as_array_mut().unwrap();
+    accessors.push(json!({"componentType": 5126, "count": n, "type": "VEC3",
+        "min": [0.0, 0.0, 0.0], "max": [1.0, 2.0, 3.0], "sparse": {"count": 1,
+        "indices": {"bufferView": i, "componentType": 5125}, "values": {"bufferView": v}}}));
+    let some = accessors.len() - 1;
+    g.json["meshes"][0]["primitives"][0]["targets"] =
+        json!([{"POSITION": whole}, {"POSITION": some}, {"POSITION": whole}]);
+    g.json["meshes"][0]["extras"] = json!({"targetNames": ["eyesClosed", "jawOpen", "nose"]});
+    g.json["meshes"][0]["weights"] = json!([0.0, 0.0, 0.25]);
+    assert_eq!(g.morph(0, 1).unwrap()[0][1], [1.0, 2.0, 3.0]);
+    assert_eq!(g.morph(0, 1).unwrap()[0][2], [0.0; 3]);
+    let opts = Options {
+        frames: 4,
+        cell: 64,
+        ..Options::default()
+    };
+    let src = "süre 3\nyuz: göz-kırp\nyuz: konuş \"baba\", 1..2";
+    let out = animate(&g.to_bytes(), src, &opts).unwrap();
+    let g = Glb::parse(&out.glb).unwrap();
+    let a = &g.json["animations"][0];
+    assert_eq!(a["channels"].as_array().unwrap().len(), 1);
+    assert_eq!(
+        a["channels"][0]["target"],
+        json!({"node": 0, "path": "weights"})
+    );
+    let read = |k: &str| {
+        let i = a["samplers"][0][k].as_u64().unwrap() as usize;
+        g.accessor_f32(i, 1).unwrap()
+    };
+    let (times, weights) = (read("input"), read("output"));
+    let most = |k: usize, from: f64, to: f64| {
+        let all = times.iter().zip(weights.as_chunks::<3>().0);
+        all.filter(|(t, _)| (from..=to).contains(*t))
+            .map(|(_, w)| w[k])
+            .fold(0.0, f64::max)
+    };
+    assert_eq!(times.len() * 3, weights.len());
+    assert!(most(0, 1.0, 1.5) > 0.99, "shuts its eyes");
+    assert!(most(1, 1.0, 2.0) > 0.7 && most(1, 0.0, 1.0) == 0.0 && most(1, 2.0, 3.0) < 1e-6);
+    // What it has at rest stays.
+    assert!(weights.as_chunks::<3>().0.iter().all(|w| w[2] == 0.25));
 }

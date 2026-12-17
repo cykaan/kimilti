@@ -11,6 +11,7 @@ pub mod beat;
 pub mod build;
 mod climb;
 pub mod credit;
+pub mod face;
 pub mod gif;
 pub mod glb;
 pub mod lang;
@@ -209,6 +210,11 @@ pub fn animate(glb_bytes: &[u8], script_src: &str, opts: &Options) -> Result<Out
             }
         })?;
         plan.follow(links.clone());
+        plan.add_faces(&glb, clip, zup)
+            .map_err(|e| match clips.len() {
+                1 => e,
+                _ => format!("clip '{name}': {e}"),
+            })?;
         plans.push((plan, warnings));
     }
     let mut written = Vec::new();
@@ -398,15 +404,48 @@ pub fn node_names(glb_bytes: &[u8]) -> Result<Vec<String>, String> {
 /// figure, and the parts it finds.
 pub fn skeleton(glb_bytes: &[u8]) -> Option<String> {
     let glb = glb::Glb::parse(glb_bytes).ok()?;
-    let (body, l) = rig::find(&glb, &glb.nodes().ok()?, (0, 1)).ok()?;
+    let nodes = glb.nodes().ok()?;
+    let (body, l) = rig::find(&glb, &nodes, (0, 1)).ok()?;
     let (kind, name) = if l.four {
         ("four-legged", "at")
     } else {
         ("two-legged", "adam")
     };
     let parts: Vec<String> = l.holders(&body).into_iter().map(|(p, _)| p).collect();
+    // What its hands and face can do.
+    let mut more = Vec::new();
+    let at = anim::find_node(&nodes, &body).ok()?;
+    if !rig::fingers(&nodes, &rig::world(&nodes), at).is_empty() {
+        more.push("fingers (el/hand)");
+    }
+    let shapes = nodes.iter().enumerate();
+    let shapes = shapes.filter_map(|(i, n)| Some(glb.morphs(i, n.mesh?).0));
+    let uses: Vec<face::Chan> = shapes
+        .flat_map(|n| face::targets(&n))
+        .map(|t| t.1)
+        .collect();
+    for (what, is) in [
+        (
+            "eyes that shut (göz-kırp/blink)",
+            (|c| matches!(c, face::Chan::Blink(_))) as fn(&face::Chan) -> bool,
+        ),
+        ("a mouth that opens (konuş/talk)", |c| {
+            matches!(c, face::Chan::Open | face::Chan::Jaw)
+        }),
+        ("expressions (ifade/face)", |c| {
+            matches!(c, face::Chan::Mood(_))
+        }),
+    ] {
+        if uses.iter().any(is) {
+            more.push(what);
+        }
+    }
+    let more = match more.len() {
+        0 => String::new(),
+        _ => format!("; it has {}", more.join(", ")),
+    };
     Some(format!(
-        "a {kind} skeleton; to use it:  figür {name}: otomatik   (body {body}; {})",
+        "a {kind} skeleton; to use it:  figür {name}: otomatik   (body {body}; {}{more})",
         parts.join(", ")
     ))
 }
@@ -528,6 +567,17 @@ ready-made characters (one piece with a skeleton, Mixamo and the like):
        If the names do not tell: figür <body bone>: bacaklar=.. .., dizler=.. .. as for parts.
        `kimilti nodes x.glb` says whether a skeleton is recognised. Names with a colon go in
        quotes: \"mixamorig:Head\": döndür y 20
+faces and hands (beside whatever else the figure does; each on its own line, a..b says when):
+  göz-kırp|blink [sol|sağ]   every few seconds; over a short a..b once, with one eye a wink
+  konuş|talk \"Merhaba, nasılsın?\"   the mouth says it, vowel by vowel, and shuts at commas and
+       stops; as long as it takes, or fitted into a..b. Without words it goes on until the end
+  ifade|face mutlu|happy, kızgın|angry, üzgün|sad, şaşkın|surprised   gülümse|smile
+  el|hand yumruk|fist, açık|open, işaret|point, kavra|grip, başparmak|thumbs-up, gevşek|relaxed
+       [, sol|sağ]   for skeletons with finger bones. Fingers close by themselves round what a hand
+       holds, into fists to punch, and hang loose the rest of the time
+       A face is made of parts named in the figür line: gözler|eyes=sol sag, kaşlar|brows=sol sag,
+       ağız|mouth=agiz (a thin line when shut), çene|jaw=cene; or of the model's own shapes
+       (blend shapes: ARKit, VRM, Oculus visemes, or plain names like blink, smile); or has a jaw bone
 four-legged figures (horses, wolves...): fore and hind legs in the figür line make one
   figür|figure <body>: ön-bacaklar|front-legs=sol sag, ön-dizler|front-knees=.. ..,
        arka-bacaklar|hind-legs=.. .., arka-dizler|hind-knees=.. .., boyun|neck=.., kafa|head=..,
@@ -536,7 +586,8 @@ four-legged figures (horses, wolves...): fore and hind legs in the figür line m
        every foot is planted on the ground under it and the back follows slopes and stairs.
        With no distance: one stride in place that loops, for a game engine.
   bekle|idle  saldır|bite  şahlan|rear  ye|eat  ulu|howl  sarsıl|hit  öl|die  atla|leap [(dx,dy,dz)]
-options after commas:  a..b (seconds; or just b = 0..b; default whole length)
+options after commas:  a..b (seconds; or just b = 0..b; a.. = from a on, as long as it takes;
+                    default whole length)
   ease: doğrusal|linear  yumuşak|smooth  hızlan|ease-in  yavaşla|ease-out  sek|bounce  aniden|step
   tekrar|repeat (until the end) or tekrar=N    git-gel|pingpong (there and back)
   davula|drums      with --muzik: play the motion once on every drum hit of the song (bass

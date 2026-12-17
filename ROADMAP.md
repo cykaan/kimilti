@@ -30,6 +30,7 @@
 - [x] Günlük hareketler: `otur`, `kucakla`, `kullan`, `it`, `çek`, `sinsi`, `fırlat`, `iç`, `kutla`, `doğrul`
 - [x] Oturma: `otur`, `otur, döngü` (nefes), `kalk`; istenen yükseklikte ya da yerde bağdaş; `bekle` ile uç uca bağlanır
 - [x] Klip bilgisi `.glb` içinde: döngü mü, ayakların hızı, önü, adım süresi, oturma yüksekliği (`extras.kimilti`)
+- [x] Yüz ve eller: `göz-kırp`, `konuş "..."`, `ifade`, `el`; parmaklar tuttuğunu kavrar
 - [x] İskeletli hayvanlar: `figür at: otomatik`, altı ayrı kemik adlandırması, üstüne binme
 - [x] Binicilik: `bin at`, `in at`, eyerde dövüş, attan düşme
 - [x] Silahlar: hedefe değen ve blokta duran kılıç, `sapla`, kalkan, ok ve yay (`ok-at`)

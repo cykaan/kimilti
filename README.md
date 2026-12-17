@@ -55,6 +55,9 @@ Measured on 14 December 2026, release build, one 2.3 GHz cloud CPU core:
 
 - **Anything, by name.** `döndür`/`rotate`, `git`/`move`, `ölçekle`/`scale`, with easing,
   ping-pong, loops and hinges.
+- **Faces and hands.** `konuş "Merhaba"` moves the mouth with the words; `göz-kırp`, `ifade mutlu`,
+  `el yumruk`. Works with parts, with a model's blend shapes (ARKit, VRM, visemes) and with finger
+  bones, which also close round whatever the hand holds.
 - **Along a path.** A smooth curve through your points at a steady speed, facing where it goes:
   cars on a track, birds on a wavy route.
 - **Bodies.** Chain parts (`bağla on_kol -> ust_kol`) or bend one mesh with bones and skin;
@@ -141,6 +144,8 @@ Measured on 14 December 2026, release build, one 2.3 GHz cloud CPU core:
 ![An archer draws and shoots; the arrow sticks in a shield](examples/okcu.gif)
 
 ![Getting on a horse and off, a cut at full gallop, a fall](examples/binici.gif)
+
+![A face blinks, says a sentence and changes its mood; a hand makes a fist, points, gives a thumbs-up](examples/yuz.gif)
 
 ![A one-piece rider on a one-piece horse, both with skeletons](examples/binek.gif)
 

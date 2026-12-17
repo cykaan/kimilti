@@ -339,9 +339,32 @@ impl Glb {
             .ok_or("accessor index out of range")?;
         let count = a["count"].as_u64().ok_or("accessor without count")? as usize;
         let ctype = a["componentType"].as_u64().unwrap_or(0);
-        let Some(bvi) = a.get("bufferView").and_then(Value::as_u64) else {
-            return Ok(vec![0.0; count * comps]);
+        let mut out = match a.get("bufferView") {
+            Some(_) => self.read(a, ctype, count, comps)?,
+            None => vec![0.0; count * comps],
         };
+        // Shapes of a face mostly say only which points move, and where to.
+        let some = &a["sparse"];
+        if let Some(n) = some["count"].as_u64() {
+            let (which, what) = (&some["indices"], &some["values"]);
+            let kind = which["componentType"].as_u64().unwrap_or(0);
+            let which = self.read(which, kind, n as usize, 1)?;
+            let what = self.read(what, ctype, n as usize, comps)?;
+            for (i, v) in which.iter().zip(what.chunks_exact(comps)) {
+                let o = *i as usize * comps;
+                let to = out.get_mut(o..o + comps);
+                to.ok_or("sparse accessor index out of range")?
+                    .copy_from_slice(v);
+            }
+        }
+        Ok(out)
+    }
+
+    /// Numbers out of the buffer view `a` points to.
+    fn read(&self, a: &Value, ctype: u64, count: usize, comps: usize) -> Result<Vec<f64>, String> {
+        let bvi = a["bufferView"]
+            .as_u64()
+            .ok_or("accessor without a bufferView")?;
         let bv = self
             .arr("bufferViews")
             .get(bvi as usize)
@@ -388,6 +411,46 @@ impl Glb {
                     _ => b[o] as f64,
                 });
             }
+        }
+        Ok(out)
+    }
+
+    /// The names of the shapes a node's mesh can take (its morph targets), and how much of each it
+    /// has at rest.
+    pub fn morphs(&self, node: usize, mesh: usize) -> (Vec<String>, Vec<f64>) {
+        let m = &self.json["meshes"][mesh];
+        let first = &m["primitives"][0];
+        let n = first["targets"].as_array().map_or(0, Vec::len);
+        let names = [&m["extras"], &first["extras"]]
+            .into_iter()
+            .find_map(|e| e["targetNames"].as_array());
+        let names = (0..n).map(|k| {
+            let name = names.and_then(|a| a.get(k)?.as_str());
+            name.unwrap_or_default().to_string()
+        });
+        let rest = [&self.json["nodes"][node]["weights"], &m["weights"]]
+            .into_iter()
+            .find_map(Value::as_array);
+        let rest = (0..n).map(|k| rest.and_then(|a| a.get(k)?.as_f64()).unwrap_or(0.0));
+        (names.collect(), rest.collect())
+    }
+
+    /// How far each point of the primitives of mesh `m` goes for its target `k`.
+    pub fn morph(&self, m: usize, k: usize) -> Result<Vec<Vec<V3>>, String> {
+        let mut out = Vec::new();
+        for p in self.arr("meshes")[m]["primitives"]
+            .as_array()
+            .into_iter()
+            .flatten()
+        {
+            if p["mode"].as_u64().unwrap_or(4) != 4 || p["attributes"]["POSITION"].is_null() {
+                continue;
+            }
+            let raw = match p["targets"][k]["POSITION"].as_u64() {
+                Some(a) => self.accessor_f32(a as usize, 3)?,
+                None => Vec::new(),
+            };
+            out.push(raw.as_chunks::<3>().0.to_vec());
         }
         Ok(out)
     }

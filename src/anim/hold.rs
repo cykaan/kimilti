@@ -7,6 +7,7 @@
 //! does. One held in one hand goes with that hand, so a sword swings with the arm.
 
 use super::*;
+use crate::face::{self, Shape};
 
 mod bow;
 mod meet;
@@ -27,6 +28,9 @@ pub(super) struct Hold {
     both: bool,
     /// The thing's middle, as it sees itself.
     mid: V3,
+    /// Half its size in the scene, and how long one unit of the figure's is there.
+    real: V3,
+    unit: f64,
     hands: Vec<Hand>,
     /// Starts reaching, has it, has it where it is carried.
     start: f64,
@@ -154,13 +158,13 @@ fn turn_to(a: V3, b: V3) -> Q {
 }
 
 /// A thing's own box: its middle and half sizes as it sees itself, and those in the scene.
-struct Size {
-    mid: V3,
+pub(super) struct Size {
+    pub mid: V3,
     half: V3,
-    real: V3,
+    pub real: V3,
 }
 
-fn size(glb: &Glb, nodes: &[Node], i: usize) -> Option<Size> {
+pub(super) fn size(glb: &Glb, nodes: &[Node], i: usize) -> Option<Size> {
     let back = m_inverse(&local_matrix(&nodes[i]))?;
     let (lo, hi) = own_bounds(glb, nodes, i, &back)?;
     let (_, _, s) = m_decompose(&rest_world(nodes, i));
@@ -287,6 +291,8 @@ impl Hold {
             who,
             both: true,
             mid: [0.0; 3],
+            real: [0.0; 3],
+            unit: 1.0,
             hands,
             start: on.0,
             grab: on.1,
@@ -301,6 +307,34 @@ impl Hold {
             shield: false,
             wrists: Vec::new(),
         }
+    }
+
+    /// The parts its hands are on the ends of.
+    pub fn parts(&self) -> impl Iterator<Item = usize> + '_ {
+        let last = |h: &Hand| h.lower.as_ref().unwrap_or(&h.upper).0;
+        self.hands.iter().map(last)
+    }
+
+    /// From when to when fingers are round it, and how far they close.
+    pub fn grasp(&self) -> Option<(f64, f64, Shape)> {
+        if self.meet.is_some() {
+            return None; // the move itself knows
+        }
+        let from = self.grab - 0.16;
+        if let Some(s) = &self.swing {
+            return Some((from, s.done, face::ROUND));
+        }
+        let to = self.end.as_ref().map_or(f64::INFINITY, |e| e.let_go + 0.12);
+        if self.both {
+            return Some((from, to, face::LOOSE.mix(&face::FLAT, 0.4)));
+        }
+        Some((from, to, face::GRIP.mix(&face::ROUND, self.thick())))
+    }
+
+    /// From a handle (0) to a thing as thick as the hand is deep (1).
+    fn thick(&self) -> f64 {
+        let r = self.real.into_iter().fold(f64::MAX, f64::min);
+        ((r / (self.who.leg * self.unit) - 0.025) / 0.06).clamp(0.0, 1.0)
     }
 
     /// How much a hand is on the thing rather than where the figure's move has it.
@@ -831,6 +865,8 @@ impl Plan {
             who,
             both,
             mid: size.mid,
+            real: size.real,
+            unit,
             hands,
             start,
             grab,
@@ -987,6 +1023,25 @@ impl Plan {
         let ends = self.holds.iter().filter_map(|h| h.end.as_ref());
         ends.filter_map(|e| Some(e.let_go + e.flight.as_ref()?.seconds))
             .fold(self.shot_there(), f64::max)
+    }
+
+    /// Between two keys a thing goes straight, while the hand it is in swings round in an arc: more
+    /// keys where it turns fast, so it does not slip out of the fingers on the way.
+    pub(super) fn keep_up(&self, ni: usize, ts: Vec<f64>) -> Vec<f64> {
+        let mut own = self.holds.iter();
+        let carried = own.any(|h| h.object == ni && !h.both && h.meet.is_none());
+        if !carried && !self.bow_nodes().contains(&ni) {
+            return ts;
+        }
+        let turn = |t: f64| self.local_at(ni, t).1;
+        let mut out = vec![ts[0]];
+        for w in ts.windows(2) {
+            let far = q_angle(turn(w[0]), turn(w[1]));
+            let n = (far / 9.0).ceil().clamp(1.0, 5.0);
+            out.extend((1..n as u32).map(|k| w[0] + (w[1] - w[0]) * f64::from(k) / n));
+            out.push(w[1]);
+        }
+        out
     }
 
     /// Moments worth a key of their own.
