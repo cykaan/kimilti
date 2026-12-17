@@ -6,6 +6,7 @@ use crate::act::{Arm, Performer, Way, ACTIONS};
 use crate::beast::{self, Build, Doing, Going};
 use crate::climb::{self, Gait, Leg};
 use crate::glb::{Glb, Node};
+use crate::lang::PARTNER;
 use crate::lang::{
     Act, Beast, BeastDoing, Bend, Ease, Joint, Kind, Limbs, LookAt, Motion, Path, Pivot, Script,
     Step, Walk,
@@ -592,8 +593,30 @@ pub fn find_node(nodes: &[Node], name: &str) -> Result<usize, String> {
 }
 
 pub fn plan(glb: &Glb, script: &Script, zup: bool) -> Result<(Plan, Vec<String>), String> {
+    // What goes wrong for the other figure of a move goes wrong on that move's line.
+    let own = |e: String| {
+        let Some(rest) = e.strip_prefix("line ") else {
+            return e;
+        };
+        match rest
+            .split_once(':')
+            .map(|(n, what)| (n.parse::<usize>(), what))
+        {
+            Some((Ok(n), what)) if n >= PARTNER => {
+                format!("line {}: (the other figure)", n - PARTNER) + what
+            }
+            _ => e,
+        }
+    };
+    let (plan, warnings) = plan_all(glb, script, zup).map_err(own)?;
+    Ok((plan, warnings.into_iter().map(own).collect()))
+}
+
+fn plan_all(glb: &Glb, script: &Script, zup: bool) -> Result<(Plan, Vec<String>), String> {
     let nodes = glb.nodes()?;
     let mut warnings = Vec::new();
+    let faced = face_partners(glb, &nodes, script, zup)?;
+    let script = faced.as_ref().unwrap_or(script);
     let paced = pace_climbs(glb, &nodes, script, zup)?;
     let script = paced.as_ref().unwrap_or(script);
     let paced = pace_beasts(glb, &nodes, script, zup)?;
@@ -940,6 +963,8 @@ pub fn plan(glb: &Glb, script: &Script, zup: bool) -> Result<(Plan, Vec<String>)
         let mut facing: Option<(Q, V3)> = None;
         // Speed of a run that goes on into the next movement.
         let mut pace = None;
+        // Hangs from an edge as the next movement begins.
+        let mut hangs = false;
         for seg in &mut tr.moves {
             pace = pace.filter(|_| seg.chain);
             if seg.chain {
@@ -948,10 +973,12 @@ pub fn plan(glb: &Glb, script: &Script, zup: bool) -> Result<(Plan, Vec<String>)
                     seg.turn = facing;
                 }
             }
-            face_wall(glb, &nodes, *ni, seg, pace, zup)
+            face_wall(glb, &nodes, *ni, seg, (pace, hangs && seg.chain), zup)
                 .map_err(|e| format!("line {}: {e}", seg.line))?;
             last = seg.end_offset();
             facing = seg.end_facing();
+            hangs = matches!(&seg.kind, Kind::Act(a) if a.wall.is_some_and(|w| w.hangs_on())
+                || a.pole.is_some_and(|p| !p.down));
             pace = match &seg.kind {
                 Kind::Walk(w) if w.run => seg.walk_speed(),
                 _ => None,
@@ -1292,6 +1319,44 @@ fn add_gaits(
         }
     }
     Ok(())
+}
+
+/// The other figure of a move faces the one it does it with, unless the script has it facing
+/// some way already.
+fn face_partners(
+    glb: &Glb,
+    nodes: &[Node],
+    script: &Script,
+    zup: bool,
+) -> Result<Option<Script>, String> {
+    let mut out: Option<Script> = None;
+    for (i, m) in script.motions.iter().enumerate() {
+        let Kind::Act(a) = &m.kind else { continue };
+        if m.line < PARTNER || a.dir.is_some() || m.chain {
+            continue;
+        }
+        let Some(first) = script.motions.iter().find(|o| o.line + PARTNER == m.line) else {
+            continue;
+        };
+        let at = |e: String| format!("line {}: {e}", first.line);
+        let place = |name: &str| -> Result<V3, String> {
+            let i = find_node(nodes, name)?;
+            let up = nodes[i].parent.map_or(M_ID, |p| rest_world(nodes, p));
+            let (lo, hi) = node_bounds(glb, nodes, i).unwrap_or((nodes[i].t, nodes[i].t));
+            Ok(m_point(&up, scale(add(lo, hi), 0.5)))
+        };
+        let d = sub(place(&first.node).map_err(at)?, place(&m.node).map_err(at)?);
+        // Along one of the axes, as figures are made.
+        let d = if d[0].abs() > d[2].abs() {
+            [d[0].signum(), 0.0, 0.0]
+        } else {
+            [0.0, 0.0, d[2].signum()]
+        };
+        let mut a = a.clone();
+        a.dir = Some(if zup { [d[0], -d[2], d[1]] } else { d });
+        out.get_or_insert_with(|| script.clone()).motions[i].kind = Kind::Act(a);
+    }
+    Ok(out)
 }
 
 /// The figure's front on the ground, in file axes.
@@ -1857,7 +1922,7 @@ fn face_wall(
     nodes: &[Node],
     body: usize,
     seg: &mut Seg,
-    pace: Option<f64>,
+    (pace, hung): (Option<f64>, bool),
     zup: bool,
 ) -> Result<(), String> {
     let span = seg.end - seg.start;
@@ -1865,7 +1930,8 @@ fn face_wall(
         return Ok(());
     };
     let action = &ACTIONS[a.action];
-    if !action.walls {
+    let mut climbs = action.names[0] == "tirman" && a.object.is_some();
+    if !action.walls && !climbs {
         return Ok(());
     }
     let name = a.object.as_deref().unwrap_or_default();
@@ -1906,9 +1972,71 @@ fn face_wall(
         ));
     }
     let (near, far) = (near / who.leg, far / who.leg);
+    let unit = who.leg * len(m_dir(&home, [0.0, 1.0, 0.0]));
+    // Down a pole rather than off a wall.
+    let thin = |k: usize| high[k] - low[k] < 0.35 * who.leg;
+    let down = action.names[0] == "in" && thin(0) && thin(2);
+    if down {
+        climbs = true;
+        a.action = crate::act::find("tirman").expect("in the table");
+        let fall = [0.0, -seg.base[1].max(0.0), 0.0];
+        if fall[1] > -0.05 * who.leg {
+            return Err(format!(
+                "the figure is not up '{name}'; have it climb first: tırman {name} 2"
+            ));
+        }
+        a.to = Some(fall);
+        a.distance = Some(len(fall));
+        seg.curve = Some(Arc::new(Curve::new(&Path {
+            points: vec![[0.0; 3], fall],
+            closed: false,
+            face: None,
+        })));
+    }
+    if climbs {
+        // The middle of it, as high as the chest.
+        let mid = scale(add(low, high), 0.5);
+        let d = sub(mid, who.hips);
+        let pole = crate::wall::Pole {
+            ahead: dot(d, who.front) / who.leg,
+            aside: dot(d, who.side()) / who.leg,
+            held: hung,
+            down,
+        };
+        if !(0.15..=0.75).contains(&pole.ahead) {
+            return Err(format!(
+                "'{name}' is {:.2} in front of the figure; stand about {:.2} away",
+                pole.ahead * unit,
+                0.35 * unit
+            ));
+        }
+        let goes = a.distance.map_or(0.0, |d| d / unit);
+        let needs = goes + 1.9;
+        let top = (high[1] - who.floor) / who.leg;
+        if top < needs && !down {
+            return Err(format!(
+                "'{name}' is {:.2} high; to go up {:.2} the figure needs {:.2} of it",
+                top * unit,
+                goes * unit,
+                needs * unit
+            ));
+        }
+        a.pole = Some(pole);
+        return Ok(());
+    }
+    let side = a.distance.unwrap_or(0.0) / unit * if a.left { -1.0 } else { 1.0 };
+    use crate::wall::Hang;
+    let hang = match action.names[0] {
+        "asil" => Some(Hang::Jump),
+        "asili" => Some(Hang::Stay),
+        "asili-yanla" => Some(Hang::Along(side)),
+        "in" => Some(Hang::Drop),
+        _ => None,
+    };
+    let hung = hung || a.hung || hang.is_some_and(|h| h != Hang::Jump);
     let onto = action.names[0] == "cik";
     // Coming at a run with room for it, it does not stop; it lands as far on as it runs.
-    let run = (a.running || pace.is_some() && near >= 0.8) && !onto;
+    let run = (a.running || pace.is_some() && near >= 0.8) && !onto && hang.is_none();
     let lands = match pace {
         Some(v) => v.abs() * span / who.leg,
         None => near + far,
@@ -1931,11 +2059,21 @@ fn face_wall(
         } else {
             reach / who.leg
         },
+        hang,
+        hung,
+        ground: if seg.chain {
+            -seg.base[1] / who.leg
+        } else {
+            0.0
+        },
     };
-    let unit = who.leg * len(m_dir(&home, [0.0, 1.0, 0.0]));
     wall.check(unit).map_err(|e| format!("'{name}': {e}"))?;
     let (x, y) = wall.end();
     let to = scale(add(scale(who.front, x), [0.0, y, 0.0]), who.leg);
+    let to = match hang {
+        Some(Hang::Along(d)) => add(to, scale(who.side(), d * who.leg)),
+        _ => to,
+    };
     a.wall = Some(wall);
     a.to = Some(to);
     // As the figure faces, without turning.
@@ -2072,6 +2210,7 @@ fn performer(
             0.0
         },
         wall: None,
+        pole: None,
         aside: None,
         span: ACTIONS[a.action].seconds,
         strides: a.strides,
@@ -2082,6 +2221,10 @@ fn performer(
             0.0
         },
     };
+    if let Some(w) = a.wall {
+        who.distance = w.aside().abs() * who.leg;
+    }
+    who.pole = a.pole;
     who.wall = a.wall.map(|w| (w, who.leaves_wall(&w)));
     hold::bend(glb, nodes, a, &frame(body), &mut who)?;
     Ok(who)
@@ -2316,7 +2459,7 @@ impl Plan {
                     (&a.limbs.legs, &a.limbs.knees),
                     (&a.limbs.arms, &a.limbs.elbows),
                 ],
-                a.distance.is_none(),
+                a.distance.is_none() || a.wall.is_some_and(|w| w.aside() == 0.0),
             ),
             Kind::Beast(b) => match &b.doing {
                 BeastDoing::Go(_, w) => (
@@ -2722,7 +2865,10 @@ impl Plan {
             .tracks
             .iter()
             .map(|(ni, tr)| {
-                let name = self.nodes[*ni].name.trim_end_matches(" (figür)").to_string();
+                let name = {
+                    let name = &self.nodes[*ni].name;
+                    name.split(" (figür").next().unwrap_or(name).to_string()
+                };
                 let moves = |m: &&crate::lang::Motion| {
                     find_node(&self.nodes, &m.node).ok() == Some(*ni)
                         || matches!(&m.kind, Kind::Beast(b) if b.limbs.holders("").iter().any(|(p, _)| find_node(&self.nodes, p).ok() == Some(*ni)))

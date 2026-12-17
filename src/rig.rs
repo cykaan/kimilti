@@ -156,9 +156,54 @@ fn limb(words: &[String]) -> Option<Limb> {
     }
 }
 
-/// The skeleton's parts, if its bones have names one can tell.
-pub(crate) fn find(glb: &Glb, nodes: &[Node]) -> Result<(String, Limbs), String> {
-    let bone = joints(glb, nodes.len());
+/// The bones of the one or more skeletons of a file, each by itself.
+fn skeletons(nodes: &[Node], bone: &[bool]) -> Vec<Vec<bool>> {
+    // By the topmost bone each hangs from.
+    let root = |mut i: usize| {
+        let mut top = i;
+        while let Some(p) = nodes[i].parent {
+            i = p;
+            if bone[i] {
+                top = i;
+            }
+        }
+        top
+    };
+    let mut out: Vec<(usize, Vec<bool>)> = Vec::new();
+    for i in (0..nodes.len()).filter(|&i| bone[i]) {
+        let top = root(i);
+        match out.iter_mut().find(|g| g.0 == top) {
+            Some(g) => g.1[i] = true,
+            None => {
+                let mut mine = vec![false; nodes.len()];
+                mine[i] = true;
+                out.push((top, mine));
+            }
+        }
+    }
+    out.into_iter().map(|g| g.1).collect()
+}
+
+/// The parts of a file's skeleton, if its bones have names one can tell; of the `which`th one
+/// (from 0) when there are several figures to find.
+pub(crate) fn find(
+    glb: &Glb,
+    nodes: &[Node],
+    (which, of): (usize, usize),
+) -> Result<(String, Limbs), String> {
+    let mut bone = joints(glb, nodes.len());
+    if of > 1 {
+        // Odds and ends with a few bones are not figures.
+        let mut all = skeletons(nodes, &bone);
+        all.retain(|g| g.iter().filter(|b| **b).count() > 5);
+        if which >= all.len() {
+            return Err(format!(
+                "there are {of} figures to find and {} skeletons in this file",
+                all.len()
+            ));
+        }
+        bone = all.swap_remove(which);
+    }
     if !bone.contains(&true) {
         return Err(
             "otomatik/auto looks for a skeleton, and this file has none; name the parts".into(),
@@ -305,6 +350,8 @@ pub(crate) fn resolve(glb: &Glb, script: &mut Script) -> Result<(), String> {
         return Ok(());
     }
     let nodes = glb.nodes()?;
+    let of = script.figures.iter().filter(|f| f.2.auto).count();
+    let mut which = 0;
     for k in 0..script.figures.len() {
         let (line, name, given) = script.figures[k].clone();
         if !given.auto {
@@ -316,7 +363,8 @@ pub(crate) fn resolve(glb: &Glb, script: &mut Script) -> Result<(), String> {
                 "'{name}' is a part of the scene; give the figure another name: figür adam: otomatik"
             )));
         }
-        let (body, limbs) = find(glb, &nodes).map_err(at)?;
+        let (body, limbs) = find(glb, &nodes, (which, of)).map_err(at)?;
+        which += 1;
         let clips = script.clips.iter_mut().flat_map(|(_, c)| &mut c.motions);
         for m in script.motions.iter_mut().chain(clips) {
             if let Kind::Look(l) = &mut m.kind {
@@ -326,6 +374,11 @@ pub(crate) fn resolve(glb: &Glb, script: &mut Script) -> Result<(), String> {
             }
             if m.node == name {
                 m.node.clone_from(&body);
+            }
+            if let Kind::Act(a) = &mut m.kind {
+                if a.object.as_ref() == Some(&name) {
+                    a.object = Some(body.clone());
+                }
             }
         }
         script.figures[k] = (line, body, limbs);
@@ -357,6 +410,10 @@ pub(crate) fn stand_in(glb: &mut Glb, script: &mut Script, zup: bool) -> Result<
     for k in 0..script.figures.len() {
         let (line, body, limbs) = script.figures[k].clone();
         let nodes = glb.nodes()?;
+        let mark = match k {
+            0 => "(figür)".to_string(),
+            _ => format!("(figür {})", k + 1),
+        };
         let at = |e: String| format!("line {line}: {e}");
         let bone = joints(glb, nodes.len());
         let find = |n: &str| crate::anim::find_node(&nodes, n).map_err(at);
@@ -386,8 +443,13 @@ pub(crate) fn stand_in(glb: &mut Glb, script: &mut Script, zup: bool) -> Result<
         let flesh = flesh(glb, &nodes, &w)?;
         let floor = flesh.iter().map(|f| f.1[1]).fold(f64::INFINITY, f64::min);
         let hips = find(&body)?;
+        // Another figure's feet are not this one's.
+        let bone = skeletons(&nodes, &bone)
+            .into_iter()
+            .find(|g| g[hips])
+            .unwrap_or(bone);
         let mut parts = vec![Part {
-            name: format!("{body} (figür)"),
+            name: format!("{body} {mark}"),
             bone: hips,
             parent: None,
             top: place(hips),
@@ -448,7 +510,7 @@ pub(crate) fn stand_in(glb: &mut Glb, script: &mut Script, zup: bool) -> Result<
                     let (e, t) = (m_point(&first, mid), m_point(&first, tip));
                     second = m_mul(&about(e, turn_to(sub(t, e), down(0.06))), &first);
                 }
-                let name = |i: usize| format!("{} (figür)", nodes[i].name);
+                let name = |i: usize| format!("{} {mark}", nodes[i].name);
                 let up = parts.len();
                 parts.push(Part {
                     name: name(u),
@@ -509,7 +571,7 @@ pub(crate) fn stand_in(glb: &mut Glb, script: &mut Script, zup: bool) -> Result<
                 }
                 None => None,
             };
-            let name = format!("{} (figür)", nodes[i].name);
+            let name = format!("{} {mark}", nodes[i].name);
             *slot = Some(name.clone());
             parts.push(Part {
                 name,
@@ -618,6 +680,11 @@ pub(crate) fn stand_in(glb: &mut Glb, script: &mut Script, zup: bool) -> Result<
             if let Kind::Look(l) = &mut m.kind {
                 if matches!(&l.at, LookAt::Node(n) if names.contains(n)) {
                     l.at = LookAt::Node(new.clone());
+                }
+            }
+            if let Kind::Act(a) = &mut m.kind {
+                if a.object.as_ref().is_some_and(|o| names.contains(o)) {
+                    a.object = Some(new.clone());
                 }
             }
             if !names.contains(&m.node) {

@@ -8,7 +8,9 @@
 
 use super::*;
 
+mod meet;
 mod swing;
+use meet::Meet;
 use swing::Swing;
 
 /// From a figure's hand coming for a thing to the thing being let go of.
@@ -34,6 +36,8 @@ pub(super) struct Hold {
     end: Option<End>,
     /// It does not come along: it turns about its hinge, hands on it.
     swing: Option<Swing>,
+    /// No thing at all but another figure's hand.
+    meet: Option<Meet>,
 }
 
 #[derive(Debug)]
@@ -77,6 +81,7 @@ enum Doing {
     Throw,
     Open,
     Close,
+    Meet,
 }
 
 fn doing(a: &Act) -> Option<Doing> {
@@ -86,7 +91,9 @@ fn doing(a: &Act) -> Option<Doing> {
         "birak" => Some(Doing::Put),
         "ac" => Some(Doing::Open),
         "kapat" => Some(Doing::Close),
-        _ => Some(Doing::Throw),
+        "firlat" => Some(Doing::Throw),
+        "el-sik" | "cak" | "kaldir" => Some(Doing::Meet),
+        _ => None,
     }
 }
 
@@ -239,6 +246,9 @@ impl Hold {
     /// How much a hand is on the thing rather than where the figure's move has it.
     fn weight(&self, t: f64) -> f64 {
         let on = smooth(t, self.start, self.grab);
+        if let Some(m) = &self.meet {
+            return m.hold(t);
+        }
         if let Some(s) = &self.swing {
             return if t < self.grab { on } else { s.hold(t) };
         }
@@ -292,7 +302,11 @@ impl Plan {
 
     /// Where a held thing is in the scene, from the moment it is first taken.
     pub(super) fn held_at(&self, ni: usize, t: f64) -> Option<M4> {
-        let mut all = self.holds.iter().rev().filter(|h| h.object == ni);
+        let mut all = self
+            .holds
+            .iter()
+            .rev()
+            .filter(|h| h.object == ni && h.meet.is_none());
         let h = all.find(|h| h.grab <= t)?;
         if let Some(s) = &h.swing {
             return Some(s.at(t));
@@ -338,6 +352,9 @@ impl Plan {
 
     /// Where a hand goes for its thing, in the scene.
     fn goal(&self, h: &Hold, hand: &Hand, t: f64) -> V3 {
+        if let Some(m) = &h.meet {
+            return self.meeting(m, t);
+        }
         let on = |m: &M4| m_point(m, hand.grip);
         if t < h.grab {
             return on(&h.from);
@@ -409,6 +426,14 @@ impl Plan {
         });
         for (m, a, what) in all {
             let body = find_node(&self.nodes, &m.node)?;
+            if what == Doing::Meet {
+                let line = m.line + PARTNER;
+                let other = script.motions.iter().find(|o| o.line == line);
+                let other = other.ok_or(format!("line {}: nobody to do it with", m.line))?;
+                self.add_meet(glb, (m, a), other, zup, warnings)
+                    .map_err(|e| format!("line {}: {e}", m.line))?;
+                continue;
+            }
             self.add_hold(glb, (m, a, what), body, zup, warnings)
                 .map_err(|e| format!("line {}: {e}", m.line))?;
         }
@@ -451,10 +476,9 @@ impl Plan {
         });
         let (start, end) = seg.unwrap_or((m.start, m.start));
         let part = |x: f64| start + (end - start) * x;
-        let open = self
-            .holds
-            .iter()
-            .rposition(|h| h.object == object && h.end.is_none() && h.swing.is_none());
+        let open = self.holds.iter().rposition(|h| {
+            h.object == object && h.end.is_none() && h.swing.is_none() && h.meet.is_none()
+        });
         if matches!(what, Doing::Open | Doing::Close) {
             if open.is_some() {
                 return Err(format!("'{name}' is in someone's hands; bırak it first"));
@@ -689,6 +713,7 @@ impl Plan {
             taken: carry,
             end: None,
             swing: None,
+            meet: None,
         });
         if !both && grab.is_finite() {
             let h = self.holds.last().expect("just added");

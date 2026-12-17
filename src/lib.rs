@@ -397,7 +397,7 @@ pub fn node_names(glb_bytes: &[u8]) -> Result<Vec<String>, String> {
 /// figure, and the parts it finds.
 pub fn skeleton(glb_bytes: &[u8]) -> Option<String> {
     let glb = glb::Glb::parse(glb_bytes).ok()?;
-    let (body, l) = rig::find(&glb, &glb.nodes().ok()?).ok()?;
+    let (body, l) = rig::find(&glb, &glb.nodes().ok()?, (0, 1)).ok()?;
     let kind = if l.four { "four-legged" } else { "two-legged" };
     let parts: Vec<String> = l.holders(&body).into_iter().map(|(p, _)| p).collect();
     Some(format!(
@@ -479,6 +479,14 @@ game character (one word each; each has its own length, a..b or a length changes
        after koş (devam), from a run-up of about a metre, without stopping (koşarak|running)
   çık|climb-onto THING   up onto it, and stands there; go on with ..., devam. One higher than
        its chest it jumps for, hangs from and pulls itself up (give it 2.6 s)
+  asıl|hang THING   jumps for the edge of a high wall and hangs there; , döngü|loop: just hangs
+  yanla|strafe THING [2] [, sol]   along the edge, hand over hand, from hanging
+  in|let-go THING   lets go and lands; down a pole: slides. çık THING goes up from hanging too
+       (by itself in a clip: çık THING, asılı|hanging)
+  tırman|climb THING [2]   up a pole or a rope right in front of it, and stays on it
+  el-sık|shake-hands OTHER   çak|high-five OTHER   kaldır|help-up OTHER   with another figure
+       facing it, about a leg's length away; one line moves both. OTHER lies (öl) or sits before
+       kaldır. Two skeletons in a file: a figür NAME: otomatik line for each, in their order
   kay|slide [(dx,dy,dz)]   down on one hip, feet first, and up again; best after koş
   it|push [distance]   çek|pull [distance]   sinsi|sneak [distance]
   gerile|back-up [distance]   yanla|strafe [distance] (to its right; sol: left)

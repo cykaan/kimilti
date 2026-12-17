@@ -93,6 +93,13 @@ masa: ölçekle 1 1.15, 3..4, sek, menteşe=alt
   | `aş duvar` | `vault duvar` | önündeki alçak duvarın üstünden ellerine basıp atlar | 1.4 s |
   | `çık duvar` | `climb-onto duvar` | önündeki duvara, kasaya tırmanır, üstünde durur | 1.8 s |
   | `kay` | `slide` | ayakları önde yere yatıp kayar, kalkar | 1.1 s |
+  | `asıl duvar` | `hang duvar` | yüksek duvarın kenarına sıçrar, asılı kalır | 1.2 s |
+  | `yanla duvar 2` | `strafe duvar 2` | kenarda asılıyken elleriyle yana gider | adım adım |
+  | `in duvar`, `in ip` | `let-go duvar` | bırakıp yere iner; ipten kayarak iner | 1 s |
+  | `tırman ip 2` | `climb ip 2` | direğe ya da ipe tırmanır, üstünde kalır | adım adım |
+  | `el-sık eda` | `shake-hands eda` | iki figür el sıkışır | 2 s |
+  | `çak eda` | `high-five eda` | iki figür el çakar | 1 s |
+  | `kaldır eda` | `help-up eda` | yerdeki figürü elinden tutup kaldırır | 2.4 s |
   | `fırlat top (4,0,0)` | `throw top (4,0,0)` | elindekini fırlatır, nesne oraya düşer | 0.9 s + uçuş |
   | `it` | `push` | ağır bir şeye yaslanıp ite ite yürür | adımı 1.1 s, döngü |
   | `çek` | `pull` | ağır bir şeyi geri geri çeker | adımı 1.2 s, döngü |
@@ -171,6 +178,30 @@ masa: ölçekle 1 1.15, 3..4, sek, menteşe=alt
   `kay` baktığı yöne bacak boyunun üç katı kadar kayar; mesafeyi `kay (3,0,0)` diye yazabilirsin.
 
   Örnek: `examples/duvar.kimilti`, `examples/duvar.gif`, `examples/parkur.kimilti`, `examples/parkur.gif`.
+
+  Kenarda asılı: `asıl` ile tutunur, `asıl duvar, döngü` ile asılı bekler, `yanla duvar 2` ile sağa, `, sol` ile sola gider, `çık duvar` ile yukarı çıkar ya da `in duvar` ile iner. Art arda `devam` ile bağlanır:
+
+  ```text
+  govde: asıl duvar, 0..1.2
+  govde: yanla duvar 1.2, 1.2..3.6, devam
+  govde: çık duvar, 3.6..5.4, devam
+  ```
+
+  Her biri kendi klibinde tek başına da yazılır; o zaman figür baştan asılıdır (`çık` için `çık duvar, asılı` yaz). Duvar insan boyundaki bir figür için yaklaşık 1.5 ile 2.4 m arasında olmalı.
+
+  Direk ya da ip: `tırman ip 2` iki metre tırmanır ve tutunarak kalır, `in ip, ..., devam` kayarak indirir. İnce uzun nesne figürün 30-35 cm önünde dursun. Mesafesiz `tırman ip` yerinde döner, oyun için hızı dosyaya yazılır.
+
+  İki figür: tek satır ikisini de oynatır. Karşılıklı dursunlar; el sıkışmada aralarında 80 cm, kaldırmada 1 m kadar olsun.
+
+  ```text
+  govde: el-sık govde2
+  govde2: öl, 0..1.4, yön=-x
+  govde: kaldır govde2, 1.6..4
+  ```
+
+  `kaldır`dan önce öbürü yatıyorsa (`öl`) ya da oturuyorsa (`otur`) oradan kalkar. `sol` ile sol ellerini kullanırlar. Uzak ya da sırtı dönük dururlarsa program uyarır. Bir dosyada iki iskeletli karakter varsa her biri için bir satır yaz, dosyadaki sırayla: `figür adam: otomatik`, `figür eda: otomatik`.
+
+  Örnek: `examples/asili.kimilti`, `examples/asili.gif`, `examples/ikili.kimilti`, `examples/ikili.gif`.
 
   `nişan-al`, `ateş`, `kucakla`, `iç`, `otur`, `savun` ve `çömel` daha uzun bir aralık alınca ağır çekime girmez, duruşu o kadar uzun tutar: `nişan-al, 0..5`. `ateş, 0..3` üç saniye boyunca nişan alıp sonunda ateş eder.
 
