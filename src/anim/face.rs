@@ -878,7 +878,7 @@ impl Plan {
     }
 
     /// Whether a node is a figure's body or hangs from it.
-    fn under(&self, body: usize, mut i: usize) -> bool {
+    pub(super) fn under(&self, body: usize, mut i: usize) -> bool {
         loop {
             if i == body {
                 return true;

@@ -1496,6 +1496,157 @@ pub const ACTIONS: &[Action] = &[
         ..STILL
     },
     Action {
+        // Lying low already: a jolt, then it goes limp on its face.
+        names: &["ol", "ol-yatan"],
+        seconds: 0.9,
+        keys: &[
+            (
+                0.0,
+                &[
+                    (DROP, 0.6),
+                    (FWD, 0.42),
+                    (LEAN, 76.0),
+                    (LOOSE, 1.0),
+                    (NOD, -60.0),
+                    (BACK, 9.0),
+                    (r(SWING), 110.0),
+                    (r(ELBOW), 54.0),
+                    (l(SWING), 110.0),
+                    (l(ELBOW), 54.0),
+                    (r(SIDE), 18.0),
+                    (l(SIDE), 18.0),
+                ],
+            ),
+            (0.22, &[(LEAN, 72.0), (NOD, -72.0), (TURN, -6.0)]),
+            (
+                0.7,
+                &[
+                    (DROP, 0.5),
+                    (FWD, 0.5),
+                    (LEAN, 90.0),
+                    (NOD, 0.0),
+                    (LOOK, 40.0),
+                    (TURN, 0.0),
+                    (BACK, 0.0),
+                    (r(SWING), 168.0),
+                    (r(ELBOW), 30.0),
+                    (l(SWING), 158.0),
+                    (l(ELBOW), 50.0),
+                    (r(SIDE), 34.0),
+                    (l(SIDE), 26.0),
+                ],
+            ),
+            (1.0, &[(LOOK, 48.0)]),
+        ],
+        ..STILL
+    },
+    Action {
+        // Dies on its seat: jerks, then slumps forward over its knees.
+        names: &["ol", "ol-oturan"],
+        seconds: 1.4,
+        sits: true,
+        keys: &[
+            (
+                0.0,
+                &[
+                    (DROP, 1.0),
+                    (LEAN, 3.0),
+                    (GRIP, 1.0),
+                    (r(SWING), 45.0),
+                    (r(ELBOW), 40.0),
+                    (l(SWING), 45.0),
+                    (l(ELBOW), 40.0),
+                    (r(SIDE), 0.0),
+                    (l(SIDE), 0.0),
+                ],
+            ),
+            (
+                0.16,
+                &[
+                    (LEAN, -9.0),
+                    (NOD, -22.0),
+                    (GRIP, 0.0),
+                    (r(SWING), 30.0),
+                    (r(ELBOW), 30.0),
+                    (l(SWING), 34.0),
+                    (l(ELBOW), 34.0),
+                    (r(SIDE), 14.0),
+                    (l(SIDE), 14.0),
+                ],
+            ),
+            (
+                0.62,
+                &[
+                    (LEAN, 47.0),
+                    (NOD, 34.0),
+                    (r(SWING), 52.0),
+                    (r(ELBOW), 12.0),
+                    (l(SWING), 46.0),
+                    (l(ELBOW), 16.0),
+                    (r(SIDE), 6.0),
+                    (l(SIDE), 6.0),
+                ],
+            ),
+            (0.78, &[(LEAN, 42.0)]),
+            (1.0, &[(LEAN, 45.0), (LOOK, 10.0)]),
+        ],
+        ..STILL
+    },
+    Action {
+        // The same, over to its right side.
+        names: &["ol", "ol-oturan-yan"],
+        seconds: 1.4,
+        sits: true,
+        keys: &[
+            (
+                0.0,
+                &[
+                    (DROP, 1.0),
+                    (LEAN, 3.0),
+                    (GRIP, 1.0),
+                    (r(SWING), 45.0),
+                    (r(ELBOW), 40.0),
+                    (l(SWING), 45.0),
+                    (l(ELBOW), 40.0),
+                    (r(SIDE), 0.0),
+                    (l(SIDE), 0.0),
+                ],
+            ),
+            (
+                0.14,
+                &[
+                    (LEAN, 2.0),
+                    (ROLL, 9.0),
+                    (NOD, -8.0),
+                    (GRIP, 0.0),
+                    (r(SWING), 30.0),
+                    (r(ELBOW), 30.0),
+                    (l(SWING), 34.0),
+                    (l(ELBOW), 34.0),
+                    (r(SIDE), 14.0),
+                    (l(SIDE), 14.0),
+                ],
+            ),
+            (
+                0.62,
+                &[
+                    (LEAN, 26.0),
+                    (ROLL, 34.0),
+                    (NOD, 30.0),
+                    (r(SWING), 30.0),
+                    (r(ELBOW), 10.0),
+                    (l(SWING), 30.0),
+                    (l(ELBOW), 14.0),
+                    (r(SIDE), 4.0),
+                    (l(SIDE), 2.0),
+                ],
+            ),
+            (0.78, &[(ROLL, 30.0)]),
+            (1.0, &[(ROLL, 32.0), (LOOK, 12.0)]),
+        ],
+        ..STILL
+    },
+    Action {
         names: &["comel", "crouch", "duck", "egil"],
         seconds: 1.5,
         held: Some((0.22, 0.75)),
@@ -3871,6 +4022,11 @@ impl Action {
         self.covers && self.names[0] != "siperden-cik"
     }
 
+    /// Down low (or seated) when it is over: what comes next comes up from there.
+    pub fn ends_low(&self) -> bool {
+        self.stays_low() || ["otur", "oturmus", "comelik"].contains(&self.names[0])
+    }
+
     /// Lies on its belly or is behind its cover, until it gets up.
     pub fn stays_low(&self) -> bool {
         self.hides() || ["yat", "yatik", "surun"].contains(&self.names[0])
@@ -4041,6 +4197,10 @@ pub(crate) struct Performer {
     pub distance: f64,
     /// What it gets over, and when its hands leave it.
     pub wall: Option<(crate::wall::Wall, f64)>,
+    /// The pose it begins from, when that is not standing.
+    pub from: Option<Box<From>>,
+    /// Goes along crouched and does not stand up at its end.
+    pub stays_down: bool,
     /// What it hides behind.
     pub cover: Option<Box<Cover>>,
     /// What it climbs instead of rungs.
@@ -4057,6 +4217,18 @@ pub(crate) struct Performer {
     pub twist: f64,
     /// Getting on or off the back of an animal, or sitting there.
     pub ride: Option<Box<crate::ride::Ride>>,
+}
+
+/// Down low as the move before left it: its pose, all worked out.
+#[derive(Debug, Clone)]
+pub(crate) struct From {
+    p: [f64; N],
+    /// Legs folded under it; feet flat on the ground however low it is; out of sight.
+    fold: f64,
+    flat: f64,
+    hidden: f64,
+    /// How long it takes to leave it, in seconds.
+    long: f64,
 }
 
 /// A step away from its spot and back to it: where to, and the parts of the move it takes.
@@ -4096,6 +4268,16 @@ impl Aside {
 fn part(u: f64, (a, b): (f64, f64)) -> f64 {
     let x = ((u - a) / (b - a)).clamp(0.0, 1.0);
     x * x * (3.0 - 2.0 * x)
+}
+
+/// A moment of the tables, worked out for this figure.
+struct Channels {
+    p: [f64; N],
+    /// Strides made by then, and how much it goes along as against standing.
+    strides: f64,
+    in_it: f64,
+    way: Option<(Way, V3, f64)>,
+    fold: f64,
 }
 
 /// Where everything is at one moment.
@@ -4280,8 +4462,11 @@ impl Performer {
     /// How much a foot goes with the shin rather than flat on the ground, sitting cross-legged.
     pub(crate) fn tucked(&self, u: f64) -> Option<f64> {
         let action = &ACTIONS[self.action];
-        (action.sits && self.seat <= 0.0)
-            .then(|| self.crossed(action.pose(self.held(u), false)[DROP]))
+        let was = self.leaves(u).map(|(f, x)| f.fold * (1.0 - x));
+        let was = was.filter(|f| *f > 0.0);
+        let own = action.sits && self.seat <= 0.0;
+        let own = own.then(|| self.crossed(action.pose(self.held(u), false)[DROP]));
+        own.map(|o| o.max(was.unwrap_or(0.0))).or(was)
     }
 
     /// Hip turn and knee bend of leg `k` sitting cross-legged: thigh out and ahead, shin back
@@ -4338,7 +4523,8 @@ impl Performer {
         (q, bend)
     }
 
-    pub fn pose(&self, u: f64) -> Pose {
+    /// What the tables say for `u`, with all that is measured worked in.
+    fn channels(&self, u: f64) -> Channels {
         let action = &ACTIONS[self.action];
         let mut p = self.table(u);
         for foot in [R_FOOT, L_FOOT] {
@@ -4367,7 +4553,15 @@ impl Performer {
                     Some(p) if p.down => ((1.0 - u) / 0.24).clamp(0.0, 1.0),
                     Some(p) if p.held => 1.0,
                     Some(_) => (strides / 0.4).clamp(0.0, 1.0),
-                    None => (strides.min(self.strides - strides) / 0.4).clamp(0.0, 1.0),
+                    None => {
+                        let on = if self.from.is_some() { 1.0 } else { strides };
+                        let off = if self.stays_down {
+                            1.0
+                        } else {
+                            self.strides - strides
+                        };
+                        (on.min(off) / 0.4).clamp(0.0, 1.0)
+                    }
                 };
                 in_it = x * x * (3.0 - 2.0 * x);
                 // Out of standing and back to it, or for a crawl lying still.
@@ -4414,6 +4608,72 @@ impl Performer {
             let wide = (0.3 * long / self.leg).min(0.9);
             p[DROP] += (1.0 - (1.0 - wide * wide).sqrt() + 0.015) * in_it;
         }
+        let mut fold = fold;
+        if let Some((from, x)) = self.leaves(u) {
+            let was = from.p;
+            let falls = action.names[0] == "ol" && !action.sits;
+            let (drop, loose) = (p[DROP], p[LOOSE]);
+            p = std::array::from_fn(|c| was[c] + (p[c] - was[c]) * x);
+            if falls && was[LOOSE] < 0.5 {
+                // It does not get up to fall down.
+                p[DROP] = p[DROP].max(was[DROP].max(drop) * (1.0 - loose) + p[DROP] * loose);
+            }
+            fold = fold.max(from.fold * (1.0 - x));
+        }
+        Channels {
+            p,
+            strides,
+            in_it,
+            way,
+            fold,
+        }
+    }
+
+    /// The pose it comes from, and how far it has left that (0..1).
+    fn leaves(&self, u: f64) -> Option<(&From, f64)> {
+        let from = self.from.as_deref()?;
+        let x = part(u * self.span, (0.0, from.long));
+        (x < 1.0).then_some((from, x))
+    }
+
+    /// Begins as `other` is at `u` of its own way, unless that is how it begins anyway.
+    pub fn begin_from(&mut self, other: &Performer, u: f64) {
+        let was = other.channels(u);
+        let own = self.channels(0.0);
+        let same = |c: usize| (was.p[c] - own.p[c]).abs() < if c == DROP { 0.01 } else { 1.0 };
+        if (0..N).all(same) && (was.fold - own.fold).abs() < 0.01 {
+            return;
+        }
+        let falls = ACTIONS[self.action].names[0] == "ol";
+        self.from = Some(Box::new(From {
+            p: was.p,
+            fold: was.fold,
+            flat: other.flat(u),
+            hidden: other.hidden(u).unwrap_or(0.0),
+            long: (if falls { 0.5 } else { 0.45 } * self.span).min(0.5),
+        }));
+    }
+
+    /// How flat its feet stay however low its body is (0..1).
+    pub(crate) fn flat(&self, u: f64) -> f64 {
+        let own = if self.cover.is_some() { 1.0 } else { 0.0 };
+        match self.leaves(u) {
+            Some((from, x)) => from.flat + (own - from.flat) * x,
+            None => own,
+        }
+    }
+
+    pub fn pose(&self, u: f64) -> Pose {
+        let action = &ACTIONS[self.action];
+        let Channels {
+            p,
+            strides,
+            in_it,
+            way,
+            fold,
+        } = self.channels(u);
+        let slumps = action.sits && action.names[0] == "ol";
+        let climbs = matches!(way, Some((Way::Up, ..)));
         if let Some((w, let_go)) = &self.wall {
             return self.over(w, *let_go, u, p);
         }
@@ -4513,9 +4773,9 @@ impl Performer {
                     with_body[1] += drawn * self.leg;
                 }
                 let to = lerp(ground, with_body, p[LOOSE].clamp(0.0, 1.0));
-                let (mut hip, knee) = match self.cover {
-                    Some(_) => leg.reach_aside(self.front, to),
-                    None => leg.reach(self.front, to),
+                let (mut hip, knee) = match self.cover.is_some() || self.from.is_some() || slumps {
+                    true => leg.reach_aside(self.front, to),
+                    false => leg.reach(self.front, to),
                 };
                 if drawn != 0.0 {
                     // The knee out to the side of the body, not under it.

@@ -12,7 +12,7 @@
 //! ```
 
 pub use crate::beat::Tempo;
-use crate::math::V3;
+use crate::math::{len, V3};
 
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub enum Ease {
@@ -272,6 +272,8 @@ pub struct Act {
     /// How far a move that goes step by step goes (`gerile 2`), and its number of strides
     /// (worked out when planning).
     pub distance: Option<f64>,
+    /// Turns to where it goes (`sinsi (2,0,0)`) rather than go as it faces.
+    pub heads: bool,
     pub strides: f64,
     /// How many times it does its thing (`ateş 3`: three shots).
     pub times: u32,
@@ -1096,7 +1098,18 @@ fn parse_motion(
             let travels = travels
                 || arrow && at.is_none()
                 || takes == Some(true) && object.is_some() && !steps && !hits;
+            // Ahead it can also be told where to, as a walk is.
+            let ahead = steps
+                && matches!(crate::act::ACTIONS[action].steps, Some(s) if s.way == crate::act::Way::Ahead);
+            let heads = ahead && matches!(args, [to] if is_vec(to));
             let distance = match args {
+                [to] if heads => {
+                    let long = len(vec3(to)?);
+                    if long < 1e-6 {
+                        return Err(format!("{verb}: the distance must be more than 0"));
+                    }
+                    Some(long)
+                }
                 [d] if steps => {
                     let d = num(d).map_err(|_| {
                         format!("{verb} takes an optional distance, as a number: {verb} 2")
@@ -1110,7 +1123,7 @@ fn parse_motion(
             };
             let to = match args {
                 [] => None,
-                [to] if travels => Some(vec3(to)?),
+                [to] if travels || heads => Some(vec3(to)?),
                 [_] if steps || shoots => None,
                 _ if steps => {
                     return Err(format!(
@@ -1138,6 +1151,7 @@ fn parse_motion(
                 to: to.filter(|_| object.is_none()),
                 toss: to.filter(|_| object.is_some()),
                 distance,
+                heads,
                 strides: 1.0,
                 times,
                 height: None,
@@ -2466,7 +2480,10 @@ fn answer_blows(
         let mut dir = None;
         if let Some(k) = before {
             if let Kind::Act(o) = &motions[k].kind {
-                if ACTIONS[o.action].stays() && !ACTIONS[o.action].rides() {
+                if ACTIONS[o.action].stays()
+                    && !ACTIONS[o.action].rides()
+                    && !ACTIONS[o.action].ends_low()
+                {
                     return Err(at(format!(
                         "'{other}' is not on its feet any more; have it stand up first (doğrul, kalk, or kaldır {other})",
                         other = called(figures, &other)
@@ -2502,6 +2519,64 @@ fn answer_blows(
         });
     }
     Ok(())
+}
+
+/// Struck behind cover, lying or seated, it goes down from there, the way there is room to.
+fn struck_down_low(motions: &mut [Motion]) {
+    use crate::act::{find, ACTIONS};
+    for i in 0..motions.len() {
+        let m = &motions[i];
+        let Kind::Act(a) = &m.kind else { continue };
+        let action = &ACTIONS[a.action];
+        if a.beasts_only || !["ol", "sarsil"].contains(&action.names[0]) {
+            continue;
+        }
+        let acts = motions
+            .iter()
+            .filter(|o| o.node == m.node && o.start < m.start);
+        let before = acts
+            .filter(|o| match &o.kind {
+                Kind::Act(b) => !b.beasts_only && !b.held && !ACTIONS[b.action].upper_body(),
+                Kind::Walk(_) => true,
+                _ => false,
+            })
+            .max_by(|a, b| a.start.total_cmp(&b.start));
+        let Some(Kind::Act(was)) = before.map(|o| &o.kind) else {
+            continue;
+        };
+        let (low, height) = (&ACTIONS[was.action], was.height);
+        if !low.ends_low() {
+            continue;
+        }
+        let (side, back) = (
+            matches!(a.blow.0, Some(From::Left | From::Right)),
+            a.blow.0 == Some(From::Back),
+        );
+        let name = match (action.names[0], low.names[0]) {
+            // Its legs stay where they are.
+            ("sarsil", _) if action.upper_body() => continue,
+            ("sarsil", _) if back => "sarsil-arka",
+            ("sarsil", _) => "sarsil",
+            (_, "yat" | "yatik" | "surun") => "ol-yatan",
+            (_, "otur" | "oturmus") if height != Some(0.0) && side => "ol-oturan-yan",
+            (_, "otur" | "oturmus") if height != Some(0.0) => "ol-oturan",
+            // Cross-legged it can only go back, or over to a side.
+            (_, "otur" | "oturmus")
+                if ["ol-arka", "ol-diz", "ol-karin", "ol-savrul"].contains(&action.names[1]) =>
+            {
+                "ol-yan"
+            }
+            // Not into what it hides behind.
+            _ if low.hides() && ["ol-arka", "ol-diz"].contains(&action.names[1]) => "ol-karin",
+            _ => continue,
+        };
+        if let Kind::Act(a) = &mut motions[i].kind {
+            a.action = find(name).expect("in the table");
+            if name.starts_with("ol-oturan") {
+                a.height = height;
+            }
+        }
+    }
 }
 
 /// `kalk` right after `öl` gets up from where that left the figure, not from a seat; and who gets
@@ -2555,7 +2630,8 @@ fn up_from_the_ground(motions: &mut [Motion]) -> Result<(), String> {
         }
         let how = ACTIONS[fell.action].names.get(1).copied();
         let up = match how {
-            Some("ol-arka") => "dogrul-yuz",
+            Some("ol-arka" | "ol-yatan") => "dogrul-yuz",
+            Some("ol-oturan" | "ol-oturan-yan") => "kalk",
             Some("ol-diz") => "dogrul-diz",
             Some("ol-yan") => "dogrul-yan",
             Some("ol-karin") => "dogrul-karin",
@@ -2568,10 +2644,13 @@ fn up_from_the_ground(motions: &mut [Motion]) -> Result<(), String> {
             }
             _ => "dogrul",
         };
-        let left = fell.left;
+        let (left, height) = (fell.left, fell.height);
         if let Kind::Act(a) = &mut motions[i].kind {
             a.action = find(up).expect("in the table");
-            a.verb = "dogrul".into();
+            a.verb = ACTIONS[a.action].names[0].into();
+            if up == "kalk" {
+                a.height = height;
+            }
             if up != "dogrul" {
                 a.left = left;
             }
@@ -2622,6 +2701,7 @@ pub(crate) fn join_figures(sc: &mut Script) -> Result<(), String> {
             talk_with_hands(motions, whole);
             mind_the_saddle(motions, &figures)?;
             bring_partners(motions, whole, &figures)?;
+            struck_down_low(motions);
             up_from_the_ground(motions)?;
         }
     }

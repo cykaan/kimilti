@@ -128,8 +128,8 @@ MANY = {
         ("top_at", "tut, fırlat", "capraz")]),
     "siper": (3, 266, 0, [
         ("çatışma", "siper; siperden-ateş; kalk", "yan"),
-        ("duvara_koş", "koş; siper duvar; gözetle", "duvarda"),
-        ("gözetle_sol>ateş_sağ", "gözetle, sol; siperden-ateş, sağ", "ön")]),
+        ("siperden_sipere", "siper; sinsi, alçak; siper duvar", "duvarda"),
+        ("siperde_öldü>otururken_öldü", "siper; öl; otur; öl, sağdan", "yan")]),
     "vurulma": (3, 266, 0, [
         ("vuruldu_kafa>vuruldu_karın>vuruldu_bacak", "sarsıl, kafa; karın; bacak", "önden"),
         ("düş_kalk", "öl, arkadan; doğrul", "önden"),

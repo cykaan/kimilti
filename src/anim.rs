@@ -23,6 +23,7 @@ mod face;
 pub(crate) mod heading;
 mod hold;
 mod loose;
+mod rise;
 pub(crate) mod stance;
 use hold::Hold;
 
@@ -151,7 +152,7 @@ impl Seg {
     /// The way of a move told by the figure itself (back, aside) is as the figure faces now.
     fn own_way(&self, v: V3) -> V3 {
         match (&self.kind, self.turn) {
-            (Kind::Act(a), Some((r, _))) if a.distance.is_some() => q_rot(r, v),
+            (Kind::Act(a), Some((r, _))) if a.distance.is_some() && !a.heads => q_rot(r, v),
             _ => v,
         }
     }
@@ -950,7 +951,7 @@ fn plan_all(glb: &Glb, script: &Script, zup: bool) -> Result<(Plan, Vec<String>)
                     (p, _) => p.as_ref().map(|p| Arc::new(Curve::new(p))),
                 },
                 // Back, aside or up: without turning that way.
-                Kind::Act(a) if a.distance.is_some() => a.to.map(|to| {
+                Kind::Act(a) if a.distance.is_some() && !a.heads => a.to.map(|to| {
                     Arc::new(Curve::new(&Path {
                         points: vec![[0.0; 3], to],
                         closed: false,
@@ -1067,6 +1068,7 @@ fn plan_all(glb: &Glb, script: &Script, zup: bool) -> Result<(Plan, Vec<String>)
     }
     add_gaits(glb, &nodes, &mut tracks, &mut warnings)?;
     add_performers(glb, &nodes, &mut tracks, &mut warnings, zup)?;
+    rise::let_go(&mut tracks);
     warnings.dedup();
     let samples = (duration * fps).ceil() as usize + 1;
     if samples.saturating_mul(tracks.len()) > 5_000_000 {
@@ -1547,7 +1549,7 @@ fn layer_acts(nodes: &[Node], script: &Script, duration: f64) -> Option<Script> 
     let stays = |i: usize, o: &Motion| {
         let m = &script.motions[i];
         let Kind::Act(a) = &o.kind else { return false };
-        let low = ACTIONS[a.action].stays_low();
+        let low = ACTIONS[a.action].ends_low();
         let after = |x: &&Motion| {
             let moves =
                 matches!(x.kind, Kind::Walk(_)) || matches!(x.kind, Kind::Act(_)) && !upper(x);
@@ -1826,7 +1828,9 @@ fn pace_steps(
         let way = if zup { [way[0], -way[2], way[1]] } else { way };
         let mut a = a.clone();
         a.distance = Some(distance);
-        a.to = Some(scale(way, distance));
+        if !a.heads {
+            a.to = Some(scale(way, distance));
+        }
         a.strides = strides;
         let mo = &mut out.get_or_insert_with(|| script.clone()).motions[i];
         mo.end = m
@@ -1983,6 +1987,15 @@ fn beast_show(
     Ok(beast::Beast { build, doing })
 }
 
+/// Begins down low, so that whoever comes there crouched need not stand up first.
+fn goes_low(seg: &Seg) -> bool {
+    let Kind::Act(a) = &seg.kind else {
+        return false;
+    };
+    let action = &ACTIONS[a.action];
+    action.stays_low() || ["sinsi", "comelik", "comel"].contains(&action.names[0])
+}
+
 /// Measures the figures that play character moves and hands them to the body and its limbs.
 fn add_performers(
     glb: &Glb,
@@ -1994,7 +2007,11 @@ fn add_performers(
     let frame = |i: usize| nodes[i].parent.map_or(M_ID, |p| rest_world(nodes, p));
     let mut bodies: Vec<(usize, Arc<Seg>)> = Vec::new();
     for (body, tr) in tracks.iter_mut() {
-        for seg in tr.moves.iter_mut().chain(&mut tr.over) {
+        // What each of its moves is followed by, and what it has just done.
+        let next: Vec<bool> = tr.moves.iter().skip(1).map(goes_low).collect();
+        let many = tr.moves.len();
+        let mut before: Option<Seg> = None;
+        for (k, seg) in tr.moves.iter_mut().chain(&mut tr.over).enumerate() {
             if let Kind::Beast(b) = &seg.kind {
                 let known = bodies.iter().find(|(_, b)| b.line == seg.line);
                 let show = match known.and_then(|(_, b)| b.performer.clone()) {
@@ -2035,6 +2052,17 @@ fn add_performers(
                 None => {
                     let mut p = performer(glb, nodes, *body, a, zup)?;
                     p.span = seg.end - seg.start;
+                    if k < many {
+                        let crouches = matches!(ACTIONS[a.action].names[0], "sinsi");
+                        p.stays_down = crouches && next.get(k) == Some(&true) && p.distance > 0.0;
+                        let was = before.as_ref().filter(|b| rise::ends_low(b));
+                        if let Some((b, Show::Person(o))) =
+                            was.and_then(|b| Some((b, b.performer.as_deref()?)))
+                        {
+                            let u = (seg.start - b.start) / (b.end - b.start).max(1e-9);
+                            p.begin_from(o, u.min(1.0));
+                        }
+                    }
                     Arc::new(Show::Person(p))
                 }
             };
@@ -2055,6 +2083,9 @@ fn add_performers(
             }
             seg.performer = Some(performer);
             bodies.push((*body, Arc::new(seg.clone())));
+            if k < many {
+                before = Some(seg.clone());
+            }
         }
     }
     for (ni, tr) in tracks.iter_mut() {
@@ -2405,6 +2436,8 @@ fn performer(
             0.0
         },
         wall: None,
+        from: None,
+        stays_down: false,
         cover: None,
         pole: None,
         aside: None,
@@ -2938,7 +2971,7 @@ impl Plan {
                         Doing::Going(g) => Some(g.raised(leg, u)),
                         _ => None,
                     },
-                    (_, Some(Show::Person(p))) if p.cover.is_some() => Some(crate::rig::PLANTED),
+                    (_, Some(Show::Person(p))) if p.flat(u) > 0.0 => Some(-p.flat(u)),
                     (_, Some(Show::Person(p))) => p.tucked(u).map(|x| x / 0.6),
                     _ => None,
                 }

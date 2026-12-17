@@ -297,6 +297,7 @@ pub fn animate(glb_bytes: &[u8], script_src: &str, opts: &Options) -> Result<Out
             1 => e,
             _ => format!("clip '{name}': {e}"),
         };
+        plan.rise_to_go(&glb, &script.figures);
         plan.add_faces(&glb, clip, zup).map_err(in_clip)?;
         plan.strike_stances(&glb).map_err(in_clip)?;
         plan.add_loose(&stage, clip, &script, zup)
@@ -750,6 +751,8 @@ game character (one word each; each has its own length, a..b or a length changes
   yat|prone   flat on its belly, and stays (, döngü|loop)   sürün|crawl [distance]   doğrul gets up from
        it (in a klip of its own: doğrul, yatarken|from-prone)   çömel, döngü   waits crouched
   it|push [distance]   çek|pull [distance]   sinsi|sneak [distance] (, alçak|low: crouched deep)
+       sinsi and sürün also take a place to go to, and turn to it: sinsi (-3,0,0), alçak
+       from siper, yat and otur the next line may be yürü, koş, öl... at once: no kalk needed
   gerile|back-up [distance]   yanla|strafe [distance] (to its right; sol: left)
   tırman|climb [distance] (up a ladder)   yüz|swim [distance] (breaststroke)
        go without turning, as the figure faces; with no distance they step on the spot, for a

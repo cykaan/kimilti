@@ -300,10 +300,19 @@ impl Carried {
     /// How it is held at `t`.
     fn table(&self, t: f64) -> Table {
         let table = table(self.kind, self.ready);
-        let now = self.low.iter().rev().find(|l| l.0 <= t + 1e-9);
-        let hidden = now.and_then(|l| match l.2.as_deref()? {
+        let hides = |l: &Low, t: f64| match l.2.as_deref()? {
             super::Show::Person(p) => p.hidden(((t - l.0) / (l.1 - l.0).max(1e-9)).min(1.0)),
             _ => None,
+        };
+        let last = self.low.iter().rposition(|l| l.0 <= t + 1e-9);
+        let hidden = last.and_then(|k| {
+            let l = &self.low[k];
+            let was = || {
+                // Off at a run, the weapon comes up on the way.
+                let was = hides(self.low[..k].last()?, l.0)?;
+                Some(was * (1.0 - ease((t - l.0) / 0.4)))
+            };
+            hides(l, t).or_else(was)
         });
         match hidden {
             // Lowered first of all, and raised only clear of the cover.
@@ -831,7 +840,7 @@ impl Plan {
     }
 
     /// The body that a part the moves are told to stands for.
-    fn moves_for(&self, i: usize) -> usize {
+    pub(super) fn moves_for(&self, i: usize) -> usize {
         let l = self.links.iter().find(|l| l.body == i && l.part == i);
         l.map_or(i, |l| l.bone)
     }
@@ -845,13 +854,15 @@ impl Plan {
         let segs = tracks.flat_map(|(_, tr)| &tr.moves);
         let mut all: Vec<Low> = segs
             .map(|s| {
-                let covers = matches!(&s.kind, Kind::Act(a) if ACTIONS[a.action].covers);
-                let who = s.performer.clone().filter(|_| covers);
+                let acts = matches!(&s.kind, Kind::Act(_));
+                let who = s.performer.clone().filter(|_| acts);
                 Low(s.start, s.end, who)
             })
             .collect();
         all.sort_by(|a, b| a.0.total_cmp(&b.0));
-        match all.iter().any(|l| l.2.is_some()) {
+        let covers =
+            |l: &Low| matches!(l.2.as_deref(), Some(super::Show::Person(p)) if p.cover.is_some());
+        match all.iter().any(covers) {
             true => all,
             false => Vec::new(),
         }
@@ -1018,7 +1029,13 @@ impl Plan {
                 None => Facing::Body,
             });
             let mut falls: Vec<Fall> = Vec::new();
-            let faces = headings(&nodes, &local, &m, (&times, round), faces);
+            // Out of cover it turns on its heel, and the weapon with it.
+            let wide = if mine.iter().any(|s| !s.0.low.is_empty()) {
+                0.08
+            } else {
+                0.3
+            };
+            let faces = headings(&nodes, &local, &m, (&times, round), (faces, wide));
             for (k, l) in local.iter_mut().enumerate() {
                 let t = times[k];
                 let now: Vec<(&Carried, f64)> =
@@ -1151,7 +1168,7 @@ fn headings(
     local: &[Vec<(V3, Q, V3)>],
     m: &Measured,
     (times, round): (&[f64], bool),
-    facing: Facing,
+    (facing, wide): (Facing, f64),
 ) -> Vec<f64> {
     let mut all: Vec<f64> = Vec::new();
     for l in local {
@@ -1180,7 +1197,7 @@ fn headings(
     (0..n)
         .map(|k| {
             let t = times[k];
-            let half = 0.3f64.min(t - times[0]).min(times[n - 1] - t) + 1e-9;
+            let half = wide.min(t - times[0]).min(times[n - 1] - t) + 1e-9;
             let near = times
                 .iter()
                 .zip(&all)

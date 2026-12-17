@@ -553,6 +553,9 @@ fn corners(glb: &Glb, nodes: &[Node], world: &[M4], i: usize) -> Vec<V3> {
 
 impl Body {
     fn measure(glb: &Glb, nodes: &[Node], body: &str, limbs: &Limbs) -> Result<Body, String> {
+        if limbs.legs.is_empty() {
+            return Err("has no legs that are named".into());
+        }
         let world = rig::world(nodes);
         let find = |n: &String| find_node(nodes, n);
         let hips = find_node(nodes, body)?;
