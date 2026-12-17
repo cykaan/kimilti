@@ -48,7 +48,7 @@ Measured on 14 December 2026, release build, one 2.3 GHz cloud CPU core:
 | --- | --- |
 | The room above: door, fan, ball, table ([`oda.kpr`](examples/oda.kpr)) | animated in **4 ms**, a 51 KB `.glb` |
 | Same, with the looping GIF preview | **450 ms**, an 84 KB GIF in true colours that opens on any phone |
-| The whole program | **2.8 MB**, one file, nothing else to install |
+| The whole program | **2.9 MB**, one file, nothing else to install |
 | Same input twice | the same bytes, every time |
 
 ## What it moves
@@ -113,6 +113,8 @@ Measured on 14 December 2026, release build, one 2.3 GHz cloud CPU core:
   for another one, straight from Mixamo (`.fbx`) or any `.glb`.
   The character itself can be an `.fbx` too: `kimilti anim hero.fbx motion.kpr -o hero.glb`. Bone names, sizes and rest poses may differ; the feet land where they should.
   Animals borrow from animals: a stag's gallop for your horse, `oyna "kurt.glb" "ulu"` for a howl.
+- **From one clip to the next.** `geçiş yürü -> koş` (`transition walk -> run`) adds the clip between
+  them: steps go on, feet do not slide, the speed changes evenly.
 - **Horses and wolves.** Name fore and hind legs in the `figür` line and the same words move a
   beast: `yürü`, `tırıs`, `koş` (walk, trot, gallop), `saldır`, `şahlan`, `ye`, `ulu`, `öl` (bite,
   rear, eat, howl, die). Hooves stay where they land, on ramps and stairs too.
@@ -159,6 +161,8 @@ Measured on 14 December 2026, release build, one 2.3 GHz cloud CPU core:
 ![Eyes and head follow a bird; hands go along with talk; one is struck and winces](examples/bakis.gif)
 
 ![One recorded clip played by a child, a grown-up and a giant](examples/aktar.gif)
+
+![Stands, walks, runs and stops, with the clips in between](examples/gecis.gif)
 
 ![A deer, a pig and a fox play the clips of a wolf](examples/suru.gif)
 

@@ -43,6 +43,66 @@ struct Keys {
     cubic: bool,
 }
 
+/// A leg that can be turned to have its foot somewhere, its points as they are at rest in the
+/// nodes' own frames.
+pub(super) struct Reach {
+    pub upper: usize,
+    pub top: V3,
+    pub lower: Option<(usize, V3)>,
+    pub foot: Option<usize>,
+    /// What the foot is on, and where.
+    pub holds: usize,
+    pub own: V3,
+    /// Which way it folds, in the scene.
+    pub out: V3,
+}
+
+/// A figure's body and legs.
+pub(super) struct Measured {
+    pub body: usize,
+    pub front: V3,
+    pub high: f64,
+    pub legs: Vec<Reach>,
+}
+
+pub(super) fn measure(
+    glb: &Glb,
+    nodes: &[Node],
+    body: &str,
+    limbs: &Limbs,
+) -> Result<Measured, String> {
+    let own = |w: &[M4], i: usize, p: V3| m_point(&m_inverse(&w[i]).unwrap_or(M_ID), p);
+    if limbs.four {
+        let b = Beast::measure(glb, nodes, body, limbs)?;
+        return Ok(Measured {
+            body: b.body,
+            front: b.front,
+            high: b.high(),
+            legs: b.reaches(),
+        });
+    }
+    let b = Body::measure(glb, nodes, body, limbs)?;
+    let w = &b.world;
+    let legs = b.legs.iter().map(|l| {
+        let holds = l.end.unwrap_or(l.last());
+        Reach {
+            upper: l.upper,
+            top: own(w, l.upper, l.top),
+            lower: l.lower.map(|i| (i, own(w, i, l.mid))),
+            foot: l.end,
+            holds,
+            own: own(w, holds, l.tip),
+            out: b.front,
+        }
+    });
+    Ok(Measured {
+        body: b.hips,
+        front: b.front,
+        high: b.legs[0].long(),
+        legs: legs.collect(),
+    })
+}
+
 /// The clips lent to a script's figures, by file.
 #[derive(Default)]
 pub(crate) struct Lent(HashMap<String, Source>);
@@ -304,7 +364,7 @@ impl Source {
 }
 
 /// Places in the scene out of places in the parent, parents first.
-fn worlds(nodes: &[Node], local: &dyn Fn(usize) -> M4) -> Vec<M4> {
+pub(super) fn worlds(nodes: &[Node], local: &dyn Fn(usize) -> M4) -> Vec<M4> {
     let mut out: Vec<Option<M4>> = vec![None; nodes.len()];
     for i in 0..nodes.len() {
         let mut way = vec![i];
@@ -368,7 +428,7 @@ struct Body {
     bones: bool,
 }
 
-fn origin(m: &M4) -> V3 {
+pub(super) fn origin(m: &M4) -> V3 {
     [m[12], m[13], m[14]]
 }
 
@@ -718,7 +778,7 @@ fn pair_up(from: &Body, to: &Body, c: Q) -> Vec<Drive> {
 }
 
 /// Where the knee goes for the ankle to be at `to`, bent the way it was.
-fn knee(hip: V3, was: V3, to: V3, (a, b): (f64, f64), ahead: V3) -> V3 {
+pub(super) fn knee(hip: V3, was: V3, to: V3, (a, b): (f64, f64), ahead: V3) -> V3 {
     let way = sub(to, hip);
     let far = len(way).max((a - b).abs() + 1e-6).min(a + b - 1e-9);
     let far = far.max(1e-12);
@@ -731,7 +791,7 @@ fn knee(hip: V3, was: V3, to: V3, (a, b): (f64, f64), ahead: V3) -> V3 {
     add(hip, add(scale(way, x), scale(out, y)))
 }
 
-fn ease(x: f64) -> f64 {
+pub(super) fn ease(x: f64) -> f64 {
     let x = x.clamp(0.0, 1.0);
     x * x * (3.0 - 2.0 * x)
 }
@@ -1116,6 +1176,18 @@ impl Source {
 }
 
 impl Played {
+    /// Something played that was worked out elsewhere: `nodes` in their order.
+    pub(super) fn made(name: String, body: usize, times: Vec<f64>, nodes: Vec<Moves>) -> Played {
+        Played {
+            body,
+            solid: Vec::new(),
+            name,
+            plays: 1,
+            times,
+            nodes,
+        }
+    }
+
     /// A clip that goes round ends as it began: its last moments lead back, if they do not.
     fn meet(&mut self, end: f64, place: bool) {
         let first = self.times.partition_point(|t| *t < end - 1e-6);

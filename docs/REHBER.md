@@ -310,7 +310,7 @@ masa: ölçekle 1 1.15, 3..4, sek, menteşe=alt
 
   Gövde bacak boyu kadar yol alır, ayaklar kaynaktaki gibi yere basar ve ek olarak kaymaz. İki modelde de parmak kemiği varsa parmaklar da oynar. Yüz, el ve `sarkan` satırları aynı klibe eklenebilir; figürün öteki hareketlerini ayrı klibe yaz. Parçalı figürlerde de çalışır. `klip ..., döngü` içinde başı ile sonu tutmayan animasyonun son anları başına bağlanır.
 
-  Mixamo'dan indirdiğin `.fbx` doğrudan çalışır: animasyonu seç, Download'a bas, biçim FBX; "Without Skin" yeter, dosya küçük olur. Model de `.fbx` olabilir (aşağıya bak). 2011'den eski (7.1 öncesi) `.fbx` okunmaz. Animasyonun kullanım hakkına dikkat et: başkasının animasyonu taşınınca senin olmaz. Örnek: `examples/aktar.kimilti`, `examples/aktar.gif`.
+  Mixamo'dan indirdiğin `.fbx` doğrudan çalışır: animasyonu seç, Download'a bas, biçim FBX; "Without Skin" yeter, dosya küçük olur (Mixamo'nunkiler insan içindir). Model de `.fbx` olabilir (aşağıya bak). 2011'den eski (7.1 öncesi) `.fbx` okunmaz. Animasyonun kullanım hakkına dikkat et: başkasının animasyonu taşınınca senin olmaz. Örnek: `examples/aktar.kimilti`, `examples/aktar.gif`.
 
   Dört ayaklılarda da aynı satır çalışır; animasyon da dört ayaklı bir hayvanın olmalı (insanınkini hayvan, hayvanınkini insan oynayamaz):
 
@@ -420,6 +420,24 @@ masa: ölçekle 1 1.15, 3..4, sek, menteşe=alt
 - Davula uyma: `kalp: nabız 0.35, davula` — şarkının her bas davul vuruşunda bir kez atar; vuruş ne kadar güçlüyse o kadar büyür. Düzenli vuruş ızgarası yerine şarkının kendi davul kalıbını izler (rap/trap'te 808 kalıbı gibi). `zıpla`, `nabız`, `salla`, `titre`, `git`, `döndür`, `ölçekle` ile çalışır; `--muzik` gerekir.
 - Yürüyüş örneği: `examples/yuru.kimilti`, `examples/yuru.gif`.
 - Yerinde yürüyüş: `klip yürü, döngü` içinde mesafesiz `yürü` ve `koş` adımın ortasından başlar, dikişsiz döner; iki ayak da her adımda aynı kadar kalkar. `döngü` yazılmazsa ayakta başlar ve ayakta biter.
+- Geçiş klipleri: bir klipten ötekine sıçramadan geçmek için tek satır yeter.
+
+  ```text
+  klip bekle, döngü
+  adam: bekle
+  klip yürü, döngü
+  adam: yürü
+  klip koş, döngü
+  adam: koş
+
+  geçiş bekle -> yürü -> koş -> bekle
+  geçiş koş -> yürü, 0.6
+  ```
+
+  Her ok bir klip olur ve adı ikisinden gelir: `bekle_yürü`, `yürü_koş`, `koş_bekle`, `koş_yürü`. Geçiş, birinci klibin ilk karesinden (döngü değilse son karesinden) başlar, ikincinin ilk karesinde biter. Oyunda döngünün turu bitince geçişi, o da bitince ikinci klibi başlat. Adımlar durmadan sürer, basan ayak kaymaz. Süreyi yazmazsan bir çift adım kadar sürer.
+
+  Hız geçiş boyunca eşit eşit değişir: `extras.kimilti.speeds` baştaki ve sondaki hızı verir (m/s). Oyunda karakteri buna göre taşı, yoksa ayaklar kayar. İki klip de olduğu yerde kalmalıdır (mesafesiz yürüyüş ya da `yerinde`). İki ve dört ayaklılarda, `oyna` ile alınan animasyonlarda da çalışır; yüz hareketleri geçişe girmez. Örnek: `examples/gecis.kimilti`, `examples/gecis.gif`.
+  *In English:* `transition walk -> run` adds a clip `walk_run` from one to the other: steps go on, standing feet do not slide, and the speed changes evenly between the two `speeds`.
 - Oyun motorları için klip bilgisi: her animasyonun `extras.kimilti` alanında yazar.
 
   ```text
@@ -435,7 +453,7 @@ masa: ölçekle 1 1.15, 3..4, sek, menteşe=alt
 - Esnek deri: tek parça bir gövde kemiklerle bükülür. `kemik ust_kol (0,0,1.1) (1.35,0,1.1)`, `kemik on_kol (1.35,0,1.1) (2.7,0,1.1) -> ust_kol`, `deri kol: ust_kol on_kol` — ağırlıklar otomatik hesaplanır, kol dirsekten kıvrılır. Örnek: `examples/kol.kpr`, `examples/kol.gif`.
 - Kamera: sculta-tr'nin `camera(...)` ile koyduğu kameralar da hareket ettirilebilir; `kam: bak araba` ile hep bir nesneye (ya da noktaya) bakar. `--camera kam` önizlemeyi o kameranın gözünden çizer. Örnek: `examples/pist_kamera.kpr`, `examples/pist_kamera.gif`.
 - Hareketli GIF önizleme (`--gif`, `--gif-fps`, `--gif-size`): döngüde oynar, telefonda da açılır. Hem GIF hem PNG modeli kendi renkleriyle gösterir: kaplama resimleri (PNG, JPEG), nokta renkleri, saydamlık. WebP ve KTX2 kaplamalar önizlemede görünmez, program bunu uyarıyla söyler; `.glb` içinde yerlerinde dururlar. Örnekler: `examples/oda.gif`, `examples/pist.gif`.
-- Aynı girdi her zaman aynı baytları verir. Örnek sahne ~17 ms; program ~2,8 MB.
+- Aynı girdi her zaman aynı baytları verir. Örnek sahne ~17 ms; program ~2,9 MB.
 
 Yol örneği: `examples/pist.sculta` + `examples/pist.kpr` (pistte dönen araba, dalgalı rotada uçan kuş). Yol haritası: [ROADMAP.md](../ROADMAP.md).
 

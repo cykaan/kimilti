@@ -225,6 +225,14 @@ pub fn animate(glb_bytes: &[u8], script_src: &str, opts: &Options) -> Result<Out
         };
         (name, c)
     }));
+    let own = clips.len();
+    let empty = lang::Script::default();
+    for c in &script.changes {
+        // Written twice, it is made once.
+        if !clips.iter().any(|(n, _)| *n == c.name()) {
+            clips.push((c.name(), &empty));
+        }
+    }
     let shown = match &opts.clip {
         Some(want) => clips
             .iter()
@@ -242,7 +250,7 @@ pub fn animate(glb_bytes: &[u8], script_src: &str, opts: &Options) -> Result<Out
         None => 0,
     };
     let mut plans = Vec::with_capacity(clips.len());
-    for (name, clip) in &clips {
+    for (name, clip) in &clips[..own] {
         // With a song, a clip with no süre lasts as long as the song.
         // Motions that follow the drums become one play per drum hit.
         let with_song;
@@ -277,6 +285,19 @@ pub fn animate(glb_bytes: &[u8], script_src: &str, opts: &Options) -> Result<Out
         plan.add_loose(&stage, clip, &script, zup)
             .map_err(in_clip)?;
         plans.push((plan, warnings));
+    }
+    for (name, _) in &clips[own..] {
+        let c = script.changes.iter().find(|c| c.name() == *name);
+        let c = c.expect("made from one");
+        let of = |want: &str| {
+            let k = script.clips.iter().position(|(n, _)| n == want);
+            // The unnamed clip, if there is one, comes first.
+            &plans[k.expect("checked") + own - script.clips.len()].0
+        };
+        let plan =
+            anim::between::between(&glb, (of(&c.from), of(&c.to)), &script.figures, c.seconds)
+                .map_err(|e| format!("line {}: {e}", c.line))?;
+        plans.push((plan, Vec::new()));
     }
     let mut written = Vec::new();
     for ((name, _), (plan, _)) in clips.iter().zip(&plans) {
@@ -561,6 +582,9 @@ for Sculta (and older Forma) files, else the file's own. Every motion is relativ
   klip|clip <name> [, döngü|loop]   start a separate animation (walk, run, idle...); süre, fps and
                                motions below it belong to it. Preview one with --clip <name>. döngü: it goes
                                round and round; written as <name>_loop, which Godot loops
+  geçiş|transition a -> b [-> c] [, seconds]   a clip that leads from klip a to klip b, named a_b: steps go on,
+                               standing feet do not slide, speed changes evenly (extras.kimilti.speeds).
+                               Both must stay in place (gaits without a distance, or yerinde)
   bağla|attach <child> -> <parent>   bone chain: the child moves and turns with the parent
   kemik|bone <name> (head) (tail) [-> <parent bone>]   a bone; it turns about its head
   deri|skin <part>: <bone> <bone> ...  bend one-piece <part> with these bones (weights automatic)
