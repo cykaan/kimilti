@@ -13,6 +13,9 @@ use crate::lang::{BeastDoing, Kind, Limbs, LookAt, Script};
 use crate::math::*;
 use serde_json::json;
 
+/// A foot that stays flat on the ground (see `Link::target`).
+pub(crate) const PLANTED: f64 = -1.0;
+
 /// How a bone follows its part.
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub(crate) enum Follow {
@@ -1244,7 +1247,8 @@ impl Link {
 
     /// Where the bone should be in the scene, given where the stand-in's parts are (`part`).
     /// `facing` is the way the figure goes, whatever its body does.
-    /// `raised` is how far off the ground a foot is (0..1), when the way it walks tells.
+    /// `raised` is how far off the ground a foot is (0..1), when the way it walks tells; `PLANTED`
+    /// keeps it flat however low the body bends.
     pub fn target(&self, part: &dyn Fn(usize) -> M4, facing: Q, raised: Option<f64>) -> M4 {
         let p = part(self.part);
         let Follow::Foot { other, .. } = self.follow else {
@@ -1262,7 +1266,10 @@ impl Link {
         let lifted =
             0.6 * raised.unwrap_or_else(|| smooth((here - there) / (0.3 * self.leg) - 0.1));
         let lying = smooth(2.0 * (1.0 - norm(m_dir(&body, [0.0, 1.0, 0.0]))[1]) - 0.4);
-        let q = q_lerp(facing, shin, lifted.max(lying));
+        let q = match raised {
+            Some(x) if x == PLANTED => facing,
+            _ => q_lerp(facing, shin, lifted.max(lying)),
+        };
         // Turned about the ankle, and the ankle where the shin has it.
         let back = m_trs(scale(self.ankle, -1.0), QI, [1.0; 3]);
         let turned = m_mul(&m_trs(m_point(&p, self.ankle), q, [1.0; 3]), &back);

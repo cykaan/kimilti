@@ -1543,6 +1543,18 @@ fn layer_acts(nodes: &[Node], script: &Script, duration: f64) -> Option<Script> 
         let action = &ACTIONS[a.action];
         !action.rides() && action.upper_body() || action.from_a_saddle() && riding(m).is_some()
     };
+    // Lying low or behind cover it stays there until its next move.
+    let stays = |i: usize, o: &Motion| {
+        let m = &script.motions[i];
+        let Kind::Act(a) = &o.kind else { return false };
+        let low = ACTIONS[a.action].stays_low();
+        let after = |x: &&Motion| {
+            let moves =
+                matches!(x.kind, Kind::Walk(_)) || matches!(x.kind, Kind::Act(_)) && !upper(x);
+            moves && x.node == o.node && x.start > o.start && x.start <= m.start + 1e-9
+        };
+        low && !a.beasts_only && !script.motions.iter().any(|x| after(&x))
+    };
     let mut out: Option<Script> = None;
     for (i, m) in script.motions.iter().enumerate().filter(|(_, m)| upper(m)) {
         let body = find_node(nodes, &m.node).ok();
@@ -1551,7 +1563,7 @@ fn layer_acts(nodes: &[Node], script: &Script, duration: f64) -> Option<Script> 
                 matches!(o.kind, Kind::Walk(_)) || matches!(o.kind, Kind::Act(_)) && !upper(o);
             base && find_node(nodes, &o.node).ok() == body
                 && o.start <= m.start + 1e-9
-                && end(o) > m.start + 1e-9
+                && (end(o) > m.start + 1e-9 || stays(i, o))
         });
         let Some(under) = riding(m).or(under) else {
             continue;
@@ -2097,7 +2109,7 @@ fn face_wall(
     };
     let action = &ACTIONS[a.action];
     let mut climbs = action.names[0] == "tirman" && a.object.is_some();
-    if !action.walls && !climbs {
+    if !action.walls && !action.covers && !climbs {
         return Ok(());
     }
     let name = a.object.as_deref().unwrap_or_default();
@@ -2139,6 +2151,23 @@ fn face_wall(
     }
     let (near, far) = (near / who.leg, far / who.leg);
     let unit = who.leg * len(m_dir(&home, [0.0, 1.0, 0.0]));
+    if action.covers {
+        // How far it goes to either side, as the figure sees it.
+        let aside = (0..8).map(|c| {
+            let p = [0, 1, 2].map(|k| if c >> k & 1 == 0 { lo[k] } else { hi[k] });
+            dot(sub(m_point(&seen, p), who.hips), who.side()) / who.leg
+        });
+        let ends = aside.fold((f64::MAX, f64::MIN), |(a, b), x| (a.min(x), b.max(x)));
+        let c = crate::act::Cover::new(near, (high[1] - who.floor) / who.leg, ends);
+        let does = match action.names[0] {
+            "gozetle" => (true, false),
+            "siperden-ates" => (true, true),
+            _ => (false, false),
+        };
+        let c = who.take_cover(c, does, a.past, unit);
+        a.cover = Some(c.map_err(|e| format!("'{name}': {e}"))?);
+        return Ok(());
+    }
     // Down a pole rather than off a wall.
     let thin = |k: usize| high[k] - low[k] < 0.35 * who.leg;
     let down = action.names[0] == "in" && thin(0) && thin(2);
@@ -2376,6 +2405,7 @@ fn performer(
             0.0
         },
         wall: None,
+        cover: None,
         pole: None,
         aside: None,
         kick: (1.0, 1.0),
@@ -2396,6 +2426,7 @@ fn performer(
         who.distance = w.aside().abs() * who.leg;
     }
     who.pole = a.pole;
+    who.cover = a.cover.map(Box::new);
     who.wall = a.wall.map(|w| (w, who.leaves_wall(&w)));
     hold::bend(glb, nodes, a, &frame(body), &mut who)?;
     Ok(who)
@@ -2907,6 +2938,7 @@ impl Plan {
                         Doing::Going(g) => Some(g.raised(leg, u)),
                         _ => None,
                     },
+                    (_, Some(Show::Person(p))) if p.cover.is_some() => Some(crate::rig::PLANTED),
                     (_, Some(Show::Person(p))) => p.tucked(u).map(|x| x / 0.6),
                     _ => None,
                 }

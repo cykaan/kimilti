@@ -1548,6 +1548,7 @@ fn every_move_is_smooth_stays_above_the_floor_and_comes_back() {
     for a in kimilti::act::ACTIONS.iter().filter(|a| {
         !a.reaches
             && !a.walls
+            && !a.covers
             && ![
                 "el-sik", "cak", "kaldir", "sendele", "ok-at", "bin", "binili", "attan-in",
             ]
@@ -1611,12 +1612,14 @@ fn every_move_is_smooth_stays_above_the_floor_and_comes_back() {
                 let most = match verb {
                     _ if a.sits => 2.8,
                     "ol-yan" | "ol-karin" => 1.7,
+                    "yat" | "surun" => 2.1,
                     "ol-arka" | "ol-diz" => 1.1,
                     _ => 0.8,
                 };
                 assert!(
                     p.at(n, "kafa", [0.5, 0.5, 0.5])[1] < most,
-                    "{verb}: stays down"
+                    "{verb}: stays down, {:?}",
+                    p.at(n, "kafa", [0.5, 0.5, 0.5])
                 );
             } else {
                 let far = a.travel.unwrap_or(0.0) * 2.0;
@@ -2392,6 +2395,7 @@ fn skeletons_play_the_moves() {
     for a in kimilti::act::ACTIONS.iter().filter(|a| {
         !a.reaches
             && !a.walls
+            && !a.covers
             && ![
                 "el-sik", "cak", "kaldir", "sendele", "ok-at", "bin", "binili", "attan-in",
             ]
@@ -2422,7 +2426,7 @@ fn skeletons_play_the_moves() {
         }
         // It starts with its arms down at its sides, whatever pose it was made in (but for the
         // ones that start lying down or sitting).
-        if a.names[0] == "oturmus" {
+        if ["oturmus", "comelik", "yatik"].contains(&a.names[0]) {
             continue;
         }
         let starts = if ["kalk", "dogrul"].contains(&a.names[0]) {
@@ -5883,6 +5887,135 @@ fn blows_tell_on_partners_riders_and_beasts() {
     };
     assert!(warned("sarsıl, kafa") && warned("öl, arkadan") && warned("sarsıl, hafif"));
     assert!(!warned("sarsıl") && !warned("öl, soldan"));
+}
+
+#[test]
+fn behind_cover_it_is_out_of_sight_until_it_looks() {
+    let scene = include_bytes!("../examples/siper.glb");
+    let script = include_str!("../examples/siper.kimilti");
+    let script = script.split("--- hareket ---").nth(1).unwrap();
+    let head = script.lines().find(|l| l.starts_with("figür")).unwrap();
+    let src = format!(
+        "{head}\nklip dur\ngovde: siper sandik\nklip bekle, döngü\ngovde: siper sandik, döngü\n\
+         klip üst\ngovde: gözetle sandik\nklip sol\ngovde: peek sandik, left\n\
+         klip sağ\ngovde: gözetle sandik, sağ\n\
+         klip hepsi\ngovde: siper sandik, 0..0.8\ngovde: siperden-ateş sandik 2, 0.8..3\n\
+         govde: gözetle sandik, sol, 3..5\ngovde: kalk, 5..5.8\n\
+         klip duvar\ngovde: koş (-2.35,0,0), 0..1.1\ngovde: siper duvar, 1.1..1.7, devam\n\
+         govde: gözetle duvar, sağ, 1.7..4, devam\n"
+    );
+    let n = 160;
+    let all = clips(scene, &src, n);
+    let of = |name: &str| &all.iter().find(|c| c.0.starts_with(name)).unwrap().3;
+    let k = |p: &str| all[0].2.iter().position(|x| x == p).unwrap();
+    // The head is a ball 0.18 round; the crate is 1.0 high and 0.45 to either side of it.
+    let (h, g) = (k("kafa"), k("govde"));
+    let is = |m: &[M4]| m_point(&m[h], [0.0, 1.74, 0.0]);
+    let top = |m: &[M4]| is(m)[1];
+    assert!(
+        (top(&of("dur")[0]) - 1.74).abs() < 0.01,
+        "{}",
+        top(&of("dur")[0])
+    );
+    let hidden = |m: &[M4]| top(m) + 0.18 < 1.0;
+    assert!(hidden(&of("dur")[n]));
+    assert!(of("bekle").iter().all(|m| hidden(m)));
+    for (name, side) in [("üst", 0.0), ("sol", -1.0), ("sağ", 1.0)] {
+        let all = of(name);
+        assert!(hidden(&all[0]) && hidden(&all[n]), "{name}");
+        // Its right is +Z.
+        let m = is(&all[n / 2]);
+        match side == 0.0 {
+            true => assert!(m[1] > 1.03 && m[1] < 1.4 && m[2].abs() < 0.1, "{m:?}"),
+            false => assert!(side * m[2] > 0.45 && m[1] < 1.0, "{name} {m:?}"),
+        }
+        // It does not go through the crate, which begins at 0.6.
+        for m in all
+            .iter()
+            .map(|m| is(m))
+            .filter(|p| p[2].abs() < 0.45 && p[1] < 1.0)
+        {
+            assert!(m[0] + 0.18 < 0.63, "{name} {m:?}");
+        }
+    }
+    // One after the other without a jump, and up again in the end.
+    let frames = of("hepsi");
+    for (a, b) in frames.iter().zip(&frames[1..]) {
+        for (i, p) in [
+            (h, [0.0, 1.74, 0.0]),
+            (g, [0.0, 1.2, 0.0]),
+            (k("sol_baldir"), [0.0, 0.21, -0.12]),
+            (k("sag_baldir"), [0.0, 0.21, 0.12]),
+        ] {
+            let d = len(sub(m_point(&a[i], p), m_point(&b[i], p)));
+            assert!(d < 0.16, "{d}");
+        }
+    }
+    assert!(len(sub(is(&frames[n]), is(&frames[0]))) < 0.01);
+    // Behind a wall higher than itself it only looks round the side.
+    let last = is(&of("duvar")[n * 7 / 10]);
+    assert!(last[2].abs() > 0.5 && last[0] < -2.2, "{last:?}");
+
+    let error = |line: &str| {
+        let src = format!("{head}\nklip a\ngovde: {line}");
+        animate(scene, &src, &Options::default()).err().unwrap()
+    };
+    assert!(error("siper zemin").contains("too low") || error("siper zemin").contains("front"));
+    assert!(error("siper duvar").contains("not in front"));
+    assert!(error("siper").contains("name of a thing"));
+    assert!(error("gözetle sandik, yukarı").contains("unknown option"));
+}
+
+#[test]
+fn it_lies_down_crawls_and_gets_up() {
+    let scene = include_bytes!("../examples/siper.glb");
+    let script = include_str!("../examples/siper.kimilti");
+    let script = script.split("--- hareket ---").nth(1).unwrap();
+    let head = script.lines().find(|l| l.starts_with("figür")).unwrap();
+    let src = format!(
+        "{head}\nklip git\ngovde: yat, 0..1.6\ngovde: sürün 1, 1.6..4.2, devam\n\
+         govde: doğrul, 4.2..6.2, devam\nklip yerinde, döngü\ngovde: crawl\n\
+         klip bekle, döngü\ngovde: prone, loop\nklip alçak, döngü\ngovde: sinsi, alçak\n\
+         klip sinsi, döngü\ngovde: sinsi\nklip çömel, döngü\ngovde: çömel, döngü\n"
+    );
+    let n = 240;
+    let all = clips(scene, &src, n);
+    let clip = |name: &str| all.iter().find(|c| c.0.starts_with(name)).unwrap();
+    let k = |p: &str| all[0].2.iter().position(|x| x == p).unwrap();
+    let at = |m: &[M4], p: &str| {
+        let rest = match p {
+            "kafa" => [0.0, 1.74, 0.0],
+            "govde" => [0.0, 1.2, 0.0],
+            "sol_on_kol" => [0.0, 1.04, -0.28],
+            _ => [0.0, 0.21, 0.12],
+        };
+        m_point(&m[k(p)], rest)
+    };
+    let go = &clip("git").3;
+    for (a, b) in go.iter().zip(&go[1..]) {
+        for p in ["kafa", "govde", "sol_on_kol", "sag_baldir"] {
+            let d = len(sub(at(a, p), at(b, p)));
+            assert!(d < 0.14, "{p} {d}");
+        }
+    }
+    // Flat on the ground in between, and standing a metre further on.
+    assert!(at(&go[n * 3 / 6], "kafa")[1] < 0.75);
+    let d = sub(at(&go[n], "kafa"), at(&go[0], "kafa"));
+    assert!(len(sub(d, [1.0, 0.0, 0.0])) < 0.02, "{d:?}");
+    // In place it stays low all the time, and says how fast the ground goes by.
+    for name in ["yerinde", "bekle"] {
+        let c = clip(name);
+        for m in &c.3 {
+            let y = at(m, "govde")[1];
+            assert!((0.1..0.45).contains(&y), "{name} {y}");
+        }
+    }
+    assert!(clip("yerinde").1["speed"].as_f64().unwrap() > 0.2);
+    let mean = |name: &str| {
+        let all = &clip(name).3;
+        all.iter().map(|m| at(m, "kafa")[1]).sum::<f64>() / all.len() as f64
+    };
+    assert!(mean("alçak") < mean("sinsi") - 0.1 && mean("çömel") < 1.5);
 }
 
 #[test]
