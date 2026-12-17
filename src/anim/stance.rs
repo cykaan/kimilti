@@ -9,7 +9,7 @@ mod gear;
 use super::around::{look, put, yaw};
 use super::between::{carry, moves, set, settle, tips, worlds, Goals};
 use super::borrow::{ease, knee, measure, Grasp, Measured};
-use super::{to_file, Plan, Seg};
+use super::{rest_world, to_file, Plan, Seg};
 use crate::act::ACTIONS;
 use crate::face::{self, Doing, Face, Shape, Stance};
 use crate::glb::{Glb, Node};
@@ -196,6 +196,9 @@ struct Thing {
     /// Half of how much it measures from side to side, and up and down.
     thick: f64,
     wide: f64,
+    /// The side it comes to lie on, and the corners of the box around it.
+    flat: V3,
+    corners: Vec<V3>,
 }
 
 /// A stance of one of the clip's figures.
@@ -214,6 +217,8 @@ pub(super) struct Carried {
     shots: Vec<f64>,
     /// The arms do something else meanwhile.
     busy: Vec<Busy>,
+    /// It dies and lets go of what it holds.
+    dies: Option<Dies>,
     /// It only hangs on the body.
     worn_only: bool,
     /// Where, for each thing; and when it is drawn (or else put back).
@@ -224,8 +229,20 @@ pub(super) struct Carried {
     belt: V3,
 }
 
+/// From when to when, who, and how much of the arms it takes.
 #[derive(Debug, Clone)]
-struct Busy(f64, f64, Arc<super::Show>);
+struct Busy(f64, f64, Arc<super::Show>, f64);
+
+/// When it is struck down, when its hands open, and how high the floor is.
+#[derive(Debug, Clone, Copy)]
+struct Dies {
+    from: f64,
+    drops: f64,
+    floor: f64,
+}
+
+/// When the figure shoots, when its arms do something of their own, and when it dies.
+type Moves = (Vec<f64>, Vec<Busy>, Option<Dies>);
 
 impl Carried {
     /// How much of it there is at `t`.
@@ -244,8 +261,13 @@ impl Carried {
     /// How much of the arms some other move has taken.
     fn taken(&self, t: f64) -> f64 {
         let each = self.busy.iter().filter(|b| b.0 <= t && t <= b.1);
-        let each = each.map(|b| b.2.hold((t - b.0) / (b.1 - b.0).max(1e-9)));
-        each.fold(0.0, f64::max)
+        let each = each.map(|b| b.3 * b.2.hold((t - b.0) / (b.1 - b.0).max(1e-9)));
+        each.fold(self.gone(t), f64::max)
+    }
+
+    /// How far it has let go for good.
+    fn gone(&self, t: f64) -> f64 {
+        self.dies.map_or(0.0, |d| ease((t - d.from) / 0.2))
     }
 
     /// How hard it kicks back (0..1).
@@ -259,7 +281,107 @@ impl Carried {
     }
 
     fn whole(&self) -> bool {
-        self.from <= 1e-6 && self.to >= self.long - 1e-6 && self.events.is_empty()
+        self.from <= 1e-6
+            && self.to >= self.long - 1e-6
+            && self.events.is_empty()
+            && self.dies.is_none()
+    }
+}
+
+/// A thing let go of: where everything in those hands was then, and before that.
+struct Fall {
+    node: usize,
+    from: M4,
+    speed: V3,
+    /// Its last place in the hand, and when.
+    last: (M4, f64),
+    gone: bool,
+}
+
+impl Carried {
+    /// Once its hands open, what is in them drops and comes to lie flat.
+    fn let_fall(&self, nodes: &[Node], local: &mut [(V3, Q, V3)], t: f64, falls: &mut Vec<Fall>) {
+        let Some(d) = self.dies.filter(|d| self.state(d.drops).held) else {
+            return;
+        };
+        let now = worlds(nodes, local);
+        let gun = self.kind <= 1;
+        let mut moved = M_ID;
+        for (k, thing) in self.things.iter().enumerate() {
+            let is = now[thing.node];
+            if gun && k == 1 {
+                // The magazine stays in the gun.
+                if t >= d.drops {
+                    let now = worlds(nodes, local);
+                    set(nodes, local, &now, thing.node, m_mul(&moved, &thing.rest));
+                }
+                continue;
+            }
+            let i = match falls.iter().position(|f| f.node == thing.node) {
+                Some(i) => i,
+                None => {
+                    falls.push(Fall {
+                        node: thing.node,
+                        from: is,
+                        speed: [0.0; 3],
+                        last: (is, t),
+                        gone: false,
+                    });
+                    falls.len() - 1
+                }
+            };
+            let f = &mut falls[i];
+            let since = |m: &M4| m_mul(m, &m_inverse(&thing.rest).unwrap_or(M_ID));
+            let n = thing.corners.len().max(1) as f64;
+            let mid = scale(
+                thing.corners.iter().fold([0.0; 3], |s, p| add(s, *p)),
+                1.0 / n,
+            );
+            if t < d.drops {
+                let gone = sub(m_point(&since(&is), mid), m_point(&since(&f.last.0), mid));
+                let long = t - f.last.1;
+                if long > 1e-6 {
+                    f.speed = scale(gone, 1.0 / long);
+                }
+                f.last = (is, t);
+                continue;
+            }
+            if !f.gone {
+                (f.gone, f.from) = (true, is);
+                let v = f.speed;
+                let fast = len(v).max(1e-9);
+                f.speed = scale(v, (1.5f64).min(0.6 * fast) / fast);
+            }
+            let from = since(&f.from);
+            let at = m_point(&from, mid);
+            let side = norm(m_dir(&from, thing.flat));
+            let sign = if side[1] < 0.0 { -1.0 } else { 1.0 };
+            let lies = turn_to(side, [0.0, sign, 0.0]);
+            // As high as it is with its lowest corner on the floor.
+            let low = thing
+                .corners
+                .iter()
+                .map(|c| q_rot(lies, m_dir(&from, sub(*c, mid)))[1]);
+            let rest = d.floor - low.fold(f64::MAX, f64::min);
+            let drop = (at[1] - rest).max(0.0);
+            let v = f.speed[1];
+            let whole = (v + (v * v + 2.0 * 9.81 * drop).sqrt()) / 9.81;
+            let x = (t - d.drops).clamp(0.0, whole);
+            let y = if x >= whole {
+                rest
+            } else {
+                at[1] + v * x - 0.5 * 9.81 * x * x
+            };
+            let to = [at[0] + f.speed[0] * x, y, at[2] + f.speed[2] * x];
+            let q = q_lerp(QI, lies, x / whole.max(1e-9));
+            let fall = m_mul(
+                &m_trs(to, q, [1.0; 3]),
+                &m_trs(scale(at, -1.0), QI, [1.0; 3]),
+            );
+            let there = m_mul(&fall, &f.from);
+            moved = since(&there);
+            set(nodes, local, &now, thing.node, there);
+        }
     }
 }
 
@@ -329,6 +451,26 @@ fn points(glb: &Glb, nodes: &[Node], world: &[M4], top: usize) -> Vec<V3> {
         }
     }
     out
+}
+
+/// The corners of the box around some points, square to three directions.
+fn corners(all: &[V3], axes: [V3; 3]) -> Vec<V3> {
+    let ends = axes.map(|a| {
+        let along = all.iter().map(|p| dot(*p, a));
+        let lo = along.clone().fold(f64::MAX, f64::min);
+        (lo, along.fold(f64::MIN, f64::max))
+    });
+    let corner = |k: usize| {
+        let of = |c: usize| {
+            if k >> c & 1 == 0 {
+                ends[c].0
+            } else {
+                ends[c].1
+            }
+        };
+        (0..3).fold([0.0; 3], |s, c| add(s, scale(axes[c], of(c))))
+    };
+    (0..8).map(corner).collect()
 }
 
 impl Thing {
@@ -422,6 +564,8 @@ impl Thing {
             ahead: tip - dot(grip, way_),
             thick,
             wide: 0.5 * high,
+            flat: third,
+            corners: corners(all, [way, over_, third]),
         })
     }
 
@@ -464,6 +608,8 @@ impl Thing {
             way,
             up,
             ahead: 2.0 * half,
+            flat: way,
+            corners: corners(all, [way, up, side]),
             thick: half,
             wide: all
                 .iter()
@@ -487,6 +633,8 @@ impl Thing {
             ahead: 0.0,
             thick: 0.0,
             wide: 0.0,
+            flat: up,
+            corners: Vec::new(),
         })
     }
 
@@ -590,7 +738,7 @@ impl Plan {
                     .into(),
             );
         }
-        let (shots, busy) = self.arm_moves(body);
+        let (shots, busy, dies) = self.arm_moves(body);
         let nodes = &self.nodes[..real];
         let worn = match keeps {
             true => Vec::new(),
@@ -612,6 +760,7 @@ impl Plan {
             long: self.duration,
             shots,
             busy,
+            dies,
             worn_only: s.doing == Doing::Wear,
             worn,
             events: if moves {
@@ -626,14 +775,15 @@ impl Plan {
     }
 
     /// When the figure shoots, and when its arms do something of their own.
-    fn arm_moves(&self, body: usize) -> (Vec<f64>, Vec<Busy>) {
+    fn arm_moves(&self, body: usize) -> Moves {
         let mine = |i: usize| {
             let l = self.links.iter().find(|l| l.body == i && l.part == i);
             l.map_or(i, |l| l.bone) == body
         };
-        let (mut shots, mut busy) = (Vec::new(), Vec::new());
+        let (mut shots, mut busy, mut dies) = (Vec::new(), Vec::new(), None::<Dies>);
         let tracks = self.tracks.iter().filter(|(i, _)| mine(*i));
-        for seg in tracks.flat_map(|(_, tr)| tr.moves.iter().chain(&tr.over)) {
+        let segs = tracks.flat_map(|(i, tr)| tr.moves.iter().chain(&tr.over).map(|s| (*i, s)));
+        for (node, seg) in segs {
             let Seg {
                 kind, start, end, ..
             } = seg;
@@ -648,11 +798,30 @@ impl Plan {
                 }
             }
             let action = &ACTIONS[a.action];
+            if let ("ol", super::Show::Person(p)) = (action.names[0], &**show) {
+                if dies.is_none_or(|d| *start < d.from) {
+                    let up = self.nodes[node].parent;
+                    let frame = up.map_or(M_ID, |p| rest_world(&self.nodes, p));
+                    let under = [p.hips[0], p.floor, p.hips[2]];
+                    dies = Some(Dies {
+                        from: *start,
+                        drops: start + (0.22 * (end - start)).min(0.4),
+                        floor: m_point(&frame, under)[1],
+                    });
+                }
+                continue;
+            }
             if !action.loops && action.upper_body() && action.names[0] != "nisan-al" {
-                busy.push(Busy(*start, *end, show.clone()));
+                // A blow jolts the aim, but the weapon stays in hand.
+                let much = if action.names[0] == "sarsil" {
+                    0.6
+                } else {
+                    1.0
+                };
+                busy.push(Busy(*start, *end, show.clone(), much));
             }
         }
-        (shots, busy)
+        (shots, busy, dies)
     }
 
     /// Puts the arms, the weapons and on the spot the feet where the clip's stances have them.
@@ -701,7 +870,12 @@ impl Plan {
         let sharp = all.iter().flat_map(|(s, _)| {
             let kicks = s.shots.iter().flat_map(|t| [*t, t + 0.04]);
             let ends = [s.from, s.from + EASE, s.to, s.to + EASE];
-            kicks.chain(ends).chain(s.gear_times()).collect::<Vec<_>>()
+            let dies = s.dies.iter().flat_map(|d| [d.from, d.drops]);
+            kicks
+                .chain(ends)
+                .chain(s.gear_times())
+                .chain(dies)
+                .collect::<Vec<_>>()
         });
         // A blade goes straight from key to key while the hand swings round: more of them.
         let fast = all.iter().flat_map(|(s, _)| {
@@ -753,7 +927,9 @@ impl Plan {
             };
             if own {
                 self.stand(&nodes, &mut local, &m, (&times, round), &|t| {
-                    let all = mine.iter().map(|s| (&s.0, share(s, t) * s.0.state(t).up));
+                    let all = mine
+                        .iter()
+                        .map(|s| (&s.0, share(s, t) * s.0.state(t).up * (1.0 - s.0.gone(t))));
                     all.filter(|x| x.1 > 0.0).collect()
                 });
             }
@@ -761,12 +937,16 @@ impl Plan {
                 Some(_) => Facing::Turning,
                 None => Facing::Body,
             });
+            let mut falls: Vec<Fall> = Vec::new();
             let faces = headings(&nodes, &local, &m, (&times, round), faces);
             for (k, l) in local.iter_mut().enumerate() {
                 let t = times[k];
                 let now: Vec<(&Carried, f64)> =
                     mine.iter().map(|s| (&s.0, share(s, t).max(1e-5))).collect();
                 arms(&nodes, l, &m, (t, faces[k]), &now);
+                for (s, _) in &now {
+                    s.let_fall(&nodes, l, t, &mut falls);
+                }
                 for (o, hand, held) in &held {
                     carry(&nodes, l, *o, *hand, held);
                 }

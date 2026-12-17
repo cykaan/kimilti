@@ -728,7 +728,16 @@ fn plan_all(glb: &Glb, script: &Script, zup: bool) -> Result<(Plan, Vec<String>)
             // Beside whatever else the figure does (see `add_faces`).
             Kind::Face(_) | Kind::Play(_) => {}
             Kind::Act(a) => motions.extend(expand_act(glb, &nodes, m, a, script, duration, zup)?),
-            Kind::Beast(b) => motions.extend(expand_beast(&nodes, m, b, script, duration, zup)?),
+            Kind::Beast(b) => {
+                if matches!(&b.doing, BeastDoing::Act(a) if a.lost_on_a_beast(beast::ACTIONS[a.action].names[0] == "ol"))
+                {
+                    warnings.push(format!(
+                        "line {}: a four-legged figure only tells soldan/from-left and sağdan/from-right apart, in öl/die; what else is said of the blow makes no difference",
+                        m.line
+                    ));
+                }
+                motions.extend(expand_beast(&nodes, m, b, script, duration, zup)?)
+            }
             _ => motions.push(m.clone()),
         }
     }
@@ -2371,6 +2380,7 @@ fn performer(
         aside: None,
         kick: (1.0, 1.0),
         lunge: 1.0,
+        much: a.much,
         twist: 0.0,
         ride: None,
         span: ACTIONS[a.action].seconds,
