@@ -68,6 +68,25 @@ pub(super) struct Measured {
     pub upper: Vec<(usize, V3)>,
     /// How many of them are below the arms.
     pub spine: usize,
+    /// Left and right, with the hands; none on four legs.
+    pub arms: Vec<Grasp>,
+    /// Everything at rest in the scene.
+    pub rest: Vec<M4>,
+}
+
+/// An arm, its points where they are at rest in the scene.
+pub(super) struct Grasp {
+    pub upper: usize,
+    pub lower: Option<usize>,
+    pub hand: Option<usize>,
+    pub top: V3,
+    pub mid: V3,
+    pub tip: V3,
+    /// Along the hand, out of its palm, and what it holds on to.
+    pub along: V3,
+    pub palm: V3,
+    pub hold: V3,
+    pub fingers: bool,
 }
 
 pub(super) fn measure(
@@ -86,6 +105,8 @@ pub(super) fn measure(
             legs: b.reaches(),
             upper: b.upper(),
             spine: 0,
+            arms: Vec::new(),
+            rest: b.world,
         });
     }
     let b = Body::measure(glb, nodes, body, limbs)?;
@@ -108,6 +129,8 @@ pub(super) fn measure(
         high: b.legs[0].long(),
         legs: legs.collect(),
         spine: b.spine.len(),
+        arms: b.grasps(),
+        rest: b.world.clone(),
         upper: b
             .spine
             .iter()
@@ -666,6 +689,36 @@ impl Body {
         sum
     }
 
+    fn grasps(&self) -> Vec<Grasp> {
+        let one = |(k, l): (usize, &Limb)| {
+            let along = norm(sub(l.tip, l.mid));
+            // Hanging down, palms face the legs; that is where they face however it stands.
+            let across = cross(self.front, [0.0, 1.0, 0.0]);
+            let inward = scale(across, if k == 0 { 1.0 } else { -1.0 });
+            let palm = q_rot(back(rig::turn_to(along, [0.0, -1.0, 0.0])), inward);
+            let mut g = Grasp {
+                upper: l.upper,
+                lower: l.lower,
+                hand: l.end,
+                top: l.top,
+                mid: l.mid,
+                tip: l.tip,
+                along,
+                palm,
+                hold: match l.end {
+                    Some(_) => add(l.tip, scale(along, 0.1 * self.legs[0].long())),
+                    None => l.tip,
+                },
+                fingers: false,
+            };
+            if let (Some(f), true) = (self.hands.iter().find(|h| h.side == k), l.end.is_some()) {
+                (g.along, g.palm, g.hold, g.fingers) = (f.along, f.palm, f.hold, true);
+            }
+            g
+        };
+        self.arms.iter().enumerate().map(one).collect()
+    }
+
     fn rest(&self, i: usize) -> Q {
         turn(&self.world[i])
     }
@@ -953,7 +1006,8 @@ impl Plan {
 
     pub(super) fn borrowers(&self) -> impl Iterator<Item = (String, usize, usize)> + '_ {
         // One line a clip for each figure (see `lend`).
-        self.played.iter().map(|p| (p.name.clone(), 1, p.plays))
+        let named = self.played.iter().filter(|p| !p.name.is_empty());
+        named.map(|p| (p.name.clone(), 1, p.plays))
     }
 }
 
@@ -1190,6 +1244,18 @@ impl Source {
             nodes: out,
         };
         (played, len(way))
+    }
+}
+
+impl Plan {
+    /// Something worked out on top of all else, instead of what its nodes did so far.
+    pub(super) fn overrule(&mut self, times: Vec<f64>, nodes: Vec<Moves>) {
+        for p in &mut self.played {
+            p.nodes.retain(|n| nodes.iter().all(|m| m.0 != n.0));
+        }
+        let mut p = Played::made(String::new(), usize::MAX, times, nodes);
+        p.plays = 0;
+        self.played.insert(0, p);
     }
 }
 

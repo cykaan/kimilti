@@ -112,6 +112,10 @@ MANY = {
     "sarkan": (3, 266, 48, [
         ("+koş", "koş", "yakin"), ("dön", "dönüş", "yakin"),
         ("+flama", "rüzgar=(2.6,0,0)", "flama")]),
+    "silahli": (3, 266, 0, [
+        ("ateş", "duruş tüfek; ateş 3", "önden"),
+        ("+koş_tüfek_yan_sol", "yön koş_tüfek, sol", "önden"),
+        ("+yürü_kalkan", "duruş kılıç-kalkan", "önden")]),
     "suru": (3, 266, 0, [
         ("+koş", 'oyna "kurt.glb" "koş", yerinde', "capraz"),
         ("+şahlan", 'oyna ... "şahlan"', "capraz"), ("ye", 'oyna ... "ye"', "capraz")]),

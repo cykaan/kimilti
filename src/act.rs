@@ -2331,6 +2331,21 @@ impl Performer {
         x * x * (3.0 - 2.0 * x)
     }
 
+    /// When it shoots, in seconds from its start (`ateş`).
+    pub fn shots(&self) -> Vec<f64> {
+        let action = &ACTIONS[self.action];
+        let (Some((from, to)), "ates") = (action.again, action.names[0]) else {
+            return Vec::new();
+        };
+        let natural = action.lasts(self.times);
+        let (more, pace) = match self.span >= natural {
+            true => (self.span - natural, 1.0),
+            false => (0.0, self.span / natural),
+        };
+        let one = |k: u32| more + pace * action.seconds * (from + f64::from(k) * (to - from));
+        (0..self.times).map(one).collect()
+    }
+
     /// The moment of the pose table at `u`: more time than the move needs goes to its middle.
     fn held(&self, u: f64) -> f64 {
         let action = &ACTIONS[self.action];

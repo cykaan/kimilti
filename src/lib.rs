@@ -298,6 +298,7 @@ pub fn animate(glb_bytes: &[u8], script_src: &str, opts: &Options) -> Result<Out
             _ => format!("clip '{name}': {e}"),
         };
         plan.add_faces(&glb, clip, zup).map_err(in_clip)?;
+        plan.strike_stances(&glb).map_err(in_clip)?;
         plan.add_loose(&stage, clip, &script, zup)
             .map_err(in_clip)?;
         plans.push((plan, warnings));
@@ -309,22 +310,25 @@ pub fn animate(glb_bytes: &[u8], script_src: &str, opts: &Options) -> Result<Out
             &plans[k.expect("checked") + own - script.clips.len()].0
         };
         if let Some(c) = script.headings.iter().find(|c| c.name() == *name) {
-            let plan = anim::heading::heading(&glb, of(&c.clip), &script.figures, c)
+            let mut plan = anim::heading::heading(&glb, of(&c.clip), &script.figures, c)
                 .map_err(|e| format!("line {}: {e}", c.line))?;
+            plan.carry_on(&glb, of(&c.clip), None)?;
             plans.push((plan, Vec::new()));
             continue;
         }
         if let Some(c) = script.turns.iter().find(|c| c.name() == *name) {
-            let plan = anim::around::around(&glb, of(&c.clip), &script.figures, c)
+            let mut plan = anim::around::around(&glb, of(&c.clip), &script.figures, c)
                 .map_err(|e| format!("line {}: {e}", c.line))?;
+            plan.carry_on(&glb, of(&c.clip), None)?;
             plans.push((plan, Vec::new()));
             continue;
         }
         let c = script.changes.iter().find(|c| c.name() == *name);
         let c = c.expect("made from one");
-        let plan =
+        let mut plan =
             anim::between::between(&glb, (of(&c.from), of(&c.to)), &script.figures, c.seconds)
                 .map_err(|e| format!("line {}: {e}", c.line))?;
+        plan.carry_on(&glb, of(&c.from), Some(of(&c.to)))?;
         plans.push((plan, Vec::new()));
     }
     let mut written = Vec::new();
@@ -619,6 +623,11 @@ for Sculta (and older Forma) files, else the file's own. Every motion is relativ
                                standing feet do not slide, speed changes evenly (extras.kimilti.speeds;
                                ways if one of them does not go ahead).
                                Both must stay in place (gaits without a distance, or yerinde)
+  <figure>: duruş|stance tabanca|pistol, tüfek|rifle, kılıç|sword, kılıç-kalkan|sword-shield or yumruk|fists [THING [SHIELD]]
+                               [, hazır|ready] [, sol] [, kabza=(x,y,z)] [, 0..1]   the arms keep the weapon aimed (or
+                               lowered) over whatever else the clip does: bekle, yürü, koş, oyna. THING is in hand all
+                               through the clip. ateş kicks it back; savur, vur... borrow the arms for their time.
+                               yön, dönüş and geçiş of such a clip keep it
   yön|direction <clip> [clip...], sol|left sağ|right geri|back sol-ön|front-left sağ-ön|front-right
                                sol-geri|back-left sağ-geri|back-right, or hepsi|all   the steps of a looping walk or run
                                (in place, going ahead) the other way, chest and head still facing ahead: clip_yan_sol

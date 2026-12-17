@@ -420,6 +420,32 @@ masa: ölçekle 1 1.15, 3..4, sek, menteşe=alt
 - Davula uyma: `kalp: nabız 0.35, davula` — şarkının her bas davul vuruşunda bir kez atar; vuruş ne kadar güçlüyse o kadar büyür. Düzenli vuruş ızgarası yerine şarkının kendi davul kalıbını izler (rap/trap'te 808 kalıbı gibi). `zıpla`, `nabız`, `salla`, `titre`, `git`, `döndür`, `ölçekle` ile çalışır; `--muzik` gerekir.
 - Yürüyüş örneği: `examples/yuru.kimilti`, `examples/yuru.gif`.
 - Yerinde yürüyüş: `klip yürü, döngü` içinde mesafesiz `yürü` ve `koş` adımın ortasından başlar, dikişsiz döner; iki ayak da her adımda aynı kadar kalkar. `döngü` yazılmazsa ayakta başlar ve ayakta biter.
+- Silah tutuşları: `duruş` (İngilizcesi `stance`) silahı karakterin eline verir ve klip boyunca öyle tutar. Altında ne varsa (`bekle`, `yürü`, `koş`, `oyna`) sürer. İki kollu bir figür gerekir.
+
+  ```
+  klip koş_tüfek, döngü
+  adam: koş
+  adam: duruş tüfek tufek
+
+  yön koş_tüfek, sol geri
+  ```
+
+  | Duruş | İngilizcesi | Ne yapar |
+  |---|---|---|
+  | `duruş tabanca silah` | `stance pistol silah` | iki eliyle öne doğrultur |
+  | `duruş tüfek tufek` | `stance rifle tufek` | omzuna dayar, öbür eli namlunun altında |
+  | `duruş kılıç kilic` | `stance sword kilic` | kılıcı önünde kaldırır |
+  | `duruş kılıç-kalkan kilic kalkan` | `stance sword-shield kilic kalkan` | kalkan önde, kılıç geride |
+  | `duruş yumruk` | `stance fists` | yumruklarını yüzünün önüne kaldırır |
+
+  Nesnenin adı yazılmazsa eli boş aynı duruşu alır. `hazır` silahı indirir, `sol` solak yapar. Namlu, karakter koşarken sallansa da önüne bakar. Yerinde duran klipte bir ayağını öne atar.
+
+  Silahın nereden tutulacağı biçiminden anlaşılır: tabanca aşağı sarkan sapından, kılıç alt ucundan, tüfek arkasına yakın. Yanlış tutarsa `kabza=(x,y,z)` ile tutulacak noktayı, silahın sahnede durduğu yere göre yaz. Tabanca ve tüfek sahnede yatay durmalıdır.
+
+  Süre yazılırsa duruşlar birbirine yumuşakça geçer: `adam: duruş tüfek tufek, hazır, 0..0.4` ve altına `adam: duruş tüfek tufek, 0.4..`. Silah klip boyunca eldedir. `ateş 3` silahı her atışta geri teptirir. `savur`, `vur` gibi hareketler kolları kendi süresince alır, sonra duruş geri gelir. Aynı nesne için ayrıca `tut` yazılmaz.
+
+  Böyle bir klipten `yön`, `dönüş` ve `geçiş` ile yapılan klipler de silahı tutar. Örnek: `examples/silahli.kimilti`, `examples/silahli.gif`.
+  *In English:* `adam: stance rifle tufek` keeps the weapon in hand and aimed over whatever else the clip does; `ready` lowers it, `left` swaps hands, `grip=(x,y,z)` says where it is held.
 - Geçiş klipleri: bir klipten ötekine sıçramadan geçmek için tek satır yeter.
 
   ```text
@@ -490,7 +516,7 @@ masa: ölçekle 1 1.15, 3..4, sek, menteşe=alt
 - Esnek deri: tek parça bir gövde kemiklerle bükülür. `kemik ust_kol (0,0,1.1) (1.35,0,1.1)`, `kemik on_kol (1.35,0,1.1) (2.7,0,1.1) -> ust_kol`, `deri kol: ust_kol on_kol` — ağırlıklar otomatik hesaplanır, kol dirsekten kıvrılır. Örnek: `examples/kol.kpr`, `examples/kol.gif`.
 - Kamera: sculta-tr'nin `camera(...)` ile koyduğu kameralar da hareket ettirilebilir; `kam: bak araba` ile hep bir nesneye (ya da noktaya) bakar. `--camera kam` önizlemeyi o kameranın gözünden çizer. Örnek: `examples/pist_kamera.kpr`, `examples/pist_kamera.gif`.
 - Hareketli GIF önizleme (`--gif`, `--gif-fps`, `--gif-size`): döngüde oynar, telefonda da açılır. Hem GIF hem PNG modeli kendi renkleriyle gösterir: kaplama resimleri (PNG, JPEG), nokta renkleri, saydamlık. WebP ve KTX2 kaplamalar önizlemede görünmez, program bunu uyarıyla söyler; `.glb` içinde yerlerinde dururlar. Örnekler: `examples/oda.gif`, `examples/pist.gif`.
-- Aynı girdi her zaman aynı baytları verir. Örnek sahne ~17 ms; program ~3,0 MB.
+- Aynı girdi her zaman aynı baytları verir. Örnek sahne ~17 ms; program ~3,1 MB.
 
 Yol örneği: `examples/pist.sculta` + `examples/pist.kpr` (pistte dönen araba, dalgalı rotada uçan kuş). Yol haritası: [ROADMAP.md](../ROADMAP.md).
 

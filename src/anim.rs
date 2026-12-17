@@ -23,6 +23,7 @@ mod face;
 pub(crate) mod heading;
 mod hold;
 mod loose;
+pub(crate) mod stance;
 use hold::Hold;
 
 /// One play of a motion on the timeline.
@@ -459,6 +460,8 @@ pub struct Plan {
     faces: face::Faces,
     /// Figures that play another model's clip.
     played: Vec<borrow::Played>,
+    /// How its figures carry their weapons.
+    stances: Vec<stance::Carried>,
     /// Parts that hang and swing.
     loose: loose::Loose,
 }
@@ -1077,6 +1080,7 @@ fn plan_all(glb: &Glb, script: &Script, zup: bool) -> Result<(Plan, Vec<String>)
         rides: Vec::new(),
         faces: face::Faces::default(),
         played: Vec::new(),
+        stances: Vec::new(),
         loose: loose::Loose::default(),
     };
     plan.add_rides(glb, script, zup, &mut warnings)?;
@@ -2968,8 +2972,11 @@ impl Plan {
         // A skeleton's stand-in is not in the file; its bones are, moving when its body does.
         let real = glb.json["nodes"].as_array().map_or(0, Vec::len);
         let own = self.tracks.iter().filter(|(i, _)| *i < real);
+        let played: Vec<usize> = self.borrowed().map(|b| b.0).collect();
+        let own = own.filter(|(i, _)| !played.contains(i));
         let own = own.map(|(i, tr)| (*i, self.keep_up(*i, self.sample_times(tr)), true));
-        let bones = self.links.iter().map(|l| {
+        let links = self.links.iter().filter(|l| !played.contains(&l.bone));
+        let bones = links.map(|l| {
             let all = self.tracks.iter();
             let body = all.clone().find(|(i, _)| *i == l.body);
             let any = body.or_else(|| all.clone().find(|(i, _)| *i == l.part));
