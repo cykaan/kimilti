@@ -4145,7 +4145,12 @@ fn rides_gets_on_and_off_and_falls() {
             "bin" => {
                 assert!(!seated(0) && seated(n * 27 / 60) && !seated(n));
                 // Down on the ground where it stands, as high as it was.
-                assert!((mid(n, "govde")[1] - mid(0, "govde")[1]).abs() < 0.02);
+                assert!(
+                    (mid(n, "govde")[1] - mid(0, "govde")[1]).abs() < 0.02,
+                    "{:?} {:?}",
+                    mid(n, "govde"),
+                    mid(0, "govde")
+                );
                 assert!(sits(n)[2] < -0.8);
             }
             "git" => {
@@ -7385,4 +7390,67 @@ fn the_driver_shakes_the_reins_to_go_pulls_them_to_stop_and_two_horses_draw_toge
         glb(&format!("koşum araba -> at_govde at2_govde\ngovde: bin araba, içinde\ngovde: dizgin-salla, 0..1\ngovde: dizgin-çek, 3..4.5{go}")),
         glb(&format!("hitch araba -> at_govde, at2_govde\ngovde: get-on araba, inside\ngovde: shake-reins, 0..1\ngovde: pull-reins, 3..4.5{go}"))
     );
+}
+
+#[test]
+fn wolves_draw_a_sled_its_driver_standing_on_the_back() {
+    let scene = include_bytes!("../examples/kizak.glb");
+    let script = include_str!("../examples/kizak.kimilti");
+    let script = script.split("--- hareket ---").nth(1).unwrap();
+    let n = 60;
+    let all = clips(scene, script, n);
+    let k = |p: &str| all[0].2.iter().position(|x| x == p).unwrap();
+    let clip = |name: &str| &all.iter().find(|c| c.0 == name).unwrap().3;
+    let at = |name: &str, long: f64, t: f64| &clip(name)[(t / long * n as f64).round() as usize];
+    let hips = |m: &[M4]| m_point(&m[k("govde")], [-2.5, 0.87, -0.7]);
+    let foot = |m: &[M4]| m_point(&m[k("sol_baldir")], [-2.5, 0.0, -0.82]);
+    let hand = |m: &[M4]| m_point(&m[k("sag_on_kol")], [-2.5, 0.88, -0.42]);
+    let bar = |m: &[M4]| m_point(&m[k("kizak")], [-2.02, 0.97, 0.0]);
+    for t in [2.2, 3.5, 5.0] {
+        let m = at("bin_ve_kos", 5.0, t);
+        // Upright on the back of it, a foot on each runner, the hands on the handlebar.
+        let (h, f, b) = (hips(m), foot(m), bar(m));
+        assert!(
+            (h[1] - 0.95).abs() < 0.05 && (f[1] - 0.08).abs() < 0.04,
+            "{h:?} {f:?}"
+        );
+        assert!((f[2].abs() - 0.3).abs() < 0.05, "{f:?}");
+        assert!(
+            len(sub(hand(m), add(b, [0.0, 0.0, 0.2]))) < 0.2,
+            "{:?} {b:?}",
+            hand(m)
+        );
+        assert!((b[0] - h[0] - 0.38).abs() < 0.1, "{h:?} {b:?}");
+    }
+    // Got down while it goes, it stays there as the sled goes on.
+    let (a, b) = (hips(at("in", 3.0, 2.2)), hips(at("in", 3.0, 3.0)));
+    assert!(len(sub(a, b)) < 1e-6, "{a:?} {b:?}");
+    assert!(bar(at("in", 3.0, 3.0))[0] - b[0] > 1.5, "{b:?}");
+    let src = |words: &str| {
+        let head: Vec<&str> = script
+            .lines()
+            .filter(|l| l.starts_with("figür") || l.starts_with("koşum"))
+            .collect();
+        format!("{}\nklip a\n{words}", head.join("\n"))
+    };
+    let glb = |words: &str| {
+        animate(scene, &src(words), &Options::default())
+            .unwrap()
+            .glb
+    };
+    assert_eq!(
+        glb("govde: bin kizak, koltuk=ayakta, 0..2\nk_govde: koş (4,0,0), 2..4\nk2_govde: koş (4,0,0), 2..4"),
+        glb("govde: get-on kizak, seat=standing, 0..2\nk_govde: run (4,0,0), 2..4\nk2_govde: run (4,0,0), 2..4")
+    );
+    // Standing is for what an animal draws, not for a car.
+    let free = format!(
+        "{}\nklip a\ngovde: bin kizak, koltuk=ayakta, 0..2",
+        script
+            .lines()
+            .filter(|l| l.starts_with("figür"))
+            .collect::<Vec<_>>()
+            .join("\n")
+    );
+    let wrong = animate(scene, &free, &Options::default()).err().unwrap();
+    assert!(wrong.contains("ayakta"), "{wrong}");
 }

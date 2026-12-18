@@ -1780,7 +1780,8 @@ fn act_option(kind: &mut Kind, key: &str, val: Option<&str>) -> Result<bool, Str
                 "yolcu" | "on-yolcu" | "passenger" => 1,
                 "arka" | "arka-sol" | "back" | "back-left" => 2,
                 "arka-sag" | "back-right" => 3,
-                _ => return Err(format!("koltuk/seat is sürücü, yolcu, arka-sol or arka-sağ (driver, passenger, back-left, back-right); got '{v}'")),
+                "ayakta" | "standing" => STANDS,
+                _ => return Err(format!("koltuk/seat is sürücü, yolcu, arka-sol, arka-sağ or ayakta (driver, passenger, back-left, back-right, standing); got '{v}'")),
             });
         }
         ("asili" | "hanging", None) if verb == "cik" => a.hung = true,
@@ -2567,6 +2568,9 @@ fn usual_answer(verb: &str) -> &'static str {
         _ => "sarsil",
     }
 }
+
+/// The place at the back of a sled or cart where its driver stands (`koltuk=ayakta`).
+pub const STANDS: usize = 4;
 
 /// How fast someone is dragged along the ground, in metres a second.
 const DRAGS: f64 = 0.55;
