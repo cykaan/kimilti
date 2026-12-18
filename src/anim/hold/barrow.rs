@@ -321,12 +321,12 @@ impl Plan {
         }
         let ground = |t: f64| self.ground_frame(b.body, t, (b.hips, b.front));
         match b.put {
-            Some((down, let_go)) if t >= down => {
-                let at = m_mul(&ground(down), &b.carry);
-                let moved = m_mul(&ground(down), &m_inverse(&ground(b.ready)).unwrap_or(M_ID));
+            Some((from, to)) if t >= from => {
+                let at = m_mul(&ground(from), &b.carry);
+                let moved = m_mul(&ground(from), &m_inverse(&ground(b.ready)).unwrap_or(M_ID));
                 let pivot = m_point(&moved, add(b.pivot, b.shift));
                 let axis = norm(m_dir(&moved, b.axis));
-                let x = smooth(t, down, let_go);
+                let x = smooth(t, from, to);
                 Some(tipped(&at, pivot, axis, -b.tip * x))
             }
             _ => Some(m_mul(&ground(t), &b.carry)),

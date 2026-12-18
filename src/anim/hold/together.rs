@@ -238,12 +238,12 @@ impl Plan {
             return None;
         }
         match g.put {
-            Some((down, done)) if t >= down => {
-                let up = self.together_up(g, down);
+            Some((from, to)) if t >= from => {
+                let up = self.together_up(g, from);
                 // Down level again as high as it was.
                 let lift = m_point(&up, g.mid)[1] - m_point(&g.from, g.mid)[1];
                 let low = m_mul(&m_trs([0.0, -lift, 0.0], QI, [1.0; 3]), &up);
-                Some(mix(&up, &low, smooth(t, down, done), g.mid))
+                Some(mix(&up, &low, smooth(t, from, to), g.mid))
             }
             _ => {
                 let up = self.together_up(g, t);

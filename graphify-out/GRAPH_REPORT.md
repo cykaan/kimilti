@@ -7,12 +7,12 @@
 - WARNING: 137 of 299 files seen (46%) have no supported extractor and are missing from this graph entirely. It may look complete while representing only part of the codebase.
 
 ## Summary
-- 1871 nodes · 7305 edges · 92 communities (79 shown, 13 thin omitted)
-- Extraction: 76% EXTRACTED · 24% INFERRED · 0% AMBIGUOUS · INFERRED: 1761 edges (avg confidence: 0.74)
+- 1871 nodes · 7304 edges · 92 communities (79 shown, 13 thin omitted)
+- Extraction: 76% EXTRACTED · 24% INFERRED · 0% AMBIGUOUS · INFERRED: 1760 edges (avg confidence: 0.75)
 - Token cost: 0 input · 0 output
 
 ## Graph Freshness
-- Built from commit: `ca5773ea`
+- Built from commit: `ff98d404`
 - Run `git rev-parse HEAD` and compare to check if the graph is stale.
 - Run `graphify update .` after code changes (no API cost).
 
@@ -122,31 +122,31 @@
 ## Surprising Connections (you probably didn't know these)
 - `kımıltı — rehber / full guide` --references--> `kick()`  [INFERRED]
   docs/REHBER.md → tools/make_songs.py
-- `SOLE` --references--> `V3`  [INFERRED]
-  tests/anim.rs → src/math.rs
 - `HOOF` --references--> `V3`  [INFERRED]
   tests/anim.rs → src/math.rs
 - `MID` --references--> `V3`  [INFERRED]
   tests/anim.rs → src/math.rs
-- `figure_line_names_the_parts_once()` --calls--> `plan()`  [INFERRED]
-  tests/anim.rs → src/anim.rs
+- `SOLE` --references--> `V3`  [INFERRED]
+  tests/anim.rs → src/math.rs
+- `Played` --references--> `M4`  [INFERRED]
+  tests/anim.rs → src/math.rs
 
 ## Import Cycles
 - 1-file cycle: `src/anim/loose.rs -> src/anim/loose.rs`
-- 2-file cycle: `src/anim.rs -> src/beast.rs -> src/anim.rs`
-- 2-file cycle: `src/anim.rs -> src/climb.rs -> src/anim.rs`
-- 2-file cycle: `src/act.rs -> src/anim.rs -> src/act.rs`
-- 2-file cycle: `src/act.rs -> src/act/cover.rs -> src/act.rs`
-- 2-file cycle: `src/act.rs -> src/ride.rs -> src/act.rs`
 - 2-file cycle: `src/anim/hold.rs -> src/anim/hold/barrow.rs -> src/anim/hold.rs`
-- 2-file cycle: `src/anim/hold.rs -> src/anim/hold/bow.rs -> src/anim/hold.rs`
-- 2-file cycle: `src/anim/hold.rs -> src/anim/hold/meet.rs -> src/anim/hold.rs`
-- 2-file cycle: `src/anim/hold.rs -> src/anim/hold/paddle.rs -> src/anim/hold.rs`
+- 2-file cycle: `src/anim/hold.rs -> src/anim/hold/together.rs -> src/anim/hold.rs`
 - 2-file cycle: `src/anim/hold.rs -> src/anim/hold/pour.rs -> src/anim/hold.rs`
 - 2-file cycle: `src/anim/hold.rs -> src/anim/hold/ride.rs -> src/anim/hold.rs`
+- 2-file cycle: `src/anim/hold.rs -> src/anim/hold/bow.rs -> src/anim/hold.rs`
+- 2-file cycle: `src/anim/hold.rs -> src/anim/hold/paddle.rs -> src/anim/hold.rs`
 - 2-file cycle: `src/anim/hold.rs -> src/anim/hold/swing.rs -> src/anim/hold.rs`
-- 2-file cycle: `src/anim/hold.rs -> src/anim/hold/together.rs -> src/anim/hold.rs`
+- 2-file cycle: `src/anim/hold.rs -> src/anim/hold/meet.rs -> src/anim/hold.rs`
+- 2-file cycle: `src/anim.rs -> src/beast.rs -> src/anim.rs`
+- 2-file cycle: `src/anim.rs -> src/climb.rs -> src/anim.rs`
 - 2-file cycle: `src/anim/stance.rs -> src/anim/stance/clear.rs -> src/anim/stance.rs`
+- 2-file cycle: `src/act.rs -> src/act/cover.rs -> src/act.rs`
+- 2-file cycle: `src/act.rs -> src/ride.rs -> src/act.rs`
+- 2-file cycle: `src/act.rs -> src/anim.rs -> src/act.rs`
 - 3-file cycle: `src/act.rs -> src/anim.rs -> src/beast.rs -> src/act.rs`
 - 3-file cycle: `src/anim.rs -> src/beast.rs -> src/climb.rs -> src/anim.rs`
 - 4-file cycle: `src/anim.rs -> src/glb.rs -> src/image.rs -> src/lib.rs -> src/anim.rs`
@@ -472,7 +472,7 @@ Cohesion: 0.50
 Nodes (5): as_beast(), Beast, BeastDoing, Act, Go
 
 ## Knowledge Gaps
-- **128 isolated node(s):** `Beast`, `Node`, `Take`, `Put`, `Throw` (+123 more)
+- **128 isolated node(s):** `Around`, `Node`, `Plan`, `Clamp`, `Mirror` (+123 more)
   These have ≤1 connection - possible missing edges or undocumented components. (Counts symbols only; 389 node(s) total have ≤1 connection when file, concept and rationale nodes are included.)
 - **13 thin communities (<3 nodes) omitted from report** — run `graphify query` to explore isolated nodes.
 
@@ -480,15 +480,15 @@ Nodes (5): as_beast(), Beast, BeastDoing, Act, Go
 _Questions this graph is uniquely positioned to answer:_
 
 - **Why does `V3` connect `V3` to `hold.rs`, `anim/face.rs`, `render.rs`, `src/beat.rs`, `Ride`, `m_dir`, `src/beast.rs`, `parse_with`, `cubes`, `src/anim.rs`, `.fits`, `src/face.rs`, `Glb`, `.crouched`, `.add_ride`, `Limbs`, `sub`, `act.rs`, `between.rs`, `Kind`, `rig.rs`, `around.rs`, `.at`, `glb.rs`, `Hold`, `borrow.rs`, `parse`, `build.rs`, `bow.rs`, `Curve`, `Going`, `Pivot`, `animate`, `Paddle`, `Seg`, `Tempo`, `.strike`, `stance.rs`, `FaceNode`, `Gait`, `Node`, `Scene<'_>`, `.add_faces`, `tests/anim.rs`, `Performer`, `gear.rs`, `Way`, `Plan`, `Meet`, `BeastDoing`, `strike.rs`?**
-  _High betweenness centrality (0.238) - this node is a cross-community bridge._
+  _High betweenness centrality (0.208) - this node is a cross-community bridge._
 - **Are the 243 inferred relationships involving `V3` (e.g. with `Arm` and `Aside`) actually correct?**
   _`V3` has 243 INFERRED edges - model-reasoned connections that need verification._
-- **What connects `Beast`, `Node`, `Take` to the rest of the system?**
+- **What connects `Around`, `Node`, `Plan` to the rest of the system?**
   _128 weakly-connected nodes found - possible documentation gaps or missing edges._
 - **Should `anim/face.rs` be split into smaller, more focused modules?**
   _Cohesion score 0.12105263157894737 - nodes in this community are weakly interconnected._
 - **Why does `Glb` connect `Glb` to `render.rs`, `unpack.rs`, `src/beat.rs`, `m_dir`, `cubes`, `src/anim.rs`, `.fits`, `.add_ride`, `Limbs`, `sub`, `between.rs`, `rig.rs`, `around.rs`, `fbx.rs`, `glb.rs`, `borrow.rs`, `.add_faces`, `.strike`, `stance.rs`, `Node`, `Scene<'_>`, `.add_faces`, `.bake`, `gear.rs`, `V3`?**
-  _High betweenness centrality (0.103) - this node is a cross-community bridge._
+  _High betweenness centrality (0.085) - this node is a cross-community bridge._
 - **Are the 44 inferred relationships involving `sub()` (e.g. with `.crouched()` and `.reaches()`) actually correct?**
   _`sub()` has 44 INFERRED edges - model-reasoned connections that need verification._
 - **Should `render.rs` be split into smaller, more focused modules?**
