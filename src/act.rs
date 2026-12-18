@@ -4087,6 +4087,764 @@ pub const ACTIONS: &[Action] = &[
         ],
         ..STILL
     },
+    Action {
+        // One leg hurts: quickly off it again, a hand on the thigh.
+        names: &["topalla", "limp"],
+        seconds: 1.25,
+        loops: true,
+        steps: Some(Steps {
+            way: Way::Ahead,
+            stride: 0.62,
+        }),
+        keys: &[
+            (
+                0.0,
+                &[
+                    (DROP, 0.05),
+                    (LEAN, 17.0),
+                    (ROLL, 9.0),
+                    (NOD, -9.0),
+                    (TURN, 8.0),
+                    (r(SWING), 24.0),
+                    (r(SIDE), 4.0),
+                    (r(ELBOW), 14.0),
+                    (l(SWING), 16.0),
+                    (l(SIDE), 26.0),
+                    (l(ELBOW), 34.0),
+                ],
+            ),
+            (
+                0.22,
+                &[
+                    (DROP, 0.1),
+                    (LEAN, 21.0),
+                    (ROLL, 2.0),
+                    (NOD, -6.0),
+                    (l(SWING), 4.0),
+                    (l(SIDE), 18.0),
+                ],
+            ),
+            (
+                0.55,
+                &[
+                    (DROP, 0.02),
+                    (LEAN, 13.0),
+                    (ROLL, -5.0),
+                    (NOD, -8.0),
+                    (TURN, 4.0),
+                    (r(SWING), 20.0),
+                    (r(ELBOW), 16.0),
+                    (l(SWING), -8.0),
+                    (l(SIDE), 16.0),
+                    (l(ELBOW), 26.0),
+                ],
+            ),
+            (1.0, &[]),
+        ],
+        ..STILL
+    },
+    Action {
+        // Bent over, its arms round its belly.
+        names: &["topalla", "topalla-karin"],
+        seconds: 1.5,
+        loops: true,
+        steps: Some(Steps {
+            way: Way::Ahead,
+            stride: 0.5,
+        }),
+        keys: &[
+            (
+                0.0,
+                &[
+                    (DROP, 0.08),
+                    (LEAN, 27.0),
+                    (ROLL, 5.0),
+                    (NOD, -10.0),
+                    (TURN, 5.0),
+                    (r(SWING), 12.0),
+                    (r(OUT), -64.0),
+                    (r(ELBOW), 92.0),
+                    (l(SWING), 6.0),
+                    (l(OUT), -60.0),
+                    (l(ELBOW), 84.0),
+                ],
+            ),
+            (
+                0.5,
+                &[(DROP, 0.11), (LEAN, 31.0), (ROLL, -5.0), (TURN, -5.0)],
+            ),
+            (1.0, &[]),
+        ],
+        ..STILL
+    },
+    Action {
+        // Holds one arm with the other.
+        names: &["topalla", "topalla-kol"],
+        seconds: 1.35,
+        loops: true,
+        steps: Some(Steps {
+            way: Way::Ahead,
+            stride: 0.6,
+        }),
+        keys: &[
+            (
+                0.0,
+                &[
+                    (DROP, 0.04),
+                    (LEAN, 14.0),
+                    (ROLL, 4.0),
+                    (NOD, -4.0),
+                    (TURN, 6.0),
+                    (r(SWING), 14.0),
+                    (r(SIDE), 0.0),
+                    (r(OUT), -28.0),
+                    (r(ELBOW), 88.0),
+                    (l(SWING), 34.0),
+                    (l(OUT), -46.0),
+                    (l(ELBOW), 78.0),
+                ],
+            ),
+            (
+                0.5,
+                &[(DROP, 0.06), (LEAN, 17.0), (ROLL, -2.0), (TURN, 0.0)],
+            ),
+            (1.0, &[]),
+        ],
+        ..STILL
+    },
+    Action {
+        // Stands bent over with its arms round its belly, breathing hard.
+        names: &["yarali", "wounded", "hurt"],
+        seconds: 2.4,
+        loops: true,
+        keys: &[
+            (
+                0.0,
+                &[
+                    (DROP, 0.1),
+                    (LEAN, 28.0),
+                    (NOD, -4.0),
+                    (ROLL, 3.0),
+                    (TURN, 4.0),
+                    (r(SWING), 12.0),
+                    (r(OUT), -64.0),
+                    (r(ELBOW), 92.0),
+                    (l(SWING), 6.0),
+                    (l(OUT), -60.0),
+                    (l(ELBOW), 84.0),
+                ],
+            ),
+            (
+                0.45,
+                &[
+                    (DROP, 0.13),
+                    (LEAN, 33.0),
+                    (NOD, 3.0),
+                    (r(SWING), 9.0),
+                    (l(SWING), 3.0),
+                ],
+            ),
+            (1.0, &[]),
+        ],
+        ..STILL
+    },
+    Action {
+        // The weight on one leg, a hand on the other.
+        names: &["yarali", "yarali-bacak"],
+        seconds: 2.4,
+        loops: true,
+        keys: &[
+            (
+                0.0,
+                &[
+                    (DROP, 0.07),
+                    (LEAN, 22.0),
+                    (NOD, -6.0),
+                    (ROLL, -7.0),
+                    (ASIDE, -0.07),
+                    (R_OUT, 0.03),
+                    (R_FOOT, 0.1),
+                    (r(SWING), 24.0),
+                    (r(SIDE), 3.0),
+                    (r(ELBOW), 14.0),
+                    (l(SWING), 8.0),
+                    (l(SIDE), 18.0),
+                    (l(ELBOW), 24.0),
+                ],
+            ),
+            (
+                0.45,
+                &[(DROP, 0.09), (LEAN, 26.0), (NOD, 0.0), (l(SIDE), 21.0)],
+            ),
+            (1.0, &[]),
+        ],
+        ..STILL
+    },
+    Action {
+        // Holds one arm with the other.
+        names: &["yarali", "yarali-kol"],
+        seconds: 2.4,
+        loops: true,
+        keys: &[
+            (
+                0.0,
+                &[
+                    (DROP, 0.03),
+                    (LEAN, 11.0),
+                    (NOD, 4.0),
+                    (TURN, 6.0),
+                    (r(SWING), 14.0),
+                    (r(SIDE), 0.0),
+                    (r(OUT), -28.0),
+                    (r(ELBOW), 88.0),
+                    (l(SWING), 34.0),
+                    (l(OUT), -46.0),
+                    (l(ELBOW), 78.0),
+                ],
+            ),
+            (0.45, &[(DROP, 0.05), (LEAN, 15.0), (NOD, 9.0)]),
+            (1.0, &[]),
+        ],
+        ..STILL
+    },
+    Action {
+        // Winds a bandage round its other arm, with the upper body only.
+        names: &["sar", "bandage", "wrap"],
+        seconds: 3.2,
+        keys: &[
+            (
+                0.14,
+                &[
+                    (LEAN, 8.0),
+                    (NOD, 16.0),
+                    (TURN, 6.0),
+                    (l(SWING), 42.0),
+                    (l(OUT), -34.0),
+                    (l(ELBOW), 72.0),
+                    (r(SWING), 30.0),
+                    (r(OUT), -30.0),
+                    (r(ELBOW), 78.0),
+                ],
+            ),
+            (0.2, &[(r(SWING), 50.0), (r(OUT), -40.0), (r(ELBOW), 88.0)]),
+            (
+                0.275,
+                &[(r(SWING), 24.0), (r(OUT), -24.0), (r(ELBOW), 62.0)],
+            ),
+            (0.35, &[(r(SWING), 50.0), (r(OUT), -40.0), (r(ELBOW), 88.0)]),
+            (
+                0.425,
+                &[(r(SWING), 24.0), (r(OUT), -24.0), (r(ELBOW), 62.0)],
+            ),
+            (0.5, &[(r(SWING), 50.0), (r(OUT), -40.0), (r(ELBOW), 88.0)]),
+            (
+                0.575,
+                &[(r(SWING), 24.0), (r(OUT), -24.0), (r(ELBOW), 62.0)],
+            ),
+            (0.65, &[(r(SWING), 50.0), (r(OUT), -40.0), (r(ELBOW), 88.0)]),
+            (
+                0.725,
+                &[(r(SWING), 24.0), (r(OUT), -24.0), (r(ELBOW), 62.0)],
+            ),
+            (0.8, &[(r(SWING), 50.0), (r(OUT), -40.0), (r(ELBOW), 88.0)]),
+            (0.88, &[(r(SWING), 40.0), (r(ELBOW), 95.0)]),
+            (1.0, &[]),
+        ],
+        ..STILL
+    },
+    Action {
+        // Down on one knee, round the leg that is up.
+        names: &["sar", "sar-bacak"],
+        seconds: 3.6,
+        keys: &[
+            (
+                0.2,
+                &[
+                    (DROP, 0.56),
+                    (FWD, -0.08),
+                    (LEAN, 26.0),
+                    (NOD, 10.0),
+                    (R_FOOT, 0.24),
+                    (L_FOOT, -0.34),
+                    (r(SWING), 34.0),
+                    (r(OUT), -8.0),
+                    (r(ELBOW), 52.0),
+                    (l(SWING), 44.0),
+                    (l(OUT), -30.0),
+                    (l(ELBOW), 38.0),
+                ],
+            ),
+            (
+                0.26,
+                &[
+                    (r(SWING), 52.0),
+                    (r(ELBOW), 40.0),
+                    (l(SWING), 30.0),
+                    (l(ELBOW), 62.0),
+                ],
+            ),
+            (
+                0.325,
+                &[
+                    (r(SWING), 30.0),
+                    (r(ELBOW), 66.0),
+                    (l(SWING), 50.0),
+                    (l(ELBOW), 34.0),
+                ],
+            ),
+            (
+                0.39,
+                &[
+                    (r(SWING), 52.0),
+                    (r(ELBOW), 40.0),
+                    (l(SWING), 30.0),
+                    (l(ELBOW), 62.0),
+                ],
+            ),
+            (
+                0.455,
+                &[
+                    (r(SWING), 30.0),
+                    (r(ELBOW), 66.0),
+                    (l(SWING), 50.0),
+                    (l(ELBOW), 34.0),
+                ],
+            ),
+            (
+                0.52,
+                &[
+                    (r(SWING), 52.0),
+                    (r(ELBOW), 40.0),
+                    (l(SWING), 30.0),
+                    (l(ELBOW), 62.0),
+                ],
+            ),
+            (
+                0.585,
+                &[
+                    (r(SWING), 30.0),
+                    (r(ELBOW), 66.0),
+                    (l(SWING), 50.0),
+                    (l(ELBOW), 34.0),
+                ],
+            ),
+            (
+                0.65,
+                &[
+                    (r(SWING), 52.0),
+                    (r(ELBOW), 40.0),
+                    (l(SWING), 30.0),
+                    (l(ELBOW), 62.0),
+                ],
+            ),
+            (
+                0.715,
+                &[
+                    (r(SWING), 30.0),
+                    (r(ELBOW), 66.0),
+                    (l(SWING), 50.0),
+                    (l(ELBOW), 34.0),
+                ],
+            ),
+            (
+                0.78,
+                &[
+                    (r(SWING), 52.0),
+                    (r(ELBOW), 40.0),
+                    (l(SWING), 30.0),
+                    (l(ELBOW), 62.0),
+                ],
+            ),
+            (0.84, &[]),
+            (1.0, &[]),
+        ],
+        ..STILL
+    },
+    Action {
+        // Round its own waist, with the upper body only.
+        names: &["sar", "sar-karin"],
+        seconds: 3.2,
+        keys: &[
+            (
+                0.14,
+                &[
+                    (LEAN, 10.0),
+                    (NOD, 18.0),
+                    (r(SWING), 12.0),
+                    (r(OUT), -64.0),
+                    (r(ELBOW), 92.0),
+                    (l(SWING), -10.0),
+                    (l(OUT), -60.0),
+                    (l(ELBOW), 84.0),
+                ],
+            ),
+            (
+                0.2,
+                &[
+                    (TURN, -9.0),
+                    (r(SWING), 12.0),
+                    (r(OUT), -62.0),
+                    (r(ELBOW), 90.0),
+                    (l(SWING), -10.0),
+                    (l(OUT), -24.0),
+                    (l(ELBOW), 80.0),
+                ],
+            ),
+            (
+                0.3,
+                &[
+                    (TURN, 9.0),
+                    (r(SWING), -10.0),
+                    (r(OUT), -24.0),
+                    (r(ELBOW), 80.0),
+                    (l(SWING), 12.0),
+                    (l(OUT), -62.0),
+                    (l(ELBOW), 90.0),
+                ],
+            ),
+            (
+                0.4,
+                &[
+                    (TURN, -9.0),
+                    (r(SWING), 12.0),
+                    (r(OUT), -62.0),
+                    (r(ELBOW), 90.0),
+                    (l(SWING), -10.0),
+                    (l(OUT), -24.0),
+                    (l(ELBOW), 80.0),
+                ],
+            ),
+            (
+                0.5,
+                &[
+                    (TURN, 9.0),
+                    (r(SWING), -10.0),
+                    (r(OUT), -24.0),
+                    (r(ELBOW), 80.0),
+                    (l(SWING), 12.0),
+                    (l(OUT), -62.0),
+                    (l(ELBOW), 90.0),
+                ],
+            ),
+            (
+                0.6,
+                &[
+                    (TURN, -9.0),
+                    (r(SWING), 12.0),
+                    (r(OUT), -62.0),
+                    (r(ELBOW), 90.0),
+                    (l(SWING), -10.0),
+                    (l(OUT), -24.0),
+                    (l(ELBOW), 80.0),
+                ],
+            ),
+            (
+                0.7,
+                &[
+                    (TURN, 9.0),
+                    (r(SWING), -10.0),
+                    (r(OUT), -24.0),
+                    (r(ELBOW), 80.0),
+                    (l(SWING), 12.0),
+                    (l(OUT), -62.0),
+                    (l(ELBOW), 90.0),
+                ],
+            ),
+            (
+                0.8,
+                &[
+                    (TURN, -9.0),
+                    (r(SWING), 12.0),
+                    (r(OUT), -62.0),
+                    (r(ELBOW), 90.0),
+                    (l(SWING), -10.0),
+                    (l(OUT), -24.0),
+                    (l(ELBOW), 80.0),
+                ],
+            ),
+            (
+                0.88,
+                &[
+                    (r(SWING), 12.0),
+                    (r(OUT), -64.0),
+                    (r(ELBOW), 92.0),
+                    (l(SWING), -10.0),
+                    (l(OUT), -60.0),
+                    (l(ELBOW), 84.0),
+                ],
+            ),
+            (1.0, &[]),
+        ],
+        ..STILL
+    },
+    Action {
+        // Kneels beside someone who lies there and dresses the wound.
+        names: &["sar", "sar-baska"],
+        seconds: 4.0,
+        keys: &[
+            (
+                0.18,
+                &[
+                    (DROP, 0.66),
+                    (FWD, -0.06),
+                    (LEAN, 40.0),
+                    (NOD, 6.0),
+                    (L_FOOT, 0.22),
+                    (R_FOOT, -0.34),
+                    (r(SWING), 52.0),
+                    (r(ELBOW), 30.0),
+                    (l(SWING), 52.0),
+                    (l(ELBOW), 30.0),
+                ],
+            ),
+            (0.5, &[(LEAN, 44.0)]),
+            (0.84, &[(LEAN, 40.0)]),
+            (1.0, &[]),
+        ],
+        ..STILL
+    },
+    Action {
+        // Drags someone who lies there, backwards; told as three moves (`lang::drag_along`).
+        names: &["surukle", "drag"],
+        seconds: 1.3,
+        loops: true,
+        steps: Some(Steps {
+            way: Way::Back,
+            stride: 0.5,
+        }),
+        keys: &[
+            (
+                0.0,
+                &[
+                    (DROP, 0.34),
+                    (LEAN, 43.0),
+                    (NOD, -14.0),
+                    (r(SWING), 40.0),
+                    (r(ELBOW), 20.0),
+                    (l(SWING), 40.0),
+                    (l(ELBOW), 20.0),
+                ],
+            ),
+            (0.25, &[(DROP, 0.38), (LEAN, 39.0), (ROLL, 3.0)]),
+            (0.5, &[(DROP, 0.34), (LEAN, 43.0), (ROLL, 0.0)]),
+            (0.75, &[(DROP, 0.38), (LEAN, 39.0), (ROLL, -3.0)]),
+            (1.0, &[(DROP, 0.34), (LEAN, 43.0), (ROLL, 0.0)]),
+        ],
+        ..STILL
+    },
+    Action {
+        // Bends down and takes hold.
+        names: &["surukle", "surukle-tut"],
+        seconds: 1.1,
+        keys: &[
+            (
+                0.5,
+                &[
+                    (DROP, 0.43),
+                    (LEAN, 57.0),
+                    (NOD, -22.0),
+                    (r(SWING), 46.0),
+                    (r(ELBOW), 14.0),
+                    (l(SWING), 46.0),
+                    (l(ELBOW), 14.0),
+                ],
+            ),
+            (0.62, &[]),
+            (
+                1.0,
+                &[
+                    (DROP, 0.366),
+                    (LEAN, 43.0),
+                    (NOD, -14.0),
+                    (r(SWING), 40.0),
+                    (r(ELBOW), 20.0),
+                    (l(SWING), 40.0),
+                    (l(ELBOW), 20.0),
+                ],
+            ),
+        ],
+        ..STILL
+    },
+    Action {
+        // Lets go and comes up.
+        names: &["surukle", "surukle-birak"],
+        seconds: 1.0,
+        keys: &[
+            (
+                0.0,
+                &[
+                    (DROP, 0.366),
+                    (LEAN, 43.0),
+                    (NOD, -14.0),
+                    (r(SWING), 40.0),
+                    (r(ELBOW), 20.0),
+                    (l(SWING), 40.0),
+                    (l(ELBOW), 20.0),
+                ],
+            ),
+            (
+                0.4,
+                &[
+                    (DROP, 0.43),
+                    (LEAN, 57.0),
+                    (NOD, -22.0),
+                    (r(SWING), 46.0),
+                    (r(ELBOW), 14.0),
+                    (l(SWING), 46.0),
+                    (l(ELBOW), 14.0),
+                ],
+            ),
+            (0.5, &[]),
+            (1.0, &[]),
+        ],
+        ..STILL
+    },
+    Action {
+        // Is dragged by someone, its heels on the ground.
+        names: &["suruklen", "dragged"],
+        seconds: 1.3,
+        loops: true,
+        steps: Some(Steps {
+            way: Way::Back,
+            stride: 0.5,
+        }),
+        keys: &[
+            (
+                0.0,
+                &[
+                    (DROP, 0.5),
+                    (FWD, -0.45),
+                    (LEAN, -90.0),
+                    (NOD, 0.0),
+                    (LOOSE, 1.0),
+                    (TUCK, 0.0),
+                    (TURN, 14.0),
+                    (r(SWING), 0.0),
+                    (r(SIDE), 60.0),
+                    (r(ELBOW), 10.0),
+                    (l(SWING), 0.0),
+                    (l(SIDE), 50.0),
+                    (l(ELBOW), 15.0),
+                    (LEAN, -52.0),
+                    (NOD, -24.0),
+                    (TURN, 0.0),
+                    (BACK, -38.0),
+                    (r(SWING), 24.0),
+                    (r(SIDE), 14.0),
+                    (r(OUT), -20.0),
+                    (r(ELBOW), 38.0),
+                    (l(SWING), 28.0),
+                    (l(SIDE), 14.0),
+                    (l(OUT), -20.0),
+                    (l(ELBOW), 34.0),
+                ],
+            ),
+            (0.25, &[(ROLL, 3.0), (NOD, -30.0)]),
+            (0.75, &[(ROLL, -3.0), (NOD, -24.0)]),
+            (1.0, &[(ROLL, 0.0)]),
+        ],
+        ..STILL
+    },
+    Action {
+        // Taken hold of where it lies.
+        names: &["suruklen", "suruklen-tut"],
+        seconds: 1.1,
+        keys: &[
+            (
+                0.0,
+                &[
+                    (DROP, 0.5),
+                    (FWD, -0.45),
+                    (LEAN, -90.0),
+                    (NOD, 0.0),
+                    (LOOSE, 1.0),
+                    (TUCK, 0.0),
+                    (TURN, 14.0),
+                    (r(SWING), 0.0),
+                    (r(SIDE), 60.0),
+                    (r(ELBOW), 10.0),
+                    (l(SWING), 0.0),
+                    (l(SIDE), 50.0),
+                    (l(ELBOW), 15.0),
+                ],
+            ),
+            (0.55, &[]),
+            (
+                1.0,
+                &[
+                    (LEAN, -52.0),
+                    (NOD, -24.0),
+                    (TURN, 0.0),
+                    (BACK, -38.0),
+                    (r(SWING), 24.0),
+                    (r(SIDE), 14.0),
+                    (r(OUT), -20.0),
+                    (r(ELBOW), 38.0),
+                    (l(SWING), 28.0),
+                    (l(SIDE), 14.0),
+                    (l(OUT), -20.0),
+                    (l(ELBOW), 34.0),
+                ],
+            ),
+        ],
+        ..STILL
+    },
+    Action {
+        // Laid down again.
+        names: &["ol", "ol-birak"],
+        seconds: 1.0,
+        keys: &[
+            (
+                0.0,
+                &[
+                    (DROP, 0.5),
+                    (FWD, -0.45),
+                    (LEAN, -90.0),
+                    (NOD, 0.0),
+                    (LOOSE, 1.0),
+                    (TUCK, 0.0),
+                    (TURN, 14.0),
+                    (r(SWING), 0.0),
+                    (r(SIDE), 60.0),
+                    (r(ELBOW), 10.0),
+                    (l(SWING), 0.0),
+                    (l(SIDE), 50.0),
+                    (l(ELBOW), 15.0),
+                    (LEAN, -52.0),
+                    (NOD, -24.0),
+                    (TURN, 0.0),
+                    (BACK, -38.0),
+                    (r(SWING), 24.0),
+                    (r(SIDE), 14.0),
+                    (r(OUT), -20.0),
+                    (r(ELBOW), 38.0),
+                    (l(SWING), 28.0),
+                    (l(SIDE), 14.0),
+                    (l(OUT), -20.0),
+                    (l(ELBOW), 34.0),
+                ],
+            ),
+            (
+                0.42,
+                &[
+                    (LEAN, -90.0),
+                    (NOD, 0.0),
+                    (TURN, 14.0),
+                    (BACK, 0.0),
+                    (r(SWING), 0.0),
+                    (r(SIDE), 60.0),
+                    (r(OUT), 0.0),
+                    (r(ELBOW), 10.0),
+                    (l(SWING), 0.0),
+                    (l(SIDE), 50.0),
+                    (l(OUT), 0.0),
+                    (l(ELBOW), 15.0),
+                ],
+            ),
+            (1.0, &[]),
+        ],
+        ..STILL
+    },
 ];
 
 /// The action with this (folded) name.
@@ -4097,8 +4855,13 @@ pub fn find(name: &str) -> Option<usize> {
 impl Action {
     /// Stays as it ended (lying on the ground) instead of coming back to standing.
     pub fn stays(&self) -> bool {
-        let down = ["ol", "otur", "asil", "yat", "surun"].contains(&self.names[0]);
+        let down = ["ol", "otur", "asil", "yat", "surun", "suruklen"].contains(&self.names[0]);
         down || self.rides() || self.hides()
+    }
+
+    /// Drags someone or is dragged: in the middle of it from the first moment to the last.
+    pub fn drags(&self) -> bool {
+        ["surukle", "suruklen"].contains(&self.names[0])
     }
 
     /// Is behind its cover when it is over.
@@ -4487,7 +5250,13 @@ impl Performer {
     /// Foot (or hand) `k` of a move that goes step by step, after `c` strides: how far it is
     /// from under the body along the way, in strides, and how far through its swing (0..1..0).
     fn step(&self, k: usize, c: f64) -> (f64, f64) {
-        const HALF: f64 = 0.3;
+        // Off a leg that hurts at once, and long on the other.
+        let half = |k: usize| match ACTIONS[self.action].names[1] {
+            "limp" if (k == 0) == self.left => 0.17,
+            "limp" => 0.38,
+            _ => 0.3,
+        };
+        let half = half(k);
         let n = self.strides;
         let goes = self.distance > 0.0;
         let phase = if k == 0 { 0.5 } else { 0.0 };
@@ -4505,7 +5274,7 @@ impl Performer {
             if goes && k == 0 && (m <= 0.0 || m >= n) {
                 0.0
             } else {
-                HALF
+                half
             }
         };
         let (lift, land) = (a + stand(a), b - stand(b));
@@ -4634,12 +5403,15 @@ impl Performer {
             p = action.pose(
                 if u >= 1.0 && self.distance <= 0.0 {
                     1.0
+                } else if self.left && action.names[0] == "topalla" {
+                    // The other foot comes half a stride later.
+                    (strides + 0.5).fract()
                 } else {
                     strides.fract()
                 },
                 self.left,
             );
-            if self.distance > 0.0 && !action.floats {
+            if self.distance > 0.0 && !action.floats && !action.drags() {
                 let x = match self.pole {
                     // Up a pole it stays on it; off it only at the bottom.
                     Some(p) if p.down => ((1.0 - u) / 0.24).clamp(0.0, 1.0),
@@ -4748,7 +5520,12 @@ impl Performer {
 
     /// How flat its feet stay however low its body is (0..1).
     pub(crate) fn flat(&self, u: f64) -> f64 {
-        let own = if self.cover.is_some() { 1.0 } else { 0.0 };
+        let kneels = matches!(ACTIONS[self.action].names[1], "sar-bacak" | "sar-baska");
+        let own = if self.cover.is_some() || kneels {
+            1.0
+        } else {
+            0.0
+        };
         match self.leaves(u) {
             Some((from, x)) => from.flat + (own - from.flat) * x,
             None => own,
@@ -4766,6 +5543,7 @@ impl Performer {
         } = self.channels(u);
         let slumps = action.sits && action.names[0] == "ol";
         let climbs = matches!(way, Some((Way::Up, ..)));
+        let kneels = matches!(action.names[1], "sar-bacak" | "sar-baska");
         if let Some((w, let_go)) = &self.wall {
             return self.over(w, *let_go, u, p);
         }
@@ -4865,10 +5643,11 @@ impl Performer {
                     with_body[1] += drawn * self.leg;
                 }
                 let to = lerp(ground, with_body, p[LOOSE].clamp(0.0, 1.0));
-                let (mut hip, knee) = match self.cover.is_some() || self.from.is_some() || slumps {
-                    true => leg.reach_aside(self.front, to),
-                    false => leg.reach(self.front, to),
-                };
+                let (mut hip, knee) =
+                    match self.cover.is_some() || self.from.is_some() || slumps || kneels {
+                        true => leg.reach_aside(self.front, to),
+                        false => leg.reach(self.front, to),
+                    };
                 if drawn != 0.0 {
                     // The knee out to the side of the body, not under it.
                     let axis = norm(sub(with_body, leg.hip));

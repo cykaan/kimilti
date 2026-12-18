@@ -130,6 +130,10 @@ MANY = {
         ("çatışma", "siper; siperden-ateş; kalk", "yan"),
         ("siperden_sipere", "siper; sinsi, alçak; siper duvar", "duvarda"),
         ("siperde_öldü>otururken_öldü", "siper; öl; otur; öl, sağdan", "yan")]),
+    "yarali": (3, 266, 0, [
+        ("topalla>karnını_tut>kolunu_sar", "topalla; yaralı; sar", "yakin"),
+        ("sürükle", "öl; sürükle eda 1.5", "yandan"),
+        ("yardım", "sar eda", "capraz")]),
     "bomba": (3, 266, 0, [
         ("siperden_bomba", "gözetle; fırlat bomba, kemerden", "siperde"),
         ("dipçik_bıçak", "dipçik eda; bıçakla bicak eda, öl", "yandan"),

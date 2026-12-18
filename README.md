@@ -133,6 +133,9 @@ Measured on 14 December 2026, release build, one 2.3 GHz cloud CPU core:
   looks and `siperden-ateş` (`cover-fire`) shoots over it or round its side, then hides again. `yat`, `sürün`
   (`prone`, `crawl`) go flat on the ground. From any of these, or a seat, it runs off or dies without standing up first. A gun never goes
   through a wall: it is drawn in to the chest where there is no room.
+- **Wounded, and helped.** `topalla` (`limp`) walks with one bad leg, or bent over a wound: `topalla, karın`. `yaralı`
+  (`wounded`) stands and holds it, `sar` (`bandage`) dresses it. `sürükle eda 3` (`drag eda 3`) pulls a fallen friend
+  along by the shoulders, `sar eda` kneels beside it, and `kaldır eda` (`help-up eda`) gets it on its feet.
 - **Grenade, stock and knife.** `fırlat bomba (6,0,0), kemerden` (`throw grenade ..., from-belt`) gets it from the
   belt with the free hand and throws it, on the run or from behind cover; `dipçik eda` (`butt eda`) strikes with the
   gun itself, `bıçakla bicak eda` (`knife bicak eda`) stabs and puts the knife away. Then it aims again.
@@ -196,6 +199,8 @@ Measured on 14 December 2026, release build, one 2.3 GHz cloud CPU core:
 ![Slings the rifle and draws a pistol, changes a magazine, draws sword and shield](examples/kusam.gif)
 
 ![Hides behind a crate, shoots over it and round it; goes crouched from it to a wall; is struck down there, and on a seat](examples/siper.gif)
+
+![Limps, holds its belly and bandages its arm; drags a fallen friend by the shoulders; kneels beside it and dresses the wound](examples/yarali.gif)
 
 ![Throws a grenade from behind a crate; strikes with the stock and stabs with a knife; throws on the run](examples/bomba.gif)
 

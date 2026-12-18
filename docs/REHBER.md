@@ -99,6 +99,8 @@ masa: ölçekle 1 1.15, 3..4, sek, menteşe=alt
   | `tırman ip 2` | `climb ip 2` | direğe ya da ipe tırmanır, üstünde kalır | adım adım |
   | `el-sık eda` | `shake-hands eda` | iki figür el sıkışır | 2 s |
   | `çak eda` | `high-five eda` | iki figür el çakar | 1 s |
+  | `sürükle eda 3` | `drag eda 3` | yerde yatan figürü omuzlarından tutup 3 m geri geri çeker | 2.1 s + yol |
+  | `sar eda` | `bandage eda` | yanına diz çöküp karnındaki yarayı sarar | 4 s |
   | `kaldır eda` | `help-up eda` | yerdeki figürü elinden tutup kaldırır | 2.4 s |
   | `vur eda`, `tekme eda` | `punch eda`, `kick eda` | vuruş öbür figüre değer, o da tam o anda sarsılır | 0.6, 0.8 s |
   | `savur eda` | `slash eda` | elindeki silahı ona savurur | 0.8 s |
@@ -108,6 +110,9 @@ masa: ölçekle 1 1.15, 3..4, sek, menteşe=alt
   | `ok-at ok eda` | `shoot-arrow ok eda` | sırtından ok alır, yayı gerer, atar | 2.4 s |
   | `bin at` | `mount-up at` | dört ayaklı bir figürün sırtına çıkar, orada kalır | 2.4 s |
   | `in at` | `let-go at` | sırtından iner | 2 s |
+  | `topalla` | `limp` | sağ bacağı yaralı yürür, eli uyluğunda; `sol` öbür bacak; `karın`, `kol` başka yara | adımı 1.25 s, döngü |
+  | `yaralı` | `wounded` | iki büklüm durur, karnını tutar; `bacak`, `kol` başka yara | 2.4 s, döngü |
+  | `sar` | `bandage` | kolunu sarar; `karın`; `bacak` diz çökerek | 3.2 s, 3.6 s |
   | `sendele` | `stagger` | dengesini kaybedip geri geri adımlar | adım adım |
   | `sıyrıl` | `evade` | geriye yaslanıp vuruştan kaçar | 0.8 s |
   | `fırlat top (4,0,0)` | `throw top (4,0,0)` | elindekini fırlatır, nesne oraya düşer | 0.9 s + uçuş |
@@ -553,6 +558,15 @@ masa: ölçekle 1 1.15, 3..4, sek, menteşe=alt
 
   `yürü` ve `koş` ilk adımlarda doğrulur, geri gidecekse dönerek kalkar. `öl` bulunduğu yerden düşürür: siperde nesnenin içine değil yana ya da geriye, yatarken olduğu yere yığılır, sandalyede öne ya da (`soldan`, `sağdan`) yana devrilir. `sarsıl`, `ateş`, `selamla` gibi üst beden hareketleri otururken, yatarken ve siperdeyken duruşu bozmadan oynar. Siperden sipere çömelik geçmek için `sinsi (-3,0,0), alçak` yaz (gideceği yöne döner), ardından `siper duvar, ..., devam`.
   *In English:* from cover, the ground or a seat a figure goes straight into what comes next; `sneak (-3,0,0), low` turns and goes there crouched.
+- Yaralı ve yardım: `topalla 3` 3 m gider, `topalla (2,0,1)` o yöne döner, tek başına yerinde döner. `sar` ile `sar, karın` yürürken de olur.
+
+  ```
+  klip kurtarma
+  eda: öl, 0..1.4
+  adam: sürükle eda 1.5, 1.6..
+  ```
+
+  `sürükle` için adam yatanın başucunda, ayaklarına doğru baksın; uzaksa program ne kadar yaklaşacağını söyler. Öbürü sırtüstü yatmalıdır (`öl`); klipte daha önce hiçbir şey yapmıyorsa baştan beri yatıyor sayılır. Adam eğilir, tutar, çeker, bırakır; süreyi yazmazsan yola göre kendiliğinden çıkar. Sonra öbürü `doğrul, ..., devam` ile kalkabilir. `sar eda` için yatanın yanına, karnının hizasına yürüt. Elinde silah olan önce onu yerine koysun (`kılıfla`). Örnek: `examples/yarali.kimilti`, `examples/yarali.gif`.
 - Yatma ve alçaktan gitme: `yat` (`prone`) yüzüstü yatırır, `yat, döngü` yatarak bekletir, `sürün` (`crawl`) yerinde ya da `sürün 2` ile 2 m süründürür. Aynı klipte sonra `doğrul, ..., devam` kalkar; ayrı klipte `doğrul, yatarken` (`get-up, from-prone`) yaz. Yatarken ateş: `yat, döngü` ile birlikte `duruş tüfek tufek` ve `ateş`. `sinsi, alçak` (`sneak, low`) iyice çömelerek yürür, `çömel, döngü` çömelmiş bekler. Örnek: `examples/siper.kimilti`, `examples/siper.gif`.
   *In English:* `cover crate` hides behind a thing, as deep as it is high; `peek` and `cover-fire` come out over it or round its side and go back. `prone`, `crawl` and `sneak, low` keep it down.
 - Geçiş klipleri: bir klipten ötekine sıçramadan geçmek için tek satır yeter.

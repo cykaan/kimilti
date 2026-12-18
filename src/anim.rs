@@ -1499,6 +1499,12 @@ fn face_partners(
             (None, Some((other, line))) => {
                 let at = |e: String| format!("line {line}: {e}");
                 let d = sub(place(&other).map_err(at)?, place(&m.node).map_err(at)?);
+                // Whoever is dragged lies with its feet away from the one who does it.
+                let lies = first.is_some_and(|o| match &o.kind {
+                    Kind::Act(a) => ACTIONS[a.action].names[0] == "suruklen",
+                    _ => false,
+                });
+                let d = if lies { scale(d, -1.0) } else { d };
                 // Along one of the axes, as figures are made.
                 let d = if d[0].abs() > d[2].abs() {
                     [d[0].signum(), 0.0, 0.0]
@@ -1826,7 +1832,14 @@ fn pace_steps(
         let distance = a.distance.unwrap_or(0.7 * leg * unit);
         let strides = (distance / (steps.stride * leg * unit) - 1e-6)
             .ceil()
-            .clamp(1.0, 10_000.0);
+            .max(1.0);
+        if strides.is_nan() || strides > 1000.0 {
+            return Err(at(format!(
+                "{} {distance} would take {strides} strides with legs {:.3} long; is the figure that small?",
+                a.verb,
+                leg * unit
+            )));
+        }
         let up = [0.0, 1.0, 0.0];
         let way = match steps.way {
             Way::Ahead => front,

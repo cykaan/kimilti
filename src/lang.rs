@@ -1050,6 +1050,8 @@ fn parse_motion(
                     Some(false)
                 }
                 _ if covers => Some(false),
+                "surukle" if !beasts_only => Some(false),
+                "sar" if !beasts_only => Some(true),
                 "firlat" | "tirman" | "yanla" | "asili-yanla" if !beasts_only => Some(true),
                 "ok-at" | "bicakla" if !beasts_only => Some(false),
                 _ if hits => Some(true),
@@ -1080,6 +1082,9 @@ fn parse_motion(
             let action = match crate::act::ACTIONS[action].names[0] {
                 "yanla" if !beasts_only && object.is_some() => {
                     crate::act::find("asili-yanla").expect("in the table")
+                }
+                "sar" if !beasts_only && object.is_some() => {
+                    crate::act::find("sar-baska").expect("in the table")
                 }
                 "asili-yanla" if object.is_none() => {
                     return Err(format!("{verb} needs the name of a wall: {verb} duvar 2"))
@@ -1543,6 +1548,23 @@ fn face_side(kind: &mut Kind, side: usize) {
     }
 }
 
+/// `topalla, karın`, `sar, bacak`: where it hurts; false for other words.
+fn wound(a: &mut Act, word: &str, verb: &str) -> Result<bool, String> {
+    let part = match word {
+        "bacak" | "leg" => "bacak",
+        "kol" | "omuz" | "arm" | "shoulder" => "kol",
+        "karin" | "belly" | "gut" => "karin",
+        _ => return Ok(false),
+    };
+    if a.object.is_some() {
+        return Err(format!("'{word}' is for its own wound; leave it out"));
+    }
+    // What the bare word means is the first of its kind.
+    let own = crate::act::find(&format!("{verb}-{part}"));
+    a.action = own.or(crate::act::find(verb)).expect("in the table");
+    Ok(true)
+}
+
 /// `arkadan`, `kafa`: where a blow comes from and what it strikes; false for other words.
 fn blow(a: &mut Act, word: &str, verb: &str) -> Result<bool, String> {
     match word {
@@ -1600,6 +1622,7 @@ fn act_option(kind: &mut Kind, key: &str, val: Option<&str>) -> Result<bool, Str
             "sag" | "sagdan" | "right" => a.past = Some(false),
             _ => return Ok(false),
         },
+        (k, None) if ["topalla", "yarali", "sar"].contains(&verb) && wound(a, k, verb)? => {}
         ("sol" | "solak" | "left", None) => a.left = true,
         ("yerinde" | "in-place" | "inplace", None) => {
             if a.to.is_some() || a.distance.is_some() {
@@ -2363,6 +2386,102 @@ fn usual_answer(verb: &str) -> &'static str {
     }
 }
 
+/// How fast someone is dragged along the ground, in metres a second.
+const DRAGS: f64 = 0.55;
+
+/// `sürükle eda 3`: bends down to it, drags it, lets go; and what the other one does meanwhile.
+fn drag_along(motions: &mut Vec<Motion>, figures: &[Figure]) -> Result<(), String> {
+    use crate::act::{find, ACTIONS};
+    for i in 0..motions.len() {
+        let m = motions[i].clone();
+        let Kind::Act(a) = &m.kind else { continue };
+        let Some(other) = a.object.clone().filter(|_| !a.beasts_only) else {
+            continue;
+        };
+        let names = (called(figures, &m.node), called(figures, &other));
+        let names = Some((names.0.to_string(), names.1.to_string(), 0.0));
+        if ACTIONS[a.action].names[1] == "sar-baska" {
+            if let Kind::Act(a) = &mut motions[i].kind {
+                a.names = names;
+            }
+            continue;
+        }
+        if m.line >= BELT || ACTIONS[a.action].names[1] != "drag" {
+            continue;
+        }
+        let at = |e: String| Err(format!("line {}: {e}", m.line));
+        if other == m.node {
+            return at("it takes two figures".into());
+        }
+        if a.repeats(&m) {
+            return at("sürükle/drag cannot repeat".into());
+        }
+        let before = motions
+            .iter()
+            .filter(|o| o.node == other && o.start < m.start)
+            .filter(|o| matches!(o.kind, Kind::Act(_) | Kind::Walk(_)))
+            .max_by(|a, b| a.start.total_cmp(&b.start));
+        let lay = before.is_some();
+        let mut fell = (false, None);
+        if let Some(o) = before {
+            let names = match &o.kind {
+                Kind::Act(o) if !o.beasts_only => {
+                    fell = (o.left, o.dir);
+                    ACTIONS[o.action].names
+                }
+                _ => &["", ""],
+            };
+            let front = ["ol-karin", "ol-arka", "ol-yatan", "ol-oturan"].contains(&names[1]);
+            if names[0] != "ol" || front {
+                return at(format!(
+                    "'{}' has to lie on its back to be dragged (öl)",
+                    called(figures, &other)
+                ));
+            }
+        }
+        let far = a.distance.unwrap_or(2.0);
+        let seconds = [1.1, far / DRAGS, 1.0];
+        let whole: f64 = seconds.iter().sum();
+        let pace = m.end.map_or(1.0, |e| (e - m.start) / whole);
+        let mut from = m.start;
+        for (n, long) in seconds.into_iter().enumerate() {
+            let to = from + pace * long;
+            let mine = ["surukle-tut", "surukle", "surukle-birak"][n];
+            let its = ["suruklen-tut", "suruklen", "ol-birak"][n];
+            for (who, what) in [(&m.node, mine), (&other, its)] {
+                let first = who == &m.node;
+                let mut b = a.clone();
+                b.action = find(what).expect("in the table");
+                b.verb = ACTIONS[b.action].names[0].into();
+                b.distance = (n == 1).then_some(far);
+                b.names.clone_from(&names);
+                if n > 0 || !first {
+                    b.object = None;
+                }
+                if !first {
+                    (b.limbs, b.left, b.dir) = (Limbs::default(), fell.0, fell.1);
+                }
+                let one = Motion {
+                    line: m.line + n * BELT + if first { 0 } else { PARTNER },
+                    node: who.clone(),
+                    kind: Kind::Act(b),
+                    start: from,
+                    end: Some(to),
+                    chain: n > 0 || if first { m.chain } else { lay },
+                    ..m.clone()
+                };
+                if n == 0 && first {
+                    motions[i] = one;
+                } else {
+                    motions.push(one);
+                }
+            }
+            from = to;
+        }
+    }
+    Ok(())
+}
+
 /// Moves two figures do together: the other one gets its own part of it.
 fn bring_partners(
     motions: &mut Vec<Motion>,
@@ -2370,6 +2489,7 @@ fn bring_partners(
     figures: &[Figure],
 ) -> Result<(), String> {
     answer_blows(motions, whole, figures)?;
+    drag_along(motions, figures)?;
     let mut more = Vec::new();
     for m in motions.iter() {
         let Kind::Act(a) = &m.kind else { continue };
