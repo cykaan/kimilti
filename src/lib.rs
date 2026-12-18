@@ -653,7 +653,7 @@ for Sculta (and older Forma) files, else the file's own. Every motion is relativ
                                round (clip_sol_loop). Feet do not slide
   bağla|attach <child> -> <parent>   bone chain: the child moves and turns with the parent
   koşum|hitch <cart> -> <animal>   the cart's front stays behind the animal; it trails after it on its
-       wheels (parts named teker, tekerler, wheel, maybe with a number or _ after, roll) and turns as a trailer; got into over either side, the
+       wheels (parts named teker, tekerlek(ler), tekerler, wheel(s), maybe with a number or _ after, roll) and turns as a trailer; got into over either side, the
        driver holding the reins
   kemik|bone <name> (head) (tail) [-> <parent bone>]   a bone; it turns about its head
   deri|skin <part>: <bone> <bone> ...  bend one-piece <part> with these bones (weights automatic)
