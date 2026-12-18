@@ -161,9 +161,18 @@ impl Plan {
         let home = self.nodes[r.body]
             .parent
             .map_or(M_ID, |p| rest_world(&self.nodes, p));
+        // Getting off it goes along with it, but not up and down as it breathes; once off, it
+        // stays where it got down, whatever the thing does next.
+        let saddle = if self.gets_off(r) {
+            let mut s = self.saddle(r, t.min(r.end));
+            s[13] = self.saddle(r, r.start)[13];
+            s
+        } else {
+            self.saddle(r, t)
+        };
         let to = match r.falls {
             Some(m) => m,
-            None => m_mul(&self.saddle(r, t), &r.seat),
+            None => m_mul(&saddle, &r.seat),
         };
         let back = m_inverse(&home).unwrap_or(M_ID);
         m_mul(&m_mul(&back, &m_mul(&to, &home)), &show.body(u))
@@ -374,7 +383,12 @@ impl Plan {
         // Its own seat is under the hips.
         let own = who.shape.iter().filter(|p| p.0.is_none());
         let low = own.map(|p| p.1[1]).fold(f64::MAX, f64::min);
-        let under = (who.hips[1] - low).clamp(0.0, 0.2 * who.leg) + 0.07 * who.leg;
+        let under = if chair == crate::lang::STANDS && kind != Seat::Saddle {
+            // Upright on it: the hips as high over it as over the ground.
+            who.hips[1] - who.floor
+        } else {
+            (who.hips[1] - low).clamp(0.0, 0.2 * who.leg) + 0.07 * who.leg
+        };
         let hips = m_point(&home, who.hips);
         let ahead = norm(m_dir(&home, who.front));
         let angle = |v: V3| (-v[2]).atan2(v[0]).to_degrees();
@@ -525,6 +539,7 @@ impl Plan {
             wheel: None,
             grab: None,
             reins: chair == 0 && self.hitches.iter().any(|h| h.cart == horse),
+            stands: chair == crate::lang::STANDS,
             from_wheel: phase == Phase::Leap
                 && before.is_some_and(|b| b.seat == Seat::Car { drives: true }),
         };
@@ -747,11 +762,15 @@ impl Plan {
         };
         let ((f0, f1), (r0, r1), (y0, y1)) = (span(front), span(right), span(up));
         let (long, wide, high) = (f1 - f0, r1 - r0, y1 - y0);
-        let bike = wide < leg;
+        let stands = which == crate::lang::STANDS;
+        // Drawn by an animal it is no motorbike, however narrow: a sled.
+        let bike = wide < leg && !self.hitches.iter().any(|h| h.cart == car) && !stands;
         if bike && which > 0 {
             return Err(format!("'{name}' is a motorbike: it has one seat"));
         }
         let (x, z) = match (bike, which) {
+            // On the back of it, behind the handlebar.
+            _ if stands => (-0.42, 0.0),
             (true, _) => (-0.06, 0.0),
             (_, 0) => (0.06, -0.22),
             (_, 1) => (0.06, 0.22),
@@ -762,30 +781,44 @@ impl Plan {
         let rz = 0.5 * (r0 + r1) + z * wide;
         let line = add(scale(front, fx), scale(right, rz));
         // What the line straight down through the seat meets: how high, and facing up or not.
-        let mut hits: Vec<(f64, bool)> = tris
-            .iter()
-            .filter_map(|t| {
-                let p = |v: V3| (v[0], v[2]);
-                let (a, b, c) = (p(t[0]), p(t[1]), p(t[2]));
-                let det = (b.1 - c.1) * (a.0 - c.0) + (c.0 - b.0) * (a.1 - c.1);
-                if det.abs() < 1e-12 {
-                    return None;
-                }
-                let (x, y) = (line[0], line[2]);
-                let l1 = ((b.1 - c.1) * (x - c.0) + (c.0 - b.0) * (y - c.1)) / det;
-                let l2 = ((c.1 - a.1) * (x - c.0) + (a.0 - c.0) * (y - c.1)) / det;
-                let l3 = 1.0 - l1 - l2;
-                if l1 < 0.0 || l2 < 0.0 || l3 < 0.0 {
-                    return None;
-                }
-                let h = l1 * t[0][1] + l2 * t[1][1] + l3 * t[2][1];
-                let n = cross(sub(t[1], t[0]), sub(t[2], t[0]));
-                Some((h, n[1] > 0.0))
-            })
-            .collect();
-        hits.sort_by(|a, b| a.0.total_cmp(&b.0));
+        let hits_at = |line: V3| -> Vec<(f64, bool)> {
+            let mut hits: Vec<(f64, bool)> = tris
+                .iter()
+                .filter_map(|t| {
+                    let p = |v: V3| (v[0], v[2]);
+                    let (a, b, c) = (p(t[0]), p(t[1]), p(t[2]));
+                    let det = (b.1 - c.1) * (a.0 - c.0) + (c.0 - b.0) * (a.1 - c.1);
+                    if det.abs() < 1e-12 {
+                        return None;
+                    }
+                    let (x, y) = (line[0], line[2]);
+                    let l1 = ((b.1 - c.1) * (x - c.0) + (c.0 - b.0) * (y - c.1)) / det;
+                    let l2 = ((c.1 - a.1) * (x - c.0) + (a.0 - c.0) * (y - c.1)) / det;
+                    let l3 = 1.0 - l1 - l2;
+                    if l1 < 0.0 || l2 < 0.0 || l3 < 0.0 {
+                        return None;
+                    }
+                    let h = l1 * t[0][1] + l2 * t[1][1] + l3 * t[2][1];
+                    let n = cross(sub(t[1], t[0]), sub(t[2], t[0]));
+                    Some((h, n[1] > 0.0))
+                })
+                .collect();
+            hits.sort_by(|a, b| a.0.total_cmp(&b.0));
+            hits
+        };
+        let hits = hits_at(line);
         let top = |k: usize| hits[k].1;
-        let seat_y = if bike {
+        let seat_y = if stands {
+            // Whatever it stands on there, across its width: its runners.
+            [-0.5, -0.25, 0.0, 0.25, 0.5]
+                .iter()
+                .filter_map(|&k| {
+                    let hits = hits_at(add(line, scale(right, k * wide)));
+                    hits.iter().rev().find(|h| h.1).map(|h| h.0)
+                })
+                .fold(None, |a: Option<f64>, h| Some(a.map_or(h, |a| a.max(h))))
+                .unwrap_or(y0)
+        } else if bike {
             (0..hits.len())
                 .rev()
                 .find(|&k| top(k))

@@ -70,6 +70,8 @@ pub struct Ride {
     pub from_wheel: bool,
     /// Drives a cart: the reins in both hands, out in front over its knees.
     pub reins: bool,
+    /// Stands on the back of it, hands on its handlebar, as on a sled.
+    pub stands: bool,
 }
 
 /// A steering wheel as one that sits at it sees it: its middle, the way up and the way to the
@@ -120,6 +122,14 @@ impl Ride {
         let door = self.half + 0.12;
         let keys = match self.seat {
             Seat::Saddle => return self.saddle_hips(u),
+            // A step up onto it, upright all the way.
+            Seat::Car { .. } if self.stands => vec![
+                (0.0, self.from),
+                (0.15, self.from),
+                (0.45, [0.5 * x, y.max(0.0) + 0.1, 0.5 * z]),
+                (0.75, [0.04, 0.05, 0.1 * z]),
+                (1.0, [0.0; 3]),
+            ],
             // Over the side onto its floor, standing, then down onto the seat.
             Seat::Car { .. } if self.steps_in() => vec![
                 (0.0, self.from),
@@ -175,7 +185,9 @@ impl Ride {
         }
         let u = self.up(u);
         match self.seat {
-            Seat::Car { .. } if self.steps_in() => self.turned * (1.0 - part(u, 0.05, 0.4)),
+            Seat::Car { .. } if self.steps_in() || self.stands => {
+                self.turned * (1.0 - part(u, 0.05, 0.4))
+            }
             // Its back to the seat as it sits down.
             Seat::Car { .. } => {
                 let away = 80.0 * self.side * part(u, 0.12, 0.42) * (1.0 - part(u, 0.6, 0.9));
@@ -200,6 +212,8 @@ impl Ride {
             Seat::Car { .. } if self.steps_in() => {
                 14.0 * part(u, 0.6, 0.75) * (1.0 - part(u, 0.8, 0.98))
             }
+            // Forward a little over the handlebar.
+            Seat::Car { .. } if self.stands => 12.0 * part(u, 0.6, 0.95),
             // Its head under the roof.
             Seat::Car { .. } => 30.0 * part(u, 0.3, 0.52) * (1.0 - part(u, 0.62, 0.86)),
             Seat::Bike => {
@@ -227,6 +241,7 @@ impl Ride {
     /// not through a door.
     fn steps_in(&self) -> bool {
         matches!(self.seat, Seat::Car { .. })
+            && !self.stands
             && matches!(self.phase, Phase::Up | Phase::Down)
             && self.high < 0.45
     }
@@ -273,6 +288,23 @@ impl Ride {
         let wide = if near { 0.12 } else { -0.12 };
         let keys = match self.seat {
             Seat::Saddle => return self.saddle_foot(u, near),
+            // Up onto its runners, one foot on each.
+            Seat::Car { .. } if self.stands => {
+                let late = if near { 0.0 } else { 0.15 };
+                let on = [0.02, -1.02, 0.75 * wide];
+                let over = [
+                    0.5 * x,
+                    stands[1].max(-1.02) + 0.25,
+                    0.5 * (stands[2] + on[2]),
+                ];
+                vec![
+                    (0.0, stands),
+                    (0.25 + late, stands),
+                    (0.4 + late, over),
+                    (0.55 + late, on),
+                    (1.0, on),
+                ]
+            }
             // A step over the side onto its floor, the near foot first.
             Seat::Car { .. } if self.steps_in() => {
                 let late = if near { 0.0 } else { 0.14 };
@@ -430,6 +462,8 @@ impl Ride {
                 let (c, s) = (w.round * a.cos(), w.round * a.sin());
                 std::array::from_fn(|k| w.middle[k] + c * w.up[k] + s * w.left[k])
             }
+            // On the handlebar in front of it.
+            Seat::Car { .. } if self.stands => [0.3, 0.06, side * 0.24],
             Seat::Car { drives: false } if self.reins => {
                 // A little give, as the animal pulls.
                 let give = 0.02 * (u * 40.0).sin();
