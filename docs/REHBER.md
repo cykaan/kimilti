@@ -128,8 +128,20 @@ masa: ölçekle 1 1.15, 3..4, sek, menteşe=alt
   | `yanla` | `strafe` | önüne bakarak sağa yan yürür; `sol` ile sola | adımı 0.8 s, döngü |
   | `tırman` | `climb` | el el, ayak ayak merdivene tırmanır | adımı 1.1 s, döngü |
   | `yüz` | `swim` | kurbağalama yüzer | kulacı 1.6 s, döngü |
+  | `kulaç` | `freestyle` | serbest stil yüzer: kollar sırayla, gövde yana döner, ayaklar çırpar | kulacı 1.6 s, döngü |
+  | `su-bekle` | `tread` | suda dik durur, kollar ve ayaklar yavaşça çalışır, baş sudan çıkar | 1.6 s, döngü |
+  | `dal (2,0,-1.15)` | `dive (2,0,-1.15)` | kenardan çömelip kendini atar, kavis çizip suya düz girer | 1.5 s |
 
   `gerile`, `yanla`, `it`, `çek`, `sinsi`, `tırman` ve `yüz` tek başına yazılınca yerinde döner; karakteri oyun motoru taşıyacaksa böyle kullan. Sayı verilince o kadar yol alır ve süresi kendiliğinden çıkar: `gerile 2`, `yanla 1.5, sol`, `tırman 3`. Yol alanlardan `yüz` dışındakiler ayakta başlar, ayakta biter. `yüz` hep yatay kalır. `tırman` zemini aramaz: tırmanılacak yükseklik kadar sayı ver, sonra `yürü ..., devam` ile üstte yürüt.
+
+  Yüzme: `dal (2,0,-1.15)` iki metre öteye ve kalça su yüzüne inecek kadar aşağı atlar (bacak boyu 0.9 olan figürde -1.15, su yüzü kenardan 0.3 aşağıda). Dalış suda biter; arkasından `yüz`, `kulaç` ya da `su-bekle` yaz, sonuna `devam` ekle. Sudan çıkmak için `çık kenar, devam`: kenara tutunup çıkar, ayakta kalır.
+
+  ```text
+  klip yüzme
+  govde: dal (2,0,-1.15), 0..1.5
+  govde: kulaç 2.1, 1.5..3.6, devam
+  govde: çık kenar2, 3.8..6.4, devam
+  ```
 
   `yuvarlan` tek başına yazılınca karakteri öne taşır; oyunda klip bitince karakter eski yerine döner. Karakteri oyun motoru taşıyacaksa `yuvarlan, yerinde` yaz: takla olduğu yerde atılır, klip süresince karakteri bacak boyunun yaklaşık 2,2 katı kadar ilerletmek oyunun işidir. `atla` mesafe yazılmazsa zaten yerindedir.
 

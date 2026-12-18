@@ -141,6 +141,10 @@ MANY = {
         ("arabadan_arabaya", "bin araba2, atla, koltuk=sürücü", "ustten"),
         ("yakından", "atla (araçlar dururken)", "yakin"),
         ("motora_atla", "bin motor, atla", "motorcu")]),
+    "yuzme": (3, 266, 0, [
+        ("dal_kulaç_çık", "dal; kulaç; çık kenar2", "uzak"),
+        ("su_bekle", "dal; su-bekle", "yakin"),
+        ("kurbağalama", "dal; yüz", "uzak")]),
     "kacis": (3, 266, 0, [
         ("direksiyonu_kaptı", "öl; direksiyonu-kap", "ustten"),
         ("yakından", "direksiyonu-kap (yakından)", "tepe"),
