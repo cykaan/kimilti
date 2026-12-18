@@ -922,18 +922,39 @@ impl Plan {
 
 /// A boat, by its name: sat in like a car, but with no wheel and no doors.
 pub(crate) fn boat(name: &str) -> bool {
+    named(
+        name,
+        &[
+            "tekne", "boat", "kayik", "kayık", "sandal", "bot", "kano", "canoe",
+        ],
+    )
+}
+
+/// The name is one of these words, or one followed by a number or a mark (`tekne2`,
+/// `kayik_mavi`), so that `sandalye` is no `sandal`.
+fn named(name: &str, words: &[&str]) -> bool {
     let n = name.to_lowercase();
-    [
-        "tekne", "boat", "kayik", "kayık", "sandal", "bot", "kano", "canoe",
-    ]
-    .iter()
-    .any(|w| n.starts_with(w))
+    words.iter().any(|w| {
+        n.strip_prefix(w)
+            .is_some_and(|rest| rest.chars().next().is_none_or(|c| !c.is_alphabetic()))
+    })
 }
 
 /// A paddle or oar left in a boat: not part of its shape.
 fn loose_in(name: &str) -> bool {
-    let n = name.to_lowercase();
-    ["kurek", "kürek", "paddle", "oar"]
-        .iter()
-        .any(|w| n.starts_with(w))
+    named(name, &["kurek", "kürek", "paddle", "oar"])
+}
+
+#[cfg(test)]
+mod tests {
+    #[test]
+    fn a_boat_is_told_by_its_whole_name() {
+        for yes in ["tekne", "Tekne2", "kayik_mavi", "sandal", "bot-1", "Boat"] {
+            assert!(super::boat(yes), "{yes}");
+        }
+        for no in ["sandalye", "botanik", "bottle", "araba", "teknedeki"] {
+            assert!(!super::boat(no), "{no}");
+        }
+        assert!(super::loose_in("kurek2") && !super::loose_in("oars_rack"));
+    }
 }

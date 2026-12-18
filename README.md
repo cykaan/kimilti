@@ -153,8 +153,8 @@ Measured on 14 December 2026, release build, one 2.3 GHz cloud CPU core:
   (`grab-wheel`) has the passenger lean over and steer; `içeri-çek govde, koltuk=arka-sol` (`pull-in`) reaches
   out to someone by the door, who gets in. `bin araba2, atla` (`get-on ..., leap`) jumps across from the seat it
   is in into another car or onto a motorbike alongside, even as both drive.
-- **Boats.** A vehicle called `tekne`, `kayık`, `sandal` or `boat` has no doors: `bin tekne` steps over its side
-  from the jetty and sits, `in tekne` steps back out. `kürek kurek 3` (`paddle kurek 3`) takes the paddle in both
+- **Boats.** A vehicle called `tekne`, `kayık`, `sandal`, `kano`, `bot`, `boat` or `canoe` has no doors:
+  `bin tekne` steps over its side from the jetty and sits, `in tekne` steps back out. `kürek kurek 3` (`paddle kurek 3`) takes the paddle in both
   hands and dips it right and left. Shot, `öl, dışarı` falls overboard; `içeri-çek` pulls a swimmer aboard.
 - **Through the door, up the stairs.** With a weapon in hand `aç kapi` (`open door`) uses the free hand and keeps
   the weapon low; past the door it aims again, and on stairs and ramps it points up or down along them.
