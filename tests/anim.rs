@@ -7770,7 +7770,8 @@ fn a_barrow_rolls_ahead_and_two_carry_a_stretcher() {
         "{end:?}"
     );
     // Only one of them: the other has to take it too.
-    let one = script.replace("govde2: tut sedye, birlikte, 0..1.4\n", "");
+    let first = script.split("klip kose").next().unwrap();
+    let one = first.replace("govde2: tut sedye, birlikte, 0..1.4\n", "");
     let one = one.replace("govde2: bırak sedye, 4.2..5.6, devam\n", "");
     let out = animate(scene, &one, &Options::default()).unwrap();
     assert!(out.report.warnings.iter().any(|w| w.contains("birlikte")));
@@ -7889,4 +7890,56 @@ fn turns_round_where_it_stands_and_into_a_new_way() {
     let bones = "figür adam: otomatik\nklip a\nadam: yürü (0,0,2), 0..2\nadam: dön 180, 2..3.2, devam\nadam: yürü (0,0,-2), 3.2..5.2, devam";
     let out = animate(&skeleton("mixamorig:"), bones, &Options::default()).unwrap();
     assert!(out.report.warnings.is_empty(), "{:?}", out.report.warnings);
+}
+
+#[test]
+fn the_one_behind_follows_the_front_one_round_a_corner() {
+    let scene = include_bytes!("../examples/sedye.glb");
+    let script = include_str!("../examples/sedye.kimilti");
+    let script = script.split("--- hareket ---").nth(1).unwrap();
+    let all = clips(scene, script, 445);
+    let k = |p: &str| all[0].2.iter().position(|x| x == p).unwrap();
+    let frames = &all.iter().find(|c| c.0 == "kose").unwrap().3;
+    let at = |m: &[M4], part: &str, p: V3| {
+        let rest = m_inverse(&frames[0][k(part)]).unwrap();
+        m_point(&m_mul(&m[k(part)], &rest), p)
+    };
+    let across = |a: V3, b: V3| len([a[0] - b[0], 0.0, a[2] - b[2]]);
+    for m in &frames[90..355] {
+        // Still the length of the stretcher apart, near enough, and both hands on it.
+        let (front, back) = (
+            at(m, "govde", [1.0, 1.2, 0.0]),
+            at(m, "govde2", [-1.0, 1.2, 0.0]),
+        );
+        let apart = across(front, back);
+        assert!((1.8..2.05).contains(&apart), "{apart}");
+        let hand = at(m, "sag_on_kol2", [-1.0, 0.88, 0.28]);
+        let pole = at(m, "sedye", [-1.0, 0.25, 0.28]);
+        assert!(len(sub(hand, pole)) < 0.05, "{hand:?} {pole:?}");
+    }
+    // Round the corner: the stretcher lies along the new way, the front one at the path's end.
+    let last = frames.last().unwrap();
+    let front = at(last, "govde", [1.0, 1.2, 0.0]);
+    assert!(across(front, [4.0, 0.0, -2.0]) < 0.1, "{front:?}");
+    let long = sub(
+        at(last, "sedye", [1.15, 0.25, -0.28]),
+        at(last, "sedye", [-1.15, 0.25, -0.28]),
+    );
+    let long = norm([long[0], 0.0, long[2]]);
+    assert!(long[2] < -0.8, "{long:?}");
+    let src = |words: &str| {
+        let head: Vec<&str> = script.lines().filter(|l| l.starts_with("figür")).collect();
+        format!("{}\nklip a\n{words}", head.join("\n"))
+    };
+    let run = |words: &str| animate(scene, &src(words), &Options::default());
+    assert_eq!(
+        run("govde: yürü yol (0,0,0) (1,0,0) (1,1,0), 0..2\ngovde2: takip govde, 0..2")
+            .unwrap()
+            .glb,
+        run("govde: walk path (0,0,0) (1,0,0) (1,1,0), 0..2\ngovde2: go-after govde, 0..2")
+            .unwrap()
+            .glb
+    );
+    assert!(run("govde: yürü (1,0,0), 0..2\ngovde2: takip govde, 1..3").is_err());
+    assert!(run("govde: takip govde, 0..2").is_err());
 }

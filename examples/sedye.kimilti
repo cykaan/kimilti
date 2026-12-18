@@ -23,8 +23,10 @@ sedye = box(2.3, 0.04, 0.04) | add(box(2.3, 0.04, 0.04), at=(0, -0.56, 0)) | add
 yuk = box(1.0, 0.4, 0.2) | mat("yuk", color=(0.4, 0.5, 0.7)) | move(0, 0, 0.37)
 camera("yan", at=(1.4, -5.6, 1.7), target=(1.4, 0, 0.6), fov=50)
 camera("capraz", at=(5.2, -3.6, 2.2), target=(1.2, 0, 0.6), fov=45)
+camera("ust", at=(2.4, -1.8, 5.6), target=(2.2, 0.9, 0.4), fov=60)
 --- hareket ---
 # İki kişi sedyeyi birlikte taşır: ikisi de eğilip sopalarından tutar, kaldırır, yürür, indirir.
+# Köşeli yolda öndeki yolu yürür, arkadaki `takip` ile onun izinden gelir.
 figür govde: bacaklar=sol_uyluk sag_uyluk, dizler=sol_baldir sag_baldir, kollar=sol_kol sag_kol, dirsekler=sol_on_kol sag_on_kol, kafa=kafa
 figür govde2: bacaklar=sol_uyluk2 sag_uyluk2, dizler=sol_baldir2 sag_baldir2, kollar=sol_kol2 sag_kol2, dirsekler=sol_on_kol2 sag_on_kol2, kafa=kafa2
 bağla yuk -> sedye
@@ -36,3 +38,11 @@ govde: yürü (2.5,0,0), 1.4..4.2, devam
 govde2: yürü (2.5,0,0), 1.4..4.2, devam
 govde: bırak sedye, 4.2..5.6, devam
 govde2: bırak sedye, 4.2..5.6, devam
+
+klip kose
+govde: tut sedye, birlikte, 0..1.4
+govde2: tut sedye, birlikte, 0..1.4
+govde: yürü yol (0,0,0) (1.5,0,0) (2.6,0.6,0) (3,2,0), 1.4..6, devam
+govde2: takip govde, 1.4..6, devam
+govde: bırak sedye, 6..7.4, devam
+govde2: bırak sedye, 6..7.4, devam

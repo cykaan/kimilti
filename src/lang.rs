@@ -545,6 +545,8 @@ pub struct Walk {
     pub cycles: u32,
     /// `dön`: how far it turns round where it stands, in degrees (left +).
     pub spin: f64,
+    /// `takip govde`: goes in the steps of that figure's walk, a little behind it.
+    pub follow: Option<String>,
 }
 
 #[derive(Debug, Clone, PartialEq)]
@@ -1037,6 +1039,13 @@ fn parse_motion(
             _ => return Err("ölçekle/scale takes a factor: ölçekle 2  or  ölçekle 1 2".into()),
         },
         "yuru" | "walk" => Kind::Walk(Box::new(Walk::default_to([0.0; 3]).along(args, "yürü")?)),
+        "takip" | "ardindan" | "go-after" | "walk-after" => match args {
+            [who] if !is_vec(who) => Kind::Walk(Box::new(Walk {
+                follow: Some(who.trim_matches('"').to_string()),
+                ..Walk::default_to([0.0; 3])
+            })),
+            _ => return Err("takip/go-after takes the figure to go after: takip govde".into()),
+        },
         "don" | "turn-round" | "turn-around" | "about-turn" => {
             // Steps round where it stands: `dön 180`, `dön sağ 90`; left unless told.
             let mut spin = None;
@@ -1537,6 +1546,7 @@ impl Walk {
             sink: [0.0; 3],
             cycles: 1,
             spin: 0.0,
+            follow: None,
         }
     }
 
