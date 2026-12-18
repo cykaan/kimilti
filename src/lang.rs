@@ -320,6 +320,8 @@ pub struct Act {
     pub at: Option<String>,
     /// Held as it stands, whatever the arm does (a bow, a torch), and held to hide behind.
     pub upright: bool,
+    /// Held by its handle on top, hanging from the hand (`tut kova, sapından`).
+    pub hangs: bool,
     pub shield: bool,
     /// The two halves of a bow's string.
     pub string: Option<Vec<String>>,
@@ -1042,7 +1044,11 @@ fn parse_motion(
             let shoots = !beasts_only && crate::act::ACTIONS[action].again.is_some();
             let covers = !beasts_only && crate::act::ACTIONS[action].covers;
             // `kürek kurek 3`: with the paddle it is told, three times.
-            let paddles = !beasts_only && crate::act::ACTIONS[action].names[0] == "kurek";
+            let paddles = !beasts_only
+                && matches!(
+                    crate::act::ACTIONS[action].names[0],
+                    "kurek" | "odun-kes" | "kaz" | "tirmikla"
+                );
             let times = match args {
                 [.., n] if paddles => match num(n) {
                     Ok(n) if (1.0..=1000.0).contains(&n) && n.fract() == 0.0 => n as u32,
@@ -1075,7 +1081,7 @@ fn parse_motion(
                 _ if covers => Some(false),
                 "surukle" | "kurtar" if !beasts_only => Some(false),
                 "timar" | "yemle" | "yedek" if !beasts_only => Some(false),
-                "sar" | "kurek" if !beasts_only => Some(true),
+                "sar" | "kurek" | "odun-kes" | "kaz" | "tirmikla" if !beasts_only => Some(true),
                 "firlat" | "tirman" | "yanla" | "asili-yanla" if !beasts_only => Some(true),
                 "ok-at" | "bicakla" if !beasts_only => Some(false),
                 _ if hits => Some(true),
@@ -1211,6 +1217,7 @@ fn parse_motion(
                 answer: None,
                 at,
                 upright: false,
+                hangs: false,
                 shield: false,
                 string: None,
                 names: None,
@@ -1730,6 +1737,10 @@ fn act_option(kind: &mut Kind, key: &str, val: Option<&str>) -> Result<bool, Str
             a.action = crate::act::find("birak-kemer").expect("in the table");
         }
         ("dik" | "upright", None) if verb == "tut" => a.upright = true,
+        // A bucket or a lantern: in one hand by its handle, hanging.
+        ("sapindan" | "by-handle" | "kulpundan", None) if verb == "tut" => {
+            (a.upright, a.hangs, a.both) = (true, true, Some(false));
+        }
         ("kalkan" | "shield", None) if verb == "tut" => {
             (a.upright, a.shield, a.left, a.both) = (true, true, true, Some(false));
         }

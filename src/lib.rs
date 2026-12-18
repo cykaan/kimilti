@@ -773,6 +773,9 @@ game character (one word each; each has its own length, a..b or a length changes
        direksiyonu-kap|grab-wheel: from beside the driver, over to the wheel, steering till its next move
        içeri-çek|pull-in OTHER, koltuk|seat=SEAT: reaches out to OTHER by that seat's door, who gets in
        bin|get-on CAR2, atla|leap: from the seat it is in, across into CAR2 or onto a motorbike alongside
+       odun-kes|chop [AXE] [times]   kaz|dig [SPADE] [times]   tırmıkla|rake [RAKE] [times]: the tool
+       in both hands, head the wider end; it never goes into the ground (a spade's blade a little)
+       tut THING, sapından|by-handle: in one hand by its top, hanging upright (a bucket, a lantern)
        tımar|groom ANIMAL (brushes its flank)   yemle|feed ANIMAL (a palm under its muzzle)
        yedek|lead ANIMAL (by the halter, also as both walk): with a four-legged figure in the clip
        dizgin-salla|shake-reins   dizgin-çek|pull-reins (held for longer when given longer): from

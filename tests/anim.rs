@@ -7544,3 +7544,63 @@ fn it_grooms_feeds_and_leads_a_horse() {
         far.report.warnings
     );
 }
+
+#[test]
+fn farm_work_chops_digs_rakes_and_carries_a_bucket() {
+    let scene = include_bytes!("../examples/ciftlik.glb");
+    let script = include_str!("../examples/ciftlik.kimilti");
+    let script = script.split("--- hareket ---").nth(1).unwrap();
+    let n = 100;
+    let all = clips(scene, script, n);
+    let k = |p: &str| all[0].2.iter().position(|x| x == p).unwrap();
+    let clip = |name: &str| &all.iter().find(|c| c.0 == name).unwrap().3;
+    let each = |name: &str| clip(name).iter();
+    // A point of a thing as it lies at rest, where it is then.
+    let on = |name: &str, m: &[M4], thing: &str, p: V3| {
+        let rest = m_inverse(&clip(name)[0][k(thing)]).unwrap();
+        m_point(&m_mul(&m[k(thing)], &rest), p)
+    };
+    let axe = |m: &[M4]| on("odun_kes", m, "balta", [0.47, 0.80, -0.45]);
+    let block = [0.75, 0.4, 0.0];
+    let head = |m: &[M4]| m_point(&m[k("kafa")], [0.0, 1.74, 0.0]);
+    let (mut low, mut high) = (f64::MAX, f64::MIN);
+    for m in each("odun_kes") {
+        let a = axe(m);
+        low = low.min(len(sub(a, block)));
+        high = high.max(a[1] - head(m)[1]);
+    }
+    // Its head comes down on the block, and goes up well over the figure's head.
+    assert!(low < 0.3 && high > 0.6, "{low} {high}");
+    let blade = |m: &[M4]| on("kaz", m, "kurek", [0.4, 0.12, 0.5]);
+    // Into the ground a little way, no further.
+    let deepest = each("kaz").map(|m| blade(m)[1]).fold(f64::MAX, f64::min);
+    assert!((deepest + 0.14).abs() < 0.02, "{deepest}");
+    let tines = |m: &[M4]| on("tirmikla", m, "tirmik", [0.4, -0.005, -0.7]);
+    // On the ground, drawn back over it: never under it, once in both hands.
+    let rakes: Vec<V3> = each("tirmikla")
+        .skip(10)
+        .take(80)
+        .map(|m| tines(m))
+        .collect();
+    let lowest = rakes.iter().map(|p| p[1]).fold(f64::MAX, f64::min);
+    let on_it = rakes.iter().filter(|p| p[1] < 0.03).count();
+    assert!(lowest > -0.01 && on_it > 40, "{lowest} {on_it}");
+    // Carried by its handle, it hangs upright as the arm swings.
+    for m in each("kova_tasi").skip(50) {
+        let up = norm(m_dir(&m[k("kova")], [0.0, 1.0, 0.0]));
+        assert!(up[1] > 0.99, "{up:?}");
+    }
+    let src = |words: &str| {
+        let head: Vec<&str> = script.lines().filter(|l| l.starts_with("figür")).collect();
+        format!("{}\nklip a\n{words}", head.join("\n"))
+    };
+    let glb = |words: &str| {
+        animate(scene, &src(words), &Options::default())
+            .unwrap()
+            .glb
+    };
+    assert_eq!(
+        glb("govde: odun-kes balta 2, 0..3\ngovde: kaz kurek 2, 3..6\ngovde: tırmıkla tirmik 2, 6..9\ngovde: tut kova, sapından, 9..10"),
+        glb("govde: chop balta 2, 0..3\ngovde: dig kurek 2, 3..6\ngovde: rake tirmik 2, 6..9\ngovde: take kova, by-handle, 9..10")
+    );
+}

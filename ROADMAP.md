@@ -42,6 +42,7 @@
 - [x] Yüzme: `dal`, `kulaç`, `su-bekle`; sudan `çık kenar`
 - [x] Suda: `su-altı`, `kenara-tutun`, `boğul`, `kurtar eda 2`
 - [x] At arabası: `koşum araba -> at`, dönen tekerlekler, dizgin tutan arabacı
+- [x] Çiftlik işleri: `odun-kes`, `kaz`, `tırmıkla`, `tut kova, sapından`
 - [x] At bakımı: `tımar`, `yemle`, `yedek` (yularından tutup yürütme)
 - [x] Kızak: kurtların çektiği kızak, arkada ayakta sürücü (`koltuk=ayakta`), giden kızaktan inme
 - [x] Arabacı: `dizgin-salla`, `dizgin-çek`; iki atlı araba (`koşum araba -> at_govde at2_govde`)

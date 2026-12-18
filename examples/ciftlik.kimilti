@@ -1,0 +1,36 @@
+zemin = box(30, 14, 0.1) | mat("zemin", color=(0.78, 0.78, 0.74)) | move(1, 0, -0.05)
+govde = box(0.26, 0.42, 0.66) | mat("yesil", color=(0.2, 0.55, 0.35)) | move(0, 0, 1.2)
+kafa = sphere(0.18) | mat("ten", color=(0.85, 0.68, 0.55)) | move(0, 0, 1.74)
+sol_uyluk = box(0.17, 0.17, 0.45) | mat("koyu", color=(0.2, 0.22, 0.26)) | move(0, 0.12, 0.645)
+sag_uyluk = box(0.17, 0.17, 0.45) | mat("koyu", color=(0.2, 0.22, 0.26)) | move(0, -0.12, 0.645)
+sol_baldir = box(0.15, 0.15, 0.42) | mat("gri", color=(0.6, 0.62, 0.66)) | move(0, 0.12, 0.21)
+sag_baldir = box(0.15, 0.15, 0.42) | mat("gri", color=(0.6, 0.62, 0.66)) | move(0, -0.12, 0.21)
+sol_kol = box(0.12, 0.12, 0.33) | mat("yesil", color=(0.2, 0.55, 0.35)) | move(0, 0.28, 1.365)
+sag_kol = box(0.12, 0.12, 0.33) | mat("yesil", color=(0.2, 0.55, 0.35)) | move(0, -0.28, 1.365)
+sol_on_kol = box(0.1, 0.1, 0.32) | mat("ten", color=(0.85, 0.68, 0.55)) | move(0, 0.28, 1.04)
+sag_on_kol = box(0.1, 0.1, 0.32) | mat("ten", color=(0.85, 0.68, 0.55)) | move(0, -0.28, 1.04)
+kutuk = box(0.4, 0.4, 0.4) | mat("kutuk", color=(0.5, 0.34, 0.2)) | move(0.75, 0, 0.2)
+balta = box(0.05, 0.05, 0.8) | add(box(0.18, 0.03, 0.12), at=(0.07, 0, 0.38)) | mat("balta", color=(0.6, 0.45, 0.3)) | move(0.4, 0.45, 0.42)
+kurek = box(0.04, 0.04, 1.1) | add(box(0.03, 0.22, 0.28), at=(0, 0, -0.62)) | mat("kurek", color=(0.55, 0.55, 0.6)) | move(0.4, -0.5, 0.88)
+tirmik = box(0.04, 0.04, 1.4) | add(box(0.06, 0.5, 0.05), at=(0, 0, -0.72)) | mat("tirmik", color=(0.6, 0.48, 0.3)) | move(0.4, 0.7, 0.74)
+kova = box(0.28, 0.28, 0.3) | add(box(0.02, 0.3, 0.02), at=(0, 0, 0.22)) | mat("kova", color=(0.5, 0.55, 0.6)) | move(0.35, -0.3, 0.15)
+camera("yan", at=(0.6, -4.4, 1.5), target=(0.4, 0, 0.9), fov=55)
+camera("karsi", at=(0.8, 3.6, 1.6), target=(0.4, 0, 0.6), fov=55)
+camera("onden", at=(2.8, -2.2, 1.7), target=(0.4, 0, 1.0), fov=50)
+--- hareket ---
+# Çiftlik işleri: baltayla odun kesme, kürekle kazma, tırmıkla toplama, kovayı sapından taşıma.
+# Alet yerde ya da dayalı durur; hareket başlarken iki ele alınır, bitince yerine bırakılır.
+figür govde: bacaklar=sol_uyluk sag_uyluk, dizler=sol_baldir sag_baldir, kollar=sol_kol sag_kol, dirsekler=sol_on_kol sag_on_kol, kafa=kafa
+
+klip odun_kes
+govde: odun-kes balta 3, 0..5
+
+klip kaz
+govde: kaz kurek 3, 0..6, yön=-y
+
+klip tirmikla
+govde: tırmıkla tirmik 3, 0..5, yön=y
+
+klip kova_tasi
+govde: tut kova, sapından, 0..1.2
+govde: yürü (1.4,0,0), 1.2..3, devam

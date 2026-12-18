@@ -448,6 +448,11 @@ impl Plan {
         if let Some(m) = self.paddle_at(ni, t) {
             return Some(m);
         }
+        self.held_by_hand(ni, t)
+    }
+
+    /// Where a held thing is as the hands that took it have it, leaving aside a tool being plied.
+    pub(super) fn held_by_hand(&self, ni: usize, t: f64) -> Option<M4> {
         let mut all = self
             .holds
             .iter()
@@ -547,7 +552,7 @@ impl Plan {
             return on(&self.before(h, t));
         }
         if h.both {
-            return on(&self.held_at(h.object, t).unwrap_or(h.from));
+            return on(&self.held_by_hand(h.object, t).unwrap_or(h.from));
         }
         // Coming up (or away) with the body from where it was.
         let since = |m: &M4, then: f64| {
@@ -569,7 +574,8 @@ impl Plan {
             let Some(hand) = h.hands.iter().find(|x| of(x)) else {
                 continue;
             };
-            let w = h.weight(t);
+            // Plied as a tool, the thing goes where the hands do, not they where it is.
+            let w = h.weight(t) * (1.0 - self.plied(h.object, t));
             if w <= 0.0 {
                 continue;
             }
@@ -602,7 +608,7 @@ impl Plan {
         let mut all: Vec<(&Motion, &Act, Doing)> = Vec::new();
         for m in &script.motions {
             if let Kind::Act(a) = &m.kind {
-                if ACTIONS[a.action].names[0] == "kurek" && !a.beasts_only {
+                if paddle::plies(ACTIONS[a.action].names[0]) && !a.beasts_only {
                     self.add_paddle(glb, (m, a), zup)
                         .map_err(|e| format!("line {}: {e}", m.line % crate::lang::BELT))?;
                 }
@@ -935,6 +941,11 @@ impl Plan {
                         0.0
                     };
                     let d = scale(q_rot(back, front), -size.along(turned, front) - fingers);
+                    grip = std::array::from_fn(|i| size.mid[i] + d[i] / s[i]);
+                } else if a.hangs && a.grip.is_none() {
+                    // By its handle on top, hanging from the hand as a bucket does.
+                    let back = [-turned[0], -turned[1], -turned[2], turned[3]];
+                    let d = scale(q_rot(back, up), size.along(turned, up));
                     grip = std::array::from_fn(|i| size.mid[i] + d[i] / s[i]);
                 }
             } else if size.long() {
