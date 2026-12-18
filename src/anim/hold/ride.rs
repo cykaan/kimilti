@@ -336,7 +336,9 @@ impl Plan {
                 let wrong = match kind {
                     // A car seat is got into from its own side.
                     Seat::Car { .. } => {
-                        dot(sub(saddle, self.world_place(horse, start)), side) * z < 0.0
+                        // Both where the car is at rest.
+                        let middle = m_point(&back, self.world_place(horse, start));
+                        dot(sub(saddle, middle), side) * z < 0.0
                     }
                     _ => false,
                 };

@@ -6733,6 +6733,10 @@ fn cars_are_driven_ridden_in_and_shot_from() {
     assert!(error("govde: bin araba, koltuk=yolcu").contains("other side"));
     assert!(error("govde: bin araba, içinde\ngovde: düş, 1..2").contains("get it out first"));
     assert!(error("govde: bin araba, koltuk=ön").contains("koltuk/seat"));
+    // Its own door, wherever the car has gone first.
+    let moved =
+        "araba: git (0,3,0), 0..1\ngovde: git (0,3,0), 0..1\ngovde: bin araba, 1.2..3.6, devam";
+    assert!(run(moved).is_ok(), "{:?}", run(moved).err());
     for (tr, en) in [
         ("bin araba, koltuk=yolcu", "get-on araba, seat=passenger"),
         ("bin araba, içinde", "get-on araba, inside"),
