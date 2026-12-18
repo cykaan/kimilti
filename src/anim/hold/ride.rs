@@ -317,6 +317,9 @@ impl Plan {
             Seat::Car { .. } if grabs && chair == 0 => {
                 return Err("it is at the wheel already".into());
             }
+            Seat::Car { .. } if grabs && chair != 1 => {
+                return Err("direksiyonu-kap/grab-wheel is done from the seat beside the driver (koltuk=yolcu)".into());
+            }
             Seat::Car { .. } if grabs => Seat::Car { drives: true },
             _ if grabs => return Err("direksiyonu-kap/grab-wheel is for one in a car".into()),
             _ => kind,

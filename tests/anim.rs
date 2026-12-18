@@ -6928,6 +6928,8 @@ fn the_one_beside_takes_the_wheel_and_friends_are_pulled_in() {
         error("govde: bin araba, içinde\ngovde: direksiyonu-kap, 1..").contains("wheel already")
     );
     assert!(error("govde2: içeri-çek govde, koltuk=arka-sol, 1..2").contains("car seat"));
+    let back = "govde2: bin araba, içinde, koltuk=arka-sağ\ngovde2: direksiyonu-kap, 1..";
+    assert!(error(back).contains("beside the driver"));
     let glb = |l: &str| run(l).unwrap().glb;
     let seated = "govde: bin araba, içinde\ngovde2: bin araba, içinde, koltuk=yolcu\n";
     assert_eq!(
