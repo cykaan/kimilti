@@ -9,7 +9,7 @@ The first stir is all it takes.</em></p>
 
 <p align="center"><strong>Your scene sat still. Now it moves.</strong><br>
 <b>Sahneye bir satırla hareket.</b> A tiny tool that adds motion to <code>.glb</code> scenes from a few lines of
-text, Turkish or English. Doors swing, wheels spin, figures walk, run and dance to your song.
+text, Turkish or English. Doors swing, wheels spin, figures walk, fight, drive and dance to your song.
 Made for AI agents and for people who'd rather write one line than learn a timeline editor.</p>
 
 <p align="center">
@@ -215,6 +215,14 @@ Measured on 14 December 2026, release build, one 2.3 GHz cloud CPU core:
 ![Throws a grenade from behind a crate; strikes with the stock and stabs with a knife; throws on the run](examples/bomba.gif)
 
 ![Opens a door with one hand and the rifle in the other, aims again past it and up the stairs; comes down; pulls a door open with a pistol](examples/baskin.gif)
+
+![Gets into a car beside the driver and out again, fires out of the side window on a turn, swings a leg over a motorbike](examples/araba.gif)
+
+![Shot in their seats: one slumps over, one falls out of the door, one fires from the back seat; the rider falls off the motorbike](examples/pusu.gif)
+
+![Turns round for a bag on the back seat and puts it down, pushes the one beside out of the door, gets out of the car and onto the motorbike](examples/yolculuk.gif)
+
+![The driver is shot and the passenger grabs the wheel; the driver pulls a friend in through the back door](examples/kacis.gif)
 
 ![Struck on head, belly and leg; falls on its face and gets up; dies and drops its rifle](examples/vurulma.gif)
 
