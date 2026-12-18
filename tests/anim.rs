@@ -7533,4 +7533,14 @@ fn it_grooms_feeds_and_leads_a_horse() {
     // It looks after an animal, not a thing or another person.
     let wrong = glb("govde: tımar kafa, 0..2").err().unwrap();
     assert!(wrong.contains("four-legged"), "{wrong}");
+    // Too far off, it is told so.
+    let far = glb("govde: yürü (-2,0,0), 0..1\ngovde: tımar at_govde, 1..3, devam").unwrap();
+    assert!(
+        far.report
+            .warnings
+            .iter()
+            .any(|w| w.contains("out of reach")),
+        "{:?}",
+        far.report.warnings
+    );
 }

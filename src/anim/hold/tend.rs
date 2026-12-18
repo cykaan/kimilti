@@ -138,6 +138,26 @@ impl Plan {
             let last = *path.last().expect("strokes");
             path.push((off.1, last.1));
         }
+        if head.is_none() && verb != "timar" {
+            warnings.push(format!(
+                "line {}: '{name}' has no kafa=/head= in its figür line; its head is taken to be all of it",
+                m.line % crate::lang::BELT
+            ));
+        }
+        // Too far away to reach it: tell how far.
+        let unit = len(m_dir(&home, [0.0, 1.0, 0.0]));
+        let arm = &who.arms[k];
+        let joint = arm.elbow.unwrap_or(arm.hand);
+        let reach_of = unit * (len(sub(joint, arm.shoulder)) + len(sub(arm.hand, joint)));
+        let shoulder = m_point(&m_mul(&self.swept(body, on.1), &home), arm.shoulder);
+        let goal = m_point(&self.swept(on_whom, on.1), spot);
+        let far = len(sub(goal, shoulder)) - reach_of;
+        if far > 0.12 * reach_of {
+            warnings.push(format!(
+                "line {}: '{name}' is {far:.2} out of reach; have the figure stand right beside it",
+                m.line % crate::lang::BELT
+            ));
+        }
         let hands = self.hands(a, body, &who, vec![(k, spot)])?;
         self.holds.push(Hold {
             meet: Some(Meet {
@@ -147,7 +167,6 @@ impl Plan {
             }),
             ..Hold::empty(body, who, hands, on)
         });
-        let _ = warnings;
         Ok(())
     }
 }
