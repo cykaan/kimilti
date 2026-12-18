@@ -50,6 +50,9 @@ struct Seg {
     /// Facing carried over from the previous movement (`devam`), turned about this pivot, for a
     /// movement that does not turn the node itself.
     turn: Option<(Q, V3)>,
+    /// For a walk that carries on (`devam`) the way it goes, not the way the one before it left
+    /// the figure facing: that facing, to turn from as it sets off.
+    came: Option<Q>,
     /// Footsteps of a walk over uneven ground.
     gait: Option<Arc<Gait>>,
     /// For a leg of such a walk: the body's walk.
@@ -168,7 +171,35 @@ impl Seg {
     }
 
     /// Facing at the end, own or carried (with the pivot it turns about).
+    /// Setting off another way than it faced, it turns to it over its first steps.
+    fn turned_from(&self, r: Q, t: f64) -> Q {
+        let Some(was) = self.came else {
+            return r;
+        };
+        let to = self.own_facing(0.0).unwrap_or(r);
+        let near = (0..4).map(|k| was[k] * to[k]).sum::<f64>().abs().min(1.0);
+        let angle = 2.0 * near.acos().to_degrees();
+        if angle < 1.0 {
+            return r;
+        }
+        // Longer for a bigger turn, but never most of the walk.
+        let span = (0.15 + 0.35 * angle / 180.0).min(0.4 * (self.end - self.start));
+        let x = ((t - self.start) / span.max(1e-9)).clamp(0.0, 1.0);
+        let x = x * x * (3.0 - 2.0 * x);
+        let back = q_mul(r, [-to[0], -to[1], -to[2], to[3]]);
+        q_mul(back, q_lerp(was, to, x))
+    }
+
     fn end_facing(&self) -> Option<(Q, V3)> {
+        if let Kind::Walk(w) = &self.kind {
+            if self.curve.is_none() && w.spin != 0.0 {
+                let spun = q_axis_angle([0.0, 1.0, 0.0], w.spin);
+                return Some(match self.turn {
+                    Some((q, p)) => (q_mul(q, spun), p),
+                    None => (spun, self.pivot),
+                });
+            }
+        }
         self.own_facing(1.0).map(|r| (r, self.pivot)).or(self.turn)
     }
 
@@ -215,7 +246,14 @@ impl Seg {
                     QI,
                     [1.0; 3],
                 ),
-                self.own_facing(u),
+                self.own_facing(u).map(|r| self.turned_from(r, t)),
+            ),
+            (Kind::Walk(w), None) if w.spin != 0.0 => face(
+                m_trs(walk_offset(w, u), QI, [1.0; 3]),
+                Some(q_axis_angle(
+                    [0.0, 1.0, 0.0],
+                    w.spin * u * u * (3.0 - 2.0 * u),
+                )),
             ),
             (Kind::Walk(w), None) => m_trs(walk_offset(w, u), QI, [1.0; 3]),
             (Kind::Path(_), Some(c)) => face(m_trs(c.at(u).0, QI, [1.0; 3]), self.own_facing(u)),
@@ -997,6 +1035,7 @@ fn plan_all(glb: &Glb, script: &Script, zup: bool) -> Result<(Plan, Vec<String>)
                 chain: m.chain,
                 speed: (1.0, 1.0),
                 turn: None,
+                came: None,
                 gait: None,
                 body: None,
                 performer: None,
@@ -1038,6 +1077,8 @@ fn plan_all(glb: &Glb, script: &Script, zup: bool) -> Result<(Plan, Vec<String>)
                 seg.base = last;
                 if seg.own_facing(0.0).is_none() {
                     seg.turn = facing;
+                } else if matches!(seg.kind, Kind::Walk(_)) {
+                    seg.came = facing.map(|f| f.0);
                 }
             }
             face_wall(glb, &nodes, *ni, seg, (pace, hangs && seg.chain), zup)

@@ -159,6 +159,8 @@ Measured on 14 December 2026, release build, one 2.3 GHz cloud CPU core:
 - **Loads.** `tut cuval, omzunda` (`on-shoulder`) lifts a sack onto the shoulder, one hand on it, and walks
   with it; `dök kova` (`pour`) tips out a bucket held by its handle, the other hand under its bottom;
   `bırak odun, üstüne=kutuk` (`onto=`) puts a log right on top of a block, or of the log put there before.
+- **Turning round.** `dön 180` (`turn-round 180`, `dön sağ 90`) steps round where the figure stands; a walk
+  that carries on (`devam`) another way turns into it over its first steps instead of all at once.
 - **Barrows and stretchers.** `tut elarabasi, kollarından` (`by-handles`) lifts a wheelbarrow by its handles
   and pushes it on its rolling wheel wherever the figure walks; `tut sedye, birlikte` (`together`), said by two,
   has them lift a stretcher between them and carry it level as they walk.
@@ -259,6 +261,8 @@ Measured on 14 December 2026, release build, one 2.3 GHz cloud CPU core:
 ![Carries a sack on the shoulder; pours out a bucket; stacks logs on a block](examples/yuk.gif)
 
 ![Pushes a wheelbarrow with a stone in it, its wheel rolling](examples/elarabasi.gif)
+
+![Turns round where it stands with a bucket; turns into each new way as it walks a square](examples/don.gif)
 
 ![Two lift a stretcher between them, carry it and set it down](examples/sedye.gif)
 
