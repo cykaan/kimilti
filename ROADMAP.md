@@ -39,6 +39,7 @@
 - [x] Kaçış: `direksiyonu-kap`, `içeri-çek`
 - [x] Araçtan araca atlama: `bin araba2, atla`
 - [x] Sürerken ateş: sürücü bir eliyle sürer, öbürüyle camdan ateş eder
+- [x] Yüzme: `dal`, `kulaç`, `su-bekle`; sudan `çık kenar`
 - [x] Yaralı ve yardım: `topalla`, `yaralı`, `sar`; `sürükle eda 3`, `sar eda`
 - [x] Silah eldeyken bomba ve yakın dövüş: `fırlat bomba, kemerden`, `dipçik`, `bıçakla`; siperden ve koşarken de
 - [x] Silahla kapıdan ve merdivenden geçme: boş el kapıyı açar, silah göğse iner; merdivende namlu eğimi izler

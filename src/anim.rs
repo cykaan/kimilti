@@ -1664,7 +1664,9 @@ fn expand_act(
         m.start + action.lasts(a.times)
     });
     base.end = Some(end);
-    if action.loops && a.distance.is_none() && m.repeat.is_none() && end > m.start {
+    // In the water after something else it is one long move, so it comes out of that only once.
+    let once = action.floats && action.steps.is_some() && m.chain;
+    if action.loops && a.distance.is_none() && m.repeat.is_none() && end > m.start && !once {
         // A whole number of breaths, so the clip loops.
         let n = ((end - m.start) / action.seconds)
             .round()

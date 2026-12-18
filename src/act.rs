@@ -85,7 +85,7 @@ pub struct Action {
     /// Goes along step by step (or in place, as on a treadmill, when given no distance).
     pub steps: Option<Steps>,
     /// Stays up by itself, as in water.
-    floats: bool,
+    pub floats: bool,
     /// Sits: DROP runs from 0 (standing) to 1 (on the seat, whatever its height).
     pub sits: bool,
     /// Goes down as deep as the thing it is for (`tut kutu`).
@@ -2426,6 +2426,200 @@ pub const ACTIONS: &[Action] = &[
                 ],
             ),
             (1.0, &[]),
+        ],
+        ..STILL
+    },
+    Action {
+        // Front crawl: one arm over the water as the other pulls, the body rolling with them.
+        names: &["kulac", "front-crawl", "serbest", "freestyle"],
+        seconds: 1.6,
+        loops: true,
+        floats: true,
+        steps: Some(Steps {
+            way: Way::Ahead,
+            stride: 2.0,
+        }),
+        // Both hands meet ahead between strokes, so it comes out of a dive or a breaststroke.
+        keys: &[
+            (
+                0.0,
+                &[
+                    (LEAN, 84.0),
+                    (NOD, -24.0),
+                    (LOOSE, 1.0),
+                    (TUCK, 0.04),
+                    (ROLL, 0.0),
+                    (r(SWING), 174.0),
+                    (r(SIDE), 0.0),
+                    (r(ELBOW), 6.0),
+                    (l(SWING), 174.0),
+                    (l(SIDE), 0.0),
+                    (l(ELBOW), 6.0),
+                ],
+            ),
+            (
+                0.14,
+                &[
+                    (ROLL, 14.0),
+                    (TUCK, 0.1),
+                    (r(SWING), 92.0),
+                    (r(ELBOW), 35.0),
+                ],
+            ),
+            (
+                0.28,
+                &[
+                    (ROLL, 22.0),
+                    (TUCK, 0.04),
+                    (r(SWING), 4.0),
+                    (r(SIDE), 10.0),
+                    (r(ELBOW), 20.0),
+                ],
+            ),
+            (
+                0.4,
+                &[
+                    (ROLL, 8.0),
+                    (TUCK, 0.1),
+                    (r(SWING), 105.0),
+                    (r(SIDE), 45.0),
+                    (r(ELBOW), 75.0),
+                ],
+            ),
+            (
+                0.5,
+                &[
+                    (ROLL, 0.0),
+                    (TUCK, 0.04),
+                    (r(SWING), 174.0),
+                    (r(SIDE), 0.0),
+                    (r(ELBOW), 6.0),
+                ],
+            ),
+            (
+                0.64,
+                &[
+                    (ROLL, -14.0),
+                    (TUCK, 0.1),
+                    (l(SWING), 92.0),
+                    (l(ELBOW), 35.0),
+                ],
+            ),
+            (
+                0.78,
+                &[
+                    (ROLL, -22.0),
+                    (TUCK, 0.04),
+                    (l(SWING), 4.0),
+                    (l(SIDE), 10.0),
+                    (l(ELBOW), 20.0),
+                ],
+            ),
+            (
+                0.9,
+                &[
+                    (ROLL, -8.0),
+                    (TUCK, 0.1),
+                    (l(SWING), 105.0),
+                    (l(SIDE), 45.0),
+                    (l(ELBOW), 75.0),
+                ],
+            ),
+            (1.0, &[]),
+        ],
+        ..STILL
+    },
+    Action {
+        // Treads water upright, head out: the legs pedal, the hands scull.
+        names: &["su-bekle", "tread", "tread-water", "suda-bekle"],
+        seconds: 1.6,
+        loops: true,
+        floats: true,
+        // Stroke after stroke on the spot, as the swims do (so it comes out of one only once).
+        steps: Some(Steps {
+            way: Way::Ahead,
+            stride: 0.0,
+        }),
+        keys: &[
+            (
+                0.0,
+                &[
+                    (DROP, 0.62),
+                    (LOOSE, 1.0),
+                    (LEAN, 8.0),
+                    (NOD, -6.0),
+                    (TUCK, 0.18),
+                    (r(SWING), 30.0),
+                    (r(SIDE), 42.0),
+                    (r(OUT), 25.0),
+                    (r(ELBOW), 60.0),
+                    (l(SWING), 30.0),
+                    (l(SIDE), 42.0),
+                    (l(OUT), 25.0),
+                    (l(ELBOW), 60.0),
+                ],
+            ),
+            (
+                0.5,
+                &[
+                    (DROP, 0.58),
+                    (TUCK, 0.28),
+                    (r(OUT), -15.0),
+                    (r(SIDE), 50.0),
+                    (l(OUT), -15.0),
+                    (l(SIDE), 50.0),
+                ],
+            ),
+            (1.0, &[]),
+        ],
+        ..STILL
+    },
+    Action {
+        // Head first into the water from the edge: crouches, springs out and down, and comes
+        // flat at the end as it starts to swim (`dal (2,0,-0.7)`, then `yüz, devam`).
+        names: &["dal", "dive"],
+        seconds: 1.5,
+        travel: Some(2.2),
+        air: Some((0.3, 0.8)),
+        floats: true,
+        keys: &[
+            (
+                0.22,
+                &[
+                    (DROP, 0.26),
+                    (LEAN, 38.0),
+                    (NOD, 10.0),
+                    (r(SWING), 150.0),
+                    (r(ELBOW), 10.0),
+                    (l(SWING), 150.0),
+                    (l(ELBOW), 10.0),
+                ],
+            ),
+            (
+                0.34,
+                &[
+                    (DROP, 0.0),
+                    (LEAN, 55.0),
+                    (NOD, -10.0),
+                    (LOOSE, 1.0),
+                    (r(SWING), 178.0),
+                    (r(ELBOW), 2.0),
+                    (l(SWING), 178.0),
+                    (l(ELBOW), 2.0),
+                ],
+            ),
+            (0.62, &[(LEAN, 105.0), (NOD, -20.0)]),
+            (
+                1.0,
+                &[
+                    (LEAN, 82.0),
+                    (NOD, -30.0),
+                    (r(SWING), 172.0),
+                    (r(ELBOW), 4.0),
+                    (l(SWING), 172.0),
+                    (l(ELBOW), 4.0),
+                ],
+            ),
         ],
         ..STILL
     },
@@ -4915,7 +5109,8 @@ pub fn find(name: &str) -> Option<usize> {
 impl Action {
     /// Stays as it ended (lying on the ground) instead of coming back to standing.
     pub fn stays(&self) -> bool {
-        let down = ["ol", "otur", "asil", "yat", "surun", "suruklen"].contains(&self.names[0]);
+        let down =
+            ["ol", "otur", "asil", "yat", "surun", "suruklen", "dal"].contains(&self.names[0]);
         down || self.rides() || self.hides()
     }
 
@@ -4931,7 +5126,8 @@ impl Action {
 
     /// Down low (or seated) when it is over: what comes next comes up from there.
     pub fn ends_low(&self) -> bool {
-        self.stays_low() || ["otur", "oturmus", "comelik"].contains(&self.names[0])
+        // In the water it is not standing either: the next move starts from how it is there.
+        self.stays_low() || self.floats || ["otur", "oturmus", "comelik"].contains(&self.names[0])
     }
 
     /// Lies on its belly or is behind its cover, until it gets up.

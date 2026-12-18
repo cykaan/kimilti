@@ -1580,7 +1580,8 @@ fn every_move_is_smooth_stays_above_the_floor_and_comes_back() {
                     let q = [c & 1, c >> 1 & 1, c >> 2 & 1].map(|b| b as f64);
                     let w = p.at(i, part, q);
                     // Shins this fat tip over their edges; their soles are checked below.
-                    if !part.ends_with('b') {
+                    // In the water hands and feet go below its top, where the floor would be.
+                    if !part.ends_with('b') && !a.floats {
                         // So do a head that is a cube, turned aside where it lies, and the knees.
                         let deep = match part {
                             // On one knee.
@@ -1601,12 +1602,16 @@ fn every_move_is_smooth_stays_above_the_floor_and_comes_back() {
                     }
                 }
             }
-            for shin in ["sb", "rb"] {
+            for shin in ["sb", "rb"].into_iter().filter(|_| !a.floats) {
                 let s = p.at(i, shin, SOLE);
                 assert!(s[1] > -0.06, "{verb} #{i}: {shin} {s:?}");
             }
         }
         assert!(moved > if a.loops { 0.02 } else { 0.1 }, "{verb}: {moved}");
+        // In the water it stays down there; the swimming test follows it.
+        if a.floats {
+            continue;
+        }
         // Ends standing as it began, at most further along; only dying stays down.
         for part in PARTS {
             let d = sub(p.at(n, part, SOLE), rest(part));
@@ -2445,8 +2450,11 @@ fn skeletons_play_the_moves() {
             "{hand:?}"
         );
         let standing = at(120, "Head", o)[1];
+        // A dive ends in the water, as far down as the script says.
         assert!(
-            if a.stays() {
+            if a.floats {
+                standing < 1.2
+            } else if a.stays() {
                 standing < if a.sits { 1.25 } else { 0.5 }
             } else {
                 (standing - 1.55).abs() < 1e-3
@@ -7084,4 +7092,44 @@ fn at_the_wheel_it_shoots_with_one_hand_and_steers_with_the_other() {
         turned = turned.max(dot(norm(a), norm(b)).clamp(-1.0, 1.0).acos().to_degrees());
     }
     assert!(turned > 10.0, "{turned}");
+}
+
+#[test]
+fn it_dives_in_swims_treads_water_and_climbs_out() {
+    let scene = include_bytes!("../examples/yuzme.glb");
+    let script = include_str!("../examples/yuzme.kimilti");
+    let script = script.split("--- hareket ---").nth(1).unwrap();
+    let n = 64;
+    let all = clips(scene, script, n);
+    let k = |p: &str| all[0].2.iter().position(|x| x == p).unwrap();
+    let clip = |name: &str| &all.iter().find(|c| c.0 == name).unwrap().3;
+    let hips = |m: &[M4]| m_point(&m[k("govde")], [0.2, 0.87, 0.0]);
+    let head = |m: &[M4]| m_point(&m[k("kafa")], [0.2, 1.74, 0.0]);
+    // Through the air and flat on the water, two metres out (the water's top is 0.3 down).
+    let swim = clip("dal_kulaç_çık");
+    let at = |t: f64| &swim[(t / 6.4 * n as f64).round() as usize];
+    let up = hips(at(0.75));
+    let lands = hips(at(1.5));
+    assert!(up[1] > 0.6 && up[0] > 0.8, "{up:?}");
+    assert!((lands[1] + 0.3).abs() < 0.2 && lands[0] > 1.6, "{lands:?}");
+    // Swims across, then up onto the far edge on its feet.
+    let ashore = hips(at(6.4));
+    let feet = m_point(&at(6.4)[k("sol_baldir")], [0.2, 0.0, 0.0]);
+    assert!(ashore[0] > 5.05 && ashore[1] > 0.7, "{ashore:?}");
+    assert!(feet[1].abs() < 0.1, "{feet:?}");
+    // Treading water: the head stays out of it all along.
+    let tread = clip("su_bekle");
+    for m in &tread[n / 3..] {
+        let h = head(m);
+        assert!(h[1] > -0.2 && h[1] < 0.6, "{h:?}");
+    }
+    let head_lines: Vec<&str> = script.lines().filter(|l| l.starts_with("figür")).collect();
+    let run = |lines: &str| {
+        let src = format!("{}\nklip a\n{lines}", head_lines.join("\n"));
+        animate(scene, &src, &Options::default()).unwrap().glb
+    };
+    assert_eq!(
+        run("govde: dal (2,0,-1.15), 0..1.5\ngovde: kulaç 2, 1.5..3.5, devam\ngovde: su-bekle, 3.5..5, devam"),
+        run("govde: dive (2,0,-1.15), 0..1.5\ngovde: freestyle 2, 1.5..3.5, then\ngovde: tread, 3.5..5, then")
+    );
 }

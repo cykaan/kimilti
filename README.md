@@ -74,7 +74,8 @@ Measured on 14 December 2026, release build, one 2.3 GHz cloud CPU core:
   punch, slash, kick, block, hit, crouch, leap, roll, wave, pickup, die). Start a slash during a
   run or a leap and the arms do it while the legs carry on. Each is its own clip in one `.glb`.
 - **Moves for action games.** `nişan-al`, `ateş` (take aim, shoot), `gerile`, `yanla` (back up,
-  strafe, always facing ahead), `tırman` (climb), `yüz` (swim). In place for a game engine, or
+  strafe, always facing ahead), `tırman` (climb), `yüz` (swim), `kulaç` (freestyle), `su-bekle`
+  (tread water), `dal` (dive in from the edge); `çık` climbs out of the water. In place for a game engine, or
   `tırman 2` to go that far. Aim and shoot while backing away or strafing.
 - **Everyday moves.** `otur`, `kucakla`, `kullan`, `it`, `çek`, `sinsi`, `fırlat`, `iç`, `kutla`,
   `kalk`, `doğrul` (sit, carry, use, push, pull, sneak, throw, drink, cheer, stand up, get up). They combine: carry a
@@ -226,6 +227,8 @@ Measured on 14 December 2026, release build, one 2.3 GHz cloud CPU core:
 ![Turns round for a bag on the back seat and puts it down, pushes the one beside out of the door, gets out of the car and onto the motorbike](examples/yolculuk.gif)
 
 ![The driver is shot and the passenger grabs the wheel; the driver pulls a friend in through the back door](examples/kacis.gif)
+
+![Dives in from the edge, swims freestyle and climbs out on the far side; treads water; breaststroke](examples/yuzme.gif)
 
 ![Struck on head, belly and leg; falls on its face and gets up; dies and drops its rifle](examples/vurulma.gif)
 
