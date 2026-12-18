@@ -1039,7 +1039,18 @@ fn parse_motion(
             let steps = !beasts_only && crate::act::ACTIONS[action].steps.is_some();
             let shoots = !beasts_only && crate::act::ACTIONS[action].again.is_some();
             let covers = !beasts_only && crate::act::ACTIONS[action].covers;
+            // `kürek kurek 3`: with the paddle it is told, three times.
+            let paddles = !beasts_only && crate::act::ACTIONS[action].names[0] == "kurek";
             let times = match args {
+                [.., n] if paddles => match num(n) {
+                    Ok(n) if (1.0..=1000.0).contains(&n) && n.fract() == 0.0 => n as u32,
+                    Ok(_) => {
+                        return Err(format!(
+                            "{verb} takes an optional number of times (1 to 1000): {verb} 3"
+                        ))
+                    }
+                    Err(_) => 1,
+                },
                 [n] | [_, n] if shoots && (args.len() == 1) != covers => match num(n) {
                     Ok(n) if (1.0..=1000.0).contains(&n) && n.fract() == 0.0 => n as u32,
                     _ => {
@@ -1061,7 +1072,7 @@ fn parse_motion(
                 }
                 _ if covers => Some(false),
                 "surukle" | "kurtar" if !beasts_only => Some(false),
-                "sar" if !beasts_only => Some(true),
+                "sar" | "kurek" if !beasts_only => Some(true),
                 "firlat" | "tirman" | "yanla" | "asili-yanla" if !beasts_only => Some(true),
                 "ok-at" | "bicakla" if !beasts_only => Some(false),
                 _ if hits => Some(true),
@@ -1078,7 +1089,11 @@ fn parse_motion(
                 }
                 _ => (None, args),
             };
-            let args = if covers && shoots { &[][..] } else { args };
+            let args = if (covers || paddles) && shoots {
+                &[][..]
+            } else {
+                args
+            };
             let arrow = !beasts_only && crate::act::ACTIONS[action].names[0] == "ok-at";
             let knife = !beasts_only && crate::act::ACTIONS[action].names[0] == "bicakla";
             let (at, args) = match args {
@@ -1115,7 +1130,7 @@ fn parse_motion(
             };
             let travels = travels
                 || arrow && at.is_none()
-                || takes == Some(true) && object.is_some() && !steps && !hits;
+                || takes == Some(true) && object.is_some() && !steps && !hits && !paddles;
             // Ahead it can also be told where to, as a walk is.
             let ahead = steps
                 && matches!(crate::act::ACTIONS[action].steps, Some(s) if s.way == crate::act::Way::Ahead);

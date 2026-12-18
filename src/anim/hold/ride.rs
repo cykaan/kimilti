@@ -433,6 +433,8 @@ impl Plan {
                 let off = z.abs() - half;
                 let wrong = match kind {
                     // A car seat is got into from its own side.
+                    // A boat is got into over either side.
+                    Seat::Car { .. } if boat(&self.nodes[horse].name) => false,
                     Seat::Car { .. } => {
                         // Both where the car is at rest.
                         let middle = m_point(&back, self.world_place(horse, start));
@@ -464,10 +466,18 @@ impl Plan {
                 let now = now - 360.0 * (now / 360.0).round();
                 ([x, at[1] / leg, z.abs()], now, left)
             }
+            // Out of a boat back onto where it got in from.
+            Phase::Down if boat(&self.nodes[horse].name) && before.is_some() => {
+                let b = before.as_ref().expect("just looked");
+                (b.from, 0.0, b.side)
+            }
             _ => {
                 let mut left = before.as_ref().map_or(1.0, |b| b.side);
                 let by = script.motions.iter().find(|o| o.line + PARTNER == m.line);
-                if let Seat::Car { .. } = kind {
+                if matches!(kind, Seat::Car { .. }) && boat(&self.nodes[horse].name) {
+                    // Over the side, away from the one it got in by.
+                    left = -before.as_ref().map_or(-1.0, |b| b.side);
+                } else if let Seat::Car { .. } = kind {
                     // By the door beside its seat: the driver's on the left.
                     left = if chair % 2 == 1 { -1.0 } else { 1.0 };
                 } else if let Some(by) = by {
@@ -703,7 +713,7 @@ impl Plan {
         };
         let mut tris: Vec<[V3; 3]> = Vec::new();
         for j in (0..self.nodes.len()).filter(|&j| under(j)) {
-            if glb.json["nodes"][j].get("skin").is_some() {
+            if glb.json["nodes"][j].get("skin").is_some() || loose_in(&self.nodes[j].name) {
                 continue;
             }
             let Some(prims) = self.nodes[j].mesh.and_then(|i| glb.mesh_prims(i).ok()) else {
@@ -802,7 +812,10 @@ impl Plan {
         let kind = if bike {
             Seat::Bike
         } else {
-            Seat::Car { drives: which == 0 }
+            // A boat is rowed, not driven: every seat in it is a passenger's.
+            Seat::Car {
+                drives: which == 0 && !boat(name),
+            }
         };
         Ok((front, saddle, half, y0, kind))
     }
@@ -904,5 +917,44 @@ impl Plan {
             last = s.end_offset();
             facing = s.end_facing();
         }
+    }
+}
+
+/// A boat, by its name: sat in like a car, but with no wheel and no doors.
+pub(crate) fn boat(name: &str) -> bool {
+    named(
+        name,
+        &[
+            "tekne", "boat", "kayik", "kayık", "sandal", "bot", "kano", "canoe",
+        ],
+    )
+}
+
+/// The name is one of these words, or one followed by a number or a mark (`tekne2`,
+/// `kayik_mavi`), so that `sandalye` is no `sandal`.
+fn named(name: &str, words: &[&str]) -> bool {
+    let n = name.to_lowercase();
+    words.iter().any(|w| {
+        n.strip_prefix(w)
+            .is_some_and(|rest| rest.chars().next().is_none_or(|c| !c.is_alphabetic()))
+    })
+}
+
+/// A paddle or oar left in a boat: not part of its shape.
+fn loose_in(name: &str) -> bool {
+    named(name, &["kurek", "kürek", "paddle", "oar"])
+}
+
+#[cfg(test)]
+mod tests {
+    #[test]
+    fn a_boat_is_told_by_its_whole_name() {
+        for yes in ["tekne", "Tekne2", "kayik_mavi", "sandal", "bot-1", "Boat"] {
+            assert!(super::boat(yes), "{yes}");
+        }
+        for no in ["sandalye", "botanik", "bottle", "araba", "teknedeki"] {
+            assert!(!super::boat(no), "{no}");
+        }
+        assert!(super::loose_in("kurek2") && !super::loose_in("oars_rack"));
     }
 }

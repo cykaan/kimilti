@@ -457,6 +457,8 @@ pub struct Plan {
     butts: Vec<(usize, V3)>,
     /// Things figures have in their hands.
     holds: Vec<Hold>,
+    /// Paddles plied from a seat (`kürek kurek 3`).
+    paddles: Vec<hold::Paddle>,
     shots: Vec<hold::Shot>,
     cords: Vec<hold::Cord>,
     /// Who sits on whose back.
@@ -1091,6 +1093,7 @@ fn plan_all(glb: &Glb, script: &Script, zup: bool) -> Result<(Plan, Vec<String>)
         links: Vec::new(),
         info: json!({"loop": script.looped, "speed": 0.0}),
         holds: Vec::new(),
+        paddles: Vec::new(),
         hits: Vec::new(),
         throws: Vec::new(),
         butts: Vec::new(),

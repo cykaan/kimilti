@@ -768,6 +768,10 @@ game character (one word each; each has its own length, a..b or a length changes
        direksiyonu-kap|grab-wheel: from beside the driver, over to the wheel, steering till its next move
        içeri-çek|pull-in OTHER, koltuk|seat=SEAT: reaches out to OTHER by that seat's door, who gets in
        bin|get-on CAR2, atla|leap: from the seat it is in, across into CAR2 or onto a motorbike alongside
+       a BOAT (named tekne, kayık|kayik, sandal, kano, bot, boat, canoe, maybe with a number or _ after):
+       no doors, stepped into from a jetty; in BOAT steps
+       back out. kürek|paddle [PADDLE] [times]: from the seat, the paddle (bağla PADDLE -> BOAT) in both
+       hands, dipped right then left
        Narrower than a leg is long: a motorbike, got on astride, hands on the bars
   sendele|stagger [0.8]   a few steps back, off balance   sıyrıl|evade   leans back out of the way
   kay|slide [(dx,dy,dz)]   down on one hip, feet first, and up again; best after koş

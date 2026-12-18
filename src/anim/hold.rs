@@ -11,11 +11,13 @@ use crate::face::{self, Shape};
 
 mod bow;
 mod meet;
+mod paddle;
 mod ride;
 mod strike;
 mod swing;
 pub(super) use bow::{Cord, Shot};
 use meet::Meet;
+pub(super) use paddle::Paddle;
 pub(super) use ride::{Mounted, Spin};
 use swing::Swing;
 
@@ -440,6 +442,9 @@ impl Plan {
         if let Some(m) = self.arrow_at(ni, t).or_else(|| self.cord_at(ni, t)) {
             return Some(m);
         }
+        if let Some(m) = self.paddle_at(ni, t) {
+            return Some(m);
+        }
         let mut all = self
             .holds
             .iter()
@@ -594,6 +599,10 @@ impl Plan {
         let mut all: Vec<(&Motion, &Act, Doing)> = Vec::new();
         for m in &script.motions {
             if let Kind::Act(a) = &m.kind {
+                if ACTIONS[a.action].names[0] == "kurek" && !a.beasts_only {
+                    self.add_paddle(glb, (m, a), zup)
+                        .map_err(|e| format!("line {}: {e}", m.line % crate::lang::BELT))?;
+                }
                 all.extend(doing(a).map(|d| (m, &**a, d)));
             }
             if let Kind::Beast(b) = &m.kind {
