@@ -134,6 +134,9 @@ MANY = {
         ("topalla>karnını_tut>kolunu_sar", "topalla; yaralı; sar", "yakin"),
         ("sürükle", "öl; sürükle eda 1.5", "yandan"),
         ("yardım", "sar eda", "capraz")]),
+    "surus": (3, 266, 0, [
+        ("sürerken_ateş", "ateş 4, camdan (sürücü)", "ustten"),
+        ("yakından", "bir el direksiyonda", "tepe")]),
     "atlama": (3, 266, 0, [
         ("arabadan_arabaya", "bin araba2, atla, koltuk=sürücü", "ustten"),
         ("yakından", "atla (araçlar dururken)", "yakin"),

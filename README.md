@@ -141,7 +141,8 @@ Measured on 14 December 2026, release build, one 2.3 GHz cloud CPU core:
   gun itself, `bıçakla bicak eda` (`knife bicak eda`) stabs and puts the knife away. Then it aims again.
 - **Cars and motorbikes.** `bin araba` (`get-on car`) gets in by the door, back first, head down, legs swung in;
   `koltuk=yolcu` (`seat=passenger`) sits beside the driver. The driver's hands stay on the wheel and it turns as the
-  car does; `ateş 3, camdan` (`shoot 3, out-window`) fires out of the side window. `bin motor` swings a leg over a
+  car does; `ateş 3, camdan` (`shoot 3, out-window`) fires out of the side window, the driver with its outer
+  hand while the other one keeps steering. `bin motor` swings a leg over a
   motorbike and reaches for the bars. `in araba` gets out. Shot in its seat, `öl` slumps it over the wheel or
   against its door and the car takes it along; `öl, dışarı` (`die, fall-out`) drops it out of its door, and off a
   motorbike it falls to the side. `siper araba` hides behind the car. From its seat `tut canta` turns round to
