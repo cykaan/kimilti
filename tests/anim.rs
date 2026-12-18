@@ -7442,4 +7442,15 @@ fn wolves_draw_a_sled_its_driver_standing_on_the_back() {
         glb("govde: bin kizak, koltuk=ayakta, 0..2\nk_govde: koş (4,0,0), 2..4\nk2_govde: koş (4,0,0), 2..4"),
         glb("govde: get-on kizak, seat=standing, 0..2\nk_govde: run (4,0,0), 2..4\nk2_govde: run (4,0,0), 2..4")
     );
+    // Standing is for what an animal draws, not for a car.
+    let free = format!(
+        "{}\nklip a\ngovde: bin kizak, koltuk=ayakta, 0..2",
+        script
+            .lines()
+            .filter(|l| l.starts_with("figür"))
+            .collect::<Vec<_>>()
+            .join("\n")
+    );
+    let wrong = animate(scene, &free, &Options::default()).err().unwrap();
+    assert!(wrong.contains("ayakta"), "{wrong}");
 }

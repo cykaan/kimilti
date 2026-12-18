@@ -161,11 +161,13 @@ impl Plan {
         let home = self.nodes[r.body]
             .parent
             .map_or(M_ID, |p| rest_world(&self.nodes, p));
-        // Getting off it goes along with it, but not up and down as it breathes; once off, it
-        // stays where it got down, whatever the thing does next.
+        // Getting off it goes along with it, but not up and down as an animal breathes; once
+        // off, it stays where it got down, whatever the thing does next.
         let saddle = if self.gets_off(r) {
             let mut s = self.saddle(r, t.min(r.end));
-            s[13] = self.saddle(r, r.start)[13];
+            if !r.rigid {
+                s[13] = self.saddle(r, r.start)[13];
+            }
             s
         } else {
             self.saddle(r, t)
@@ -763,6 +765,11 @@ impl Plan {
         let ((f0, f1), (r0, r1), (y0, y1)) = (span(front), span(right), span(up));
         let (long, wide, high) = (f1 - f0, r1 - r0, y1 - y0);
         let stands = which == crate::lang::STANDS;
+        if stands && !self.hitches.iter().any(|h| h.cart == car) {
+            return Err(format!(
+                "koltuk=ayakta/seat=standing is for a sled or cart an animal draws (koşum {name} -> ...)"
+            ));
+        }
         // Drawn by an animal it is no motorbike, however narrow: a sled.
         let bike = wide < leg && !self.hitches.iter().any(|h| h.cart == car) && !stands;
         if bike && which > 0 {
