@@ -110,6 +110,9 @@ masa: ölçekle 1 1.15, 3..4, sek, menteşe=alt
   | `ok-at ok eda` | `shoot-arrow ok eda` | sırtından ok alır, yayı gerer, atar | 2.4 s |
   | `bin at` | `mount-up at` | dört ayaklı bir figürün sırtına çıkar, orada kalır | 2.4 s |
   | `in at` | `let-go at` | sırtından iner | 2 s |
+  | `bin araba` | `get-on araba` | kapının yanından arabaya biner, sürücü koltuğuna oturur; `koltuk=yolcu` yan koltuk | 2.4 s |
+  | `in araba` | `get-off araba` | arabadan iner, kapının yanında durur | 2 s |
+  | `bin motor` | `get-on motor` | bacağını aşırıp motosiklete biner, elleri gidonda | 2.4 s |
   | `topalla` | `limp` | sağ bacağı yaralı yürür, eli uyluğunda; `sol` öbür bacak; `karın`, `kol` başka yara | adımı 1.25 s, döngü |
   | `yaralı` | `wounded` | iki büklüm durur, karnını tutar; `bacak`, `kol` başka yara | 2.4 s, döngü |
   | `sar` | `bandage` | kolunu sarar; `karın`; `bacak` diz çökerek | 3.2 s, 3.6 s |
@@ -265,6 +268,17 @@ masa: ölçekle 1 1.15, 3..4, sek, menteşe=alt
   `bin at, üstünde` klibe atın üstünde başlar; `üstünde` yazmazsan figür yanından biner. Binmek için atın sırtının ortasında, yanında dursun (gövdesine 15-90 cm); uzaksa program ne kadar olduğunu söyler. Binip inerken at dursun (`at: bekle`). Eyer üstünde `savur`, `sapla`, `ok-at`, `vur`, `savun` ve öbür üst gövde hareketleri çalışır; gövdesini hedefe döndürür. `öl` attan düşürür, ardından `doğrul, ..., devam` yazılabilir. `in at, ..., devam` sonrasında yürüyüp gidebilir.
 
   Örnek: `examples/binici.kimilti`, `examples/binici.gif`.
+
+  Araba ve motosiklet: aynı `bin` ve `in` dört ayaklı olmayan bir nesneyle de çalışır. Figür kapının yanında, arabaya bakarak ya da yan dönerek dursun; arkasını koltuğa döner, başını eğer, bacaklarını içeri alır. Araba gittiği yere sürücüyü ve yolcuyu da götürür:
+
+  ```text
+  araba: yol (0,0,0) (3,0,0) (6,2.5,0), 0..6, dön
+  govde: bin araba, içinde
+  govde2: bin araba, içinde, koltuk=yolcu
+  govde2: ateş 3, 1..3, camdan
+  ```
+
+  `içinde` (`inside`) klibe koltukta başlatır; süre yazılmazsa figür bir sonraki hareketine kadar oturur. Koltuk `koltuk=sürücü`, `yolcu`, `arka-sol`, `arka-sağ` (`seat=driver, passenger, back-left, back-right`); yazılmazsa sürücü. Koltuk arabanın önüne göre bulunur: arabanın önü `+x` olsun, sürücü solda. Figür kendi tarafındaki kapıdan biner; öbür taraftaysa program söyler. Sürücü direksiyonu tutar, araba döndükçe direksiyon da elleriyle birlikte döner. Direksiyon arabanın `direksiyon` (ya da `steering`, `wheel`) adlı parçasıdır; başka adı varsa `direksiyon=simit` yaz. `ateş ..., camdan` (`out-window`) oturan figürü kendi tarafındaki cama döndürüp ateş ettirir. Araba içinde `öl` yazılmaz, önce `in araba`. Arabanın genişliği bacak boyundan darsa motosiklet sayılır: ata biner gibi bacağını aşırır, gidona uzanır, öne eğilir. Örnek: `examples/araba.kimilti`, `examples/araba.gif`.
 
   `nişan-al`, `ateş`, `kucakla`, `iç`, `otur`, `savun` ve `çömel` daha uzun bir aralık alınca ağır çekime girmez, duruşu o kadar uzun tutar: `nişan-al, 0..5`. `ateş, 0..3` üç saniye boyunca nişan alıp sonunda ateş eder.
 

@@ -461,6 +461,8 @@ pub struct Plan {
     cords: Vec<hold::Cord>,
     /// Who sits on whose back.
     rides: Vec<hold::Mounted>,
+    /// Steering wheels turned by those who drive.
+    wheels: Vec<hold::Spin>,
     /// What faces and fingers do.
     faces: face::Faces,
     /// Figures that play another model's clip.
@@ -1092,6 +1094,7 @@ fn plan_all(glb: &Glb, script: &Script, zup: bool) -> Result<(Plan, Vec<String>)
         hits: Vec::new(),
         throws: Vec::new(),
         butts: Vec::new(),
+        wheels: Vec::new(),
         shots: Vec::new(),
         cords: Vec::new(),
         rides: Vec::new(),
@@ -2466,7 +2469,7 @@ fn performer(
         kick: (1.0, 1.0),
         lunge: 1.0,
         much: a.much,
-        twist: 0.0,
+        twist: a.window.unwrap_or(0.0),
         raise: 0.0,
         ride: None,
         span: ACTIONS[a.action].seconds,
@@ -2836,6 +2839,9 @@ impl Plan {
         if let Some(l) = self.links.iter().find(|l| l.bone == ni) {
             return self.linked(l, t);
         }
+        if let Some(at) = self.spun(ni, t) {
+            return at;
+        }
         if let Some(m) = self.held_at(ni, t) {
             let up = n.parent.map(|p| self.world_of(p, t));
             let back = up.and_then(|m| m_inverse(&m)).unwrap_or(M_ID);
@@ -3092,6 +3098,15 @@ impl Plan {
                 .keys()
                 .filter(|l| !all.iter().any(|a| a.0 == l.0)),
         );
+        let frames = (self.duration * self.fps).round().max(1.0) as usize;
+        let every: Vec<f64> = (0..=frames)
+            .map(|k| (k as f64 / self.fps).min(self.duration))
+            .collect();
+        for w in &self.wheels {
+            if !all.iter().chain(&more).any(|a| a.0 == w.node) {
+                more.push((w.node, every.clone(), true));
+            }
+        }
         let beside = all.len();
         // Fingers of a hand move as one, and share their times.
         let mut shared: Option<(Vec<f64>, usize)> = None;

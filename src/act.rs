@@ -384,7 +384,7 @@ pub const ACTIONS: &[Action] = &[
     },
     Action {
         // Sits there.
-        names: &["binili", "riding"],
+        names: &["binili", "riding", "sur", "drive"],
         seconds: 0.05,
         keys: &[(0.0, RIDES[0].1), (1.0, &[])],
         ..STILL
@@ -5756,11 +5756,16 @@ impl Performer {
         let there = |at: [f64; 3]| m_point(&inv, add(self.hips, self.place(at, r.side)));
         let near = |k: usize| (k == 0) == (r.side > 0.0);
         let legs = self.legs.iter().enumerate();
-        let legs = legs.map(|(k, leg)| leg.reach(self.front, there(r.foot(u, near(k)))));
+        // A leg swung over a motorbike goes up behind it, past the hips' height out to the side.
+        let over = matches!(r.seat, crate::ride::Seat::Bike);
+        let legs = legs.map(|(k, leg)| match there(r.foot(u, near(k))) {
+            at if over => leg.reach_aside(self.front, at),
+            at => leg.reach(self.front, at),
+        });
         Pose {
             legs: legs.collect(),
             reach: (0..self.arms.len())
-                .map(|k| self.arm_to(&self.arms[k], there(r.hands(near(k)))))
+                .map(|k| self.arm_to(&self.arms[k], there(r.hands(near(k), u))))
                 .collect(),
             grip: r.grip(u),
             body,

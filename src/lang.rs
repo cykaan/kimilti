@@ -279,6 +279,12 @@ pub struct Act {
     pub times: u32,
     /// Height of a leap (`None` = half a leg), or of the seat (`None` = 0.45).
     pub height: Option<f64>,
+    /// Which seat of a car it gets into: 0 the driver's, 1 beside it, 2 and 3 behind.
+    pub seat: Option<usize>,
+    /// Its steering wheel, if it is not called so.
+    pub wheel: Option<String>,
+    /// Shoots out of the window of the car it sits in; how far it turns there, in degrees.
+    pub window: Option<f64>,
     /// The figure's own front; `None` = +X.
     pub dir: Option<V3>,
     /// Done with the left hand or foot.
@@ -1163,6 +1169,9 @@ fn parse_motion(
                 strides: 1.0,
                 times,
                 height: None,
+                seat: None,
+                wheel: None,
+                window: None,
                 dir: None,
                 left: false,
                 in_place: false,
@@ -1729,8 +1738,23 @@ fn act_option(kind: &mut Kind, key: &str, val: Option<&str>) -> Result<bool, Str
             let Some(i) = does else { return Ok(false) };
             a.answer = Some(Some(i));
         }
-        ("ustunde" | "mounted" | "riding", None) if verb == "bin" => {
+        ("ustunde" | "mounted" | "riding" | "icinde" | "inside", None) if verb == "bin" => {
             a.action = crate::act::find("binili").expect("in the table");
+        }
+        ("camdan" | "out-window", None) if ["ates", "nisan-al"].contains(&verb) => {
+            a.window = Some(0.0);
+        }
+        ("direksiyon" | "wheel", Some(v)) if ["bin", "binili"].contains(&verb) => {
+            a.wheel = Some(v.to_string());
+        }
+        ("koltuk" | "seat", Some(v)) if ["bin", "binili"].contains(&verb) => {
+            a.seat = Some(match fold(v).as_str() {
+                "surucu" | "driver" => 0,
+                "yolcu" | "on-yolcu" | "passenger" => 1,
+                "arka" | "arka-sol" | "back" | "back-left" => 2,
+                "arka-sag" | "back-right" => 3,
+                _ => return Err(format!("koltuk/seat is sürücü, yolcu, arka-sol or arka-sağ (driver, passenger, back-left, back-right); got '{v}'")),
+            });
         }
         ("asili" | "hanging", None) if verb == "cik" => a.hung = true,
         ("dongu" | "loop", None) if verb == "asil" => {
@@ -2342,12 +2366,52 @@ pub(crate) fn riding<'a>(motions: &'a [Motion], node: &str, t: f64) -> Option<&'
 /// `in at` gets off it, and what is done in the saddle can be done there.
 fn mind_the_saddle(motions: &mut [Motion], figures: &[Figure]) -> Result<(), String> {
     use crate::act::{find, ACTIONS};
-    for m in motions.iter_mut() {
+    // Out of a car or off a motorbike it is in, as off an animal.
+    let inside: Vec<bool> = motions
+        .iter()
+        .map(|m| match (&m.kind, riding(motions, &m.node, m.start)) {
+            (Kind::Act(a), Some(on)) => match &on.kind {
+                Kind::Act(b) => a.object.is_some() && a.object == b.object,
+                _ => false,
+            },
+            _ => false,
+        })
+        .collect();
+    for (m, inside) in motions.iter_mut().zip(inside) {
         if let Kind::Act(a) = &mut m.kind {
-            let animal = a.object.as_ref().is_some_and(|o| is_four(figures, o));
+            let animal = a.object.as_ref().is_some_and(|o| is_four(figures, o)) || inside;
             if animal && !a.beasts_only && ACTIONS[a.action].names[0] == "in" {
                 a.action = find("attan-in").expect("in the table");
                 a.verb = "attan-in".into();
+            }
+        }
+    }
+    // Out of the window on its own side: the left one from the left seats.
+    let sides: Vec<Option<f64>> = motions
+        .iter()
+        .map(
+            |m| match (&m.kind, riding(motions, &m.node, m.start).map(|o| &o.kind)) {
+                (Kind::Act(a), Some(Kind::Act(on))) if a.window.is_some() => {
+                    let car = on.object.as_ref().is_some_and(|o| !is_four(figures, o));
+                    car.then_some(if matches!(on.seat, Some(1 | 3)) {
+                        -80.0
+                    } else {
+                        80.0
+                    })
+                }
+                _ => None,
+            },
+        )
+        .collect();
+    for (m, side) in motions.iter_mut().zip(sides) {
+        if let Kind::Act(a) = &mut m.kind {
+            if a.window.is_some() {
+                a.window = Some(side.ok_or_else(|| {
+                    format!(
+                        "line {}: camdan/out-window is for one sitting in a car: bin araba, içinde",
+                        m.line
+                    )
+                })?);
             }
         }
     }
@@ -2591,7 +2655,10 @@ fn answer_blows(
         if a.at.is_some() {
             lands += crate::act::ARROW;
         }
-        motions[i].end = Some(end);
+        // Sitting in a seat goes on till the figure does something else.
+        if m.end.is_some() || ACTIONS[a.action].names[0] != "binili" {
+            motions[i].end = Some(end);
+        }
         if let Kind::Act(a) = &mut motions[i].kind {
             let name = |n: &str| called(figures, n).to_string();
             a.names = Some((name(&m.node), name(&other), lands));
@@ -2965,7 +3032,10 @@ pub(crate) fn join_figures(sc: &mut Script) -> Result<(), String> {
             },
             _ => None,
         };
-        if let (None, Some((false, seconds))) = (m.end, natural) {
+        // Sitting in a seat goes on till the figure does something else.
+        let sits =
+            matches!(&m.kind, Kind::Act(a) if crate::act::ACTIONS[a.action].names[0] == "binili");
+        if let (None, Some((false, seconds)), false) = (m.end, natural, sits) {
             m.end = Some(m.start + seconds);
         }
         let Some((_, _, parts)) = figure else {

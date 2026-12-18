@@ -139,6 +139,10 @@ Measured on 14 December 2026, release build, one 2.3 GHz cloud CPU core:
 - **Grenade, stock and knife.** `fırlat bomba (6,0,0), kemerden` (`throw grenade ..., from-belt`) gets it from the
   belt with the free hand and throws it, on the run or from behind cover; `dipçik eda` (`butt eda`) strikes with the
   gun itself, `bıçakla bicak eda` (`knife bicak eda`) stabs and puts the knife away. Then it aims again.
+- **Cars and motorbikes.** `bin araba` (`get-on car`) gets in by the door, back first, head down, legs swung in;
+  `koltuk=yolcu` (`seat=passenger`) sits beside the driver. The driver's hands stay on the wheel and it turns as the
+  car does; `ateş 3, camdan` (`shoot 3, out-window`) fires out of the side window. `bin motor` swings a leg over a
+  motorbike and reaches for the bars. `in araba` gets out.
 - **Through the door, up the stairs.** With a weapon in hand `aç kapi` (`open door`) uses the free hand and keeps
   the weapon low; past the door it aims again, and on stairs and ramps it points up or down along them.
 - **Horses and wolves.** Name fore and hind legs in the `figür` line and the same words move a

@@ -134,6 +134,10 @@ MANY = {
         ("topalla>karnını_tut>kolunu_sar", "topalla; yaralı; sar", "yakin"),
         ("sürükle", "öl; sürükle eda 1.5", "yandan"),
         ("yardım", "sar eda", "capraz")]),
+    "araba": (3, 266, 0, [
+        ("arabaya_bin>arabadan_in", "bin araba; koltuk=yolcu; in araba", "yakin"),
+        ("sür>camdan_ateş>motorla_sür", "araba: yol ..., dön; ateş 3, camdan", "ustten"),
+        ("motora_bin", "bin motor", "motorcu")]),
     "bomba": (3, 266, 0, [
         ("siperden_bomba", "gözetle; fırlat bomba, kemerden", "siperde"),
         ("dipçik_bıçak", "dipçik eda; bıçakla bicak eda, öl", "yandan"),

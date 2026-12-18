@@ -750,6 +750,12 @@ game character (one word each; each has its own length, a..b or a length changes
        , üstünde|mounted: sits there from the beginning. It goes where HORSE goes; write that one's
        moves on its own lines. From the saddle: savur, sapla, ok-at, vur, savun, upper body moves;
        öl falls off. in|let-go HORSE   gets off; go on with , devam
+  bin|get-on CAR [, koltuk|seat=sürücü|driver yolcu|passenger arka-sol|back-left arka-sağ|back-right]
+       in by the door on its own side, CAR's front along +x, the driver on the left; , içinde|inside
+       sits there from the beginning, till its next move. A part named direksiyon|steering (or
+       , direksiyon|wheel=PART) turns with the car, the driver's hands on it.
+       ateş|shoot ..., camdan|out-window   out of the window on its side. in|get-off CAR gets out.
+       Narrower than a leg is long: a motorbike, got on astride, hands on the bars
   sendele|stagger [0.8]   a few steps back, off balance   sıyrıl|evade   leans back out of the way
   kay|slide [(dx,dy,dz)]   down on one hip, feet first, and up again; best after koş
   siper|cover THING   down behind it, out of sight, and stays (, döngü|loop: waits there)

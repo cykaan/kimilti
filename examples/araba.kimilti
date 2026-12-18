@@ -1,0 +1,72 @@
+zemin = box(24, 16, 0.1) | mat("zemin", color=(0.78, 0.78, 0.74)) | move(4, 1, -0.05)
+govde = box(0.26, 0.42, 0.66) | mat("yesil", color=(0.2, 0.55, 0.35)) | move(0.2, 1.35, 1.2)
+kafa = sphere(0.18) | mat("ten", color=(0.85, 0.68, 0.55)) | move(0.2, 1.35, 1.74)
+sol_uyluk = box(0.17, 0.17, 0.45) | mat("koyu", color=(0.2, 0.22, 0.26)) | move(0.2, 1.47, 0.645)
+sag_uyluk = box(0.17, 0.17, 0.45) | mat("koyu", color=(0.2, 0.22, 0.26)) | move(0.2, 1.23, 0.645)
+sol_baldir = box(0.15, 0.15, 0.42) | mat("gri", color=(0.6, 0.62, 0.66)) | move(0.2, 1.47, 0.21)
+sag_baldir = box(0.15, 0.15, 0.42) | mat("gri", color=(0.6, 0.62, 0.66)) | move(0.2, 1.23, 0.21)
+sol_kol = box(0.12, 0.12, 0.33) | mat("yesil", color=(0.2, 0.55, 0.35)) | move(0.2, 1.63, 1.365)
+sag_kol = box(0.12, 0.12, 0.33) | mat("yesil", color=(0.2, 0.55, 0.35)) | move(0.2, 1.07, 1.365)
+sol_on_kol = box(0.1, 0.1, 0.32) | mat("ten", color=(0.85, 0.68, 0.55)) | move(0.2, 1.63, 1.04)
+sag_on_kol = box(0.1, 0.1, 0.32) | mat("ten", color=(0.85, 0.68, 0.55)) | move(0.2, 1.07, 1.04)
+govde2 = box(0.26, 0.42, 0.66) | mat("yesil", color=(0.25, 0.35, 0.65)) | move(0.2, -1.35, 1.2)
+kafa2 = sphere(0.18) | mat("ten", color=(0.85, 0.68, 0.55)) | move(0.2, -1.35, 1.74)
+sol_uyluk2 = box(0.17, 0.17, 0.45) | mat("koyu", color=(0.2, 0.22, 0.26)) | move(0.2, -1.23, 0.645)
+sag_uyluk2 = box(0.17, 0.17, 0.45) | mat("koyu", color=(0.2, 0.22, 0.26)) | move(0.2, -1.47, 0.645)
+sol_baldir2 = box(0.15, 0.15, 0.42) | mat("gri", color=(0.6, 0.62, 0.66)) | move(0.2, -1.23, 0.21)
+sag_baldir2 = box(0.15, 0.15, 0.42) | mat("gri", color=(0.6, 0.62, 0.66)) | move(0.2, -1.47, 0.21)
+sol_kol2 = box(0.12, 0.12, 0.33) | mat("yesil", color=(0.25, 0.35, 0.65)) | move(0.2, -1.07, 1.365)
+sag_kol2 = box(0.12, 0.12, 0.33) | mat("yesil", color=(0.25, 0.35, 0.65)) | move(0.2, -1.63, 1.365)
+sol_on_kol2 = box(0.1, 0.1, 0.32) | mat("ten", color=(0.85, 0.68, 0.55)) | move(0.2, -1.07, 1.04)
+sag_on_kol2 = box(0.1, 0.1, 0.32) | mat("ten", color=(0.85, 0.68, 0.55)) | move(0.2, -1.63, 1.04)
+araba = box(3.8, 1.8, 0.25) | add(box(3.8, 0.1, 0.3), at=(0, 0.85, 0.275)) | add(box(3.8, 0.1, 0.3), at=(0, -0.85, 0.275)) | add(box(1.0, 1.6, 0.5), at=(1.4, 0, 0.375)) | add(box(0.35, 1.6, 0.45), at=(-1.72, 0, 0.35)) | add(box(0.06, 1.7, 0.42), at=(0.86, 0, 0.83)) | mat("jip", color=(0.42, 0.48, 0.3)) | move(0, 0, 0.45)
+koltuklar = box(0.5, 0.55, 0.2) | add(box(0.5, 0.55, 0.2), at=(0, -0.8, 0)) | add(box(0.12, 0.55, 0.6), at=(-0.3, 0, 0.3)) | add(box(0.12, 0.55, 0.6), at=(-0.3, -0.8, 0.3)) | add(box(0.5, 1.5, 0.2), at=(-1.07, -0.4, 0)) | add(box(0.12, 1.5, 0.6), at=(-1.37, -0.4, 0.3)) | mat("koltuk", color=(0.3, 0.2, 0.15)) | move(0.2, 0.4, 0.675)
+direksiyon = box(0.05, 0.38, 0.38) | rotate(0, -25, 0) | mat("lastik", color=(0.12, 0.12, 0.12)) | move(0.62, 0.4, 1.12)
+tekerler = box(0.7, 0.3, 0.7) | add(box(0.7, 0.3, 0.7), at=(-2.5, 0, 0)) | add(box(0.7, 0.3, 0.7), at=(0, -1.95, 0)) | add(box(0.7, 0.3, 0.7), at=(-2.5, -1.95, 0)) | mat("lastik", color=(0.12, 0.12, 0.12)) | move(1.25, 0.975, 0.35)
+motor = box(1.3, 0.26, 0.3) | add(box(0.6, 0.3, 0.12), at=(-0.25, 0, 0.21)) | add(box(0.45, 0.34, 0.25), at=(0.2, 0, 0.25)) | add(box(0.08, 0.08, 0.55), at=(0.5, 0, 0.3)) | add(box(0.06, 0.7, 0.06), at=(0.45, 0, 0.55)) | mat("motor", color=(0.7, 0.15, 0.12)) | move(0.2, 2.1, 0.55)
+motor_tekerler = box(0.6, 0.12, 0.6) | add(box(0.6, 0.12, 0.6), at=(-1.3, 0, 0)) | mat("lastik", color=(0.12, 0.12, 0.12)) | move(0.85, 2.1, 0.3)
+
+camera("yandan", at=(0.6, 7.5, 2.8), target=(0.2, 0.6, 0.8), fov=38)
+camera("yakin", at=(2.2, 4.4, 3.6), target=(0.2, 0.2, 0.8), fov=38)
+camera("ustten", at=(2.6, -6.0, 9.5), target=(2.6, 2.2, 0), fov=56)
+camera("motorcu", at=(2.6, 4.6, 2.0), target=(0.2, 2.1, 0.8), fov=40)
+
+--- hareket ---
+# Araca binip inme, direksiyon çevirme, yan koltuk, camdan ateş, motosiklet.
+figür govde: bacaklar=sol_uyluk sag_uyluk, dizler=sol_baldir sag_baldir, kollar=sol_kol sag_kol, dirsekler=sol_on_kol sag_on_kol, kafa=kafa
+figür govde2: bacaklar=sol_uyluk2 sag_uyluk2, dizler=sol_baldir2 sag_baldir2, kollar=sol_kol2 sag_kol2, dirsekler=sol_on_kol2 sag_on_kol2, kafa=kafa2
+bağla koltuklar -> araba
+bağla direksiyon -> araba
+bağla tekerler -> araba
+bağla motor_tekerler -> motor
+
+# Sürücü kapının yanından biner: arkasını koltuğa döner, eğilir, bacaklarını içeri alır.
+klip arabaya_bin
+govde: bin araba, 0.2..3
+govde2: bin araba, koltuk=yolcu, 0.5..3.3
+
+# Araba döndükçe direksiyon da döner, eller onunla gider.
+klip sür
+araba: yol (0,0,0) (3,0,0) (6,2.5,0) (7,6,0), 0..6, dön
+govde: bin araba, içinde
+govde2: bin araba, içinde, koltuk=yolcu
+
+# Yolcu kendi tarafındaki camdan ateş eder.
+klip camdan_ateş
+araba: yol (0,0,0) (5,0,0), 0..3
+govde: bin araba, içinde
+govde2: bin araba, içinde, koltuk=yolcu
+govde2: duruş tabanca, 0.2..0.6
+govde2: ateş 3, 0.6..2.6, camdan
+
+klip arabadan_in
+govde: bin araba, içinde
+govde: in araba, 0.2..2.4
+
+# Motosiklete bacağını aşırarak biner, elleri gidonda.
+klip motora_bin
+govde: bin motor, 0.2..2.6
+
+klip motorla_sür
+motor: yol (0,0,0) (3,0,0) (5.5,2.5,0), 0..4, dön
+govde: bin motor, içinde
