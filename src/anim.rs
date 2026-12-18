@@ -1101,6 +1101,10 @@ fn plan_all(glb: &Glb, script: &Script, zup: bool) -> Result<(Plan, Vec<String>)
             let (Some(v0), Some(v1)) = (prev.walk_speed(), next.walk_speed()) else {
                 continue;
             };
+            // Next to a walk on the spot (or `dön`) it keeps its own pace, as it does alone.
+            if v0 <= 1e-9 || v1 <= 1e-9 {
+                continue;
+            }
             let vm = 0.5 * (v0 + v1);
             if v0 > 1e-9 {
                 tr.moves[i - 1].speed.1 = (vm / v0).clamp(0.0, 2.5);

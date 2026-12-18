@@ -7862,6 +7862,11 @@ fn turns_round_where_it_stands_and_into_a_new_way() {
     );
     assert!(most_turn(back) < 8.0, "{}", most_turn(back));
     // Walking another way, it turns over its first steps; then a quarter round to its left.
+    // Walking up to the turn and away from it, it goes at its own pace to the end.
+    let step = |i: usize| len(sub(at(i + 12), at(i)));
+    let (into, out) = (step(168), step(252));
+    let pace = step(120);
+    assert!(into > 0.9 * pace && out > 0.9 * pace, "{into} {out} {pace}");
     let corner = clip("kose");
     assert!(most_turn(corner) < 10.0, "{}", most_turn(corner));
     let end = ahead(corner.last().unwrap());
