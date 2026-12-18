@@ -757,6 +757,8 @@ game character (one word each; each has its own length, a..b or a length changes
        ateş|shoot ..., camdan|out-window   out of the window on its side. in|get-off CAR gets out.
        öl|die slumps in its seat (, soldan|sağdan: against its door) and goes where CAR goes;
        öl, dışarı|fall-out drops out of its door onto the ground. siper|cover CAR hides behind it
+       Seated: tut|hold THING turns round to it; bırak|put-down THING leaves it on the seat beside;
+       ittir|shove OTHER, dışarı|out-of-car pushes the one beside it out of its door
        Narrower than a leg is long: a motorbike, got on astride, hands on the bars
   sendele|stagger [0.8]   a few steps back, off balance   sıyrıl|evade   leans back out of the way
   kay|slide [(dx,dy,dz)]   down on one hip, feet first, and up again; best after koş

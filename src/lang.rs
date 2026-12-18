@@ -1720,6 +1720,8 @@ fn act_option(kind: &mut Kind, key: &str, val: Option<&str>) -> Result<bool, Str
             a.string = Some(pair("kiriş", v)?);
         }
         (k, None) if ["sarsil", "ol", "dogrul"].contains(&verb) && blow(a, k, verb)? => {}
+        // Shoved out of the car it sits in.
+        ("disari" | "out-of-car", None) if verb == "ittir" => a.out = true,
         ("iska" | "miss", None)
             if a.target().is_some() && crate::act::ACTIONS[a.action].hits.is_some() =>
         {
@@ -2364,7 +2366,13 @@ pub(crate) fn riding<'a>(motions: &'a [Motion], node: &str, t: f64) -> Option<&'
         .filter(|m| m.node == node && m.start <= t + 1e-9);
     let all = all.filter(|m| ["bin", "binili", "attan-in", "ol"].contains(&name(m)));
     let last = all.max_by(|a, b| a.start.total_cmp(&b.start))?;
-    ["bin", "binili"].contains(&name(last)).then_some(last)
+    // Shoved out of it since.
+    let shoved = motions.iter().any(|m| {
+        matches!(&m.kind, Kind::Act(a) if a.out && a.target().is_some_and(|o| o == node))
+            && m.start >= last.start
+            && m.start <= t + 1e-9
+    });
+    (["bin", "binili"].contains(&name(last)) && !shoved).then_some(last)
 }
 
 /// `in at` gets off it, and what is done in the saddle can be done there.
@@ -2381,8 +2389,21 @@ fn mind_the_saddle(motions: &mut [Motion], figures: &[Figure]) -> Result<(), Str
             _ => false,
         })
         .collect();
-    for (m, inside) in motions.iter_mut().zip(inside) {
+    let seated: Vec<bool> = motions
+        .iter()
+        .map(|m| riding(motions, &m.node, m.start).is_some_and(|on| !std::ptr::eq(on, m)))
+        .collect();
+    for ((m, inside), seated) in motions.iter_mut().zip(inside).zip(seated) {
         if let Kind::Act(a) = &mut m.kind {
+            // Taken or left from where it sits, with the upper body only.
+            let own = match ACTIONS[a.action].names[1] {
+                "hold" => Some("tut-koltuk"),
+                "put-down" => Some("birak-koltuk"),
+                _ => None,
+            };
+            if let Some(own) = own.filter(|_| seated && !a.held && !a.beasts_only) {
+                a.action = find(own).expect("in the table");
+            }
             let animal = a.object.as_ref().is_some_and(|o| is_four(figures, o)) || inside;
             if animal && !a.beasts_only && ACTIONS[a.action].names[0] == "in" {
                 a.action = find("attan-in").expect("in the table");
@@ -2669,10 +2690,19 @@ fn answer_blows(
             // How hard it strikes is for the other one to show.
             a.much = 1.0;
         }
-        let usual = usual_answer(ACTIONS[a.action].names[0]);
+        let usual = match a.out {
+            true => "ol",
+            false => usual_answer(ACTIONS[a.action].names[0]),
+        };
         let Some(mut does) = a.answer.unwrap_or(find(usual)) else {
             continue;
         };
+        if a.out && riding(motions, &other, m.start - 1e-6).is_none() {
+            return Err(at(format!(
+                "'{}' sits in no car to be shoved out of",
+                called(figures, &other)
+            )));
+        }
         if riding(motions, &other, m.start).is_some() {
             // As much of it as can be done sitting there.
             does = match ACTIONS[does].names[0] {

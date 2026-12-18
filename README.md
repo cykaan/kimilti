@@ -144,7 +144,9 @@ Measured on 14 December 2026, release build, one 2.3 GHz cloud CPU core:
   car does; `ateş 3, camdan` (`shoot 3, out-window`) fires out of the side window. `bin motor` swings a leg over a
   motorbike and reaches for the bars. `in araba` gets out. Shot in its seat, `öl` slumps it over the wheel or
   against its door and the car takes it along; `öl, dışarı` (`die, fall-out`) drops it out of its door, and off a
-  motorbike it falls to the side. `siper araba` hides behind the car.
+  motorbike it falls to the side. `siper araba` hides behind the car. From its seat `tut canta` turns round to
+  the back seat for a bag and `bırak canta` leaves it on the seat beside; `ittir govde2, dışarı`
+  (`shove ..., out-of-car`) pushes the one beside it out of its door.
 - **Through the door, up the stairs.** With a weapon in hand `aç kapi` (`open door`) uses the free hand and keeps
   the weapon low; past the door it aims again, and on stairs and ramps it points up or down along them.
 - **Horses and wolves.** Name fore and hind legs in the `figür` line and the same words move a

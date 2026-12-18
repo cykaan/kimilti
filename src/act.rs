@@ -3259,6 +3259,28 @@ pub const ACTIONS: &[Action] = &[
         ..STILL
     },
     Action {
+        // From where it sits, in a saddle or a seat: it leans over and turns to it (`anim::hold`).
+        names: &["tut", "tut-koltuk"],
+        seconds: 1.4,
+        keys: &[
+            (0.0, &[]),
+            (0.44, &[(LEAN, 16.0), (NOD, 14.0)]),
+            (0.95, &[]),
+        ],
+        ..STILL
+    },
+    Action {
+        // Puts it down from there.
+        names: &["birak", "birak-koltuk"],
+        seconds: 1.4,
+        keys: &[
+            (0.0, &[]),
+            (0.54, &[(LEAN, 16.0), (NOD, 14.0)]),
+            (0.95, &[]),
+        ],
+        ..STILL
+    },
+    Action {
         // Off the belt, with the upper body only.
         names: &["tut", "tut-kemer"],
         seconds: 0.5,
