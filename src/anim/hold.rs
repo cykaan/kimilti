@@ -132,7 +132,7 @@ fn doing(a: &Act) -> Option<Doing> {
         "kapat" => Some(Doing::Close),
         "firlat" => Some(Doing::Throw),
         "el-sik" | "cak" | "kaldir" => Some(Doing::Meet),
-        "surukle" => Some(Doing::Drag),
+        "surukle" | "kurtar" => Some(Doing::Drag),
         "sar" => Some(Doing::Dress),
         "ok-at" => Some(Doing::Shoot),
         _ if ACTIONS[a.action].hits.is_some() => Some(Doing::Strike),

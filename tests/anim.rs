@@ -1551,7 +1551,7 @@ fn every_move_is_smooth_stays_above_the_floor_and_comes_back() {
             && !a.covers
             && ![
                 "el-sik", "cak", "kaldir", "sendele", "ok-at", "bin", "binili", "attan-in", "tut",
-                "birak", "bicakla", "surukle", "suruklen",
+                "birak", "bicakla", "surukle", "suruklen", "kurtar", "kurtaril",
             ]
             .contains(&a.names[0])
     }) {
@@ -2407,7 +2407,7 @@ fn skeletons_play_the_moves() {
             && !a.covers
             && ![
                 "el-sik", "cak", "kaldir", "sendele", "ok-at", "bin", "binili", "attan-in", "tut",
-                "birak", "bicakla", "surukle", "suruklen",
+                "birak", "bicakla", "surukle", "suruklen", "kurtar", "kurtaril",
             ]
             .contains(&a.names[0])
     }) {
@@ -7132,4 +7132,66 @@ fn it_dives_in_swims_treads_water_and_climbs_out() {
         run("govde: dal (2,0,-1.15), 0..1.5\ngovde: kulaç 2, 1.5..3.5, devam\ngovde: su-bekle, 3.5..5, devam"),
         run("govde: dive (2,0,-1.15), 0..1.5\ngovde: freestyle 2, 1.5..3.5, then\ngovde: tread, 3.5..5, then")
     );
+}
+
+#[test]
+fn it_swims_under_water_holds_the_edge_and_tows_a_drowning_one_out() {
+    let scene = include_bytes!("../examples/kurtarma.glb");
+    let script = include_str!("../examples/kurtarma.kimilti");
+    let script = script.split("--- hareket ---").nth(1).unwrap();
+    let n = 64;
+    let all = clips(scene, script, n);
+    let k = |p: &str| all[0].2.iter().position(|x| x == p).unwrap();
+    let clip = |name: &str| &all.iter().find(|c| c.0 == name).unwrap().3;
+    let head = |m: &[M4], p: &str, at: V3| m_point(&m[k(p)], at);
+    let at = |c: &[Vec<M4>], long: f64, t: f64| c[(t / long * n as f64).round() as usize].clone();
+    // Under the water (its top is 0.3 down) all the way, then up again.
+    let under = clip("su_altı");
+    for t in [2.4, 3.0, 3.6] {
+        let h = head(&at(under, 5.2, t), "kafa", [0.2, 1.74, 0.0]);
+        assert!(h[1] < -0.4 && h[1] > -1.4, "{t} {h:?}");
+    }
+    let up = head(&at(under, 5.2, 5.2), "kafa", [0.2, 1.74, 0.0]);
+    assert!(up[1] > -0.4 && up[0] > 5.5, "{up:?}");
+    // At the edge, its forearms up out of the water.
+    let edge = clip("kenara_tutun");
+    let m = at(edge, 8.4, 5.0);
+    let hand = head(&m, "sag_on_kol", [0.2, 0.88, 0.28]);
+    let face = head(&m, "kafa", [0.2, 1.74, 0.0]);
+    assert!(hand[1] > -0.1 && face[1] > -0.2, "{hand:?} {face:?}");
+    // Towed on its back towards the edge, the hands under its arms all the way.
+    let tow = clip("kurtarma");
+    let shoulder = [3.0, 0.3, 1.6];
+    let mut was = f64::MAX;
+    for t in [3.5, 5.0, 6.5] {
+        let m = at(tow, 7.5, t);
+        let s = head(&m, "govde2", shoulder);
+        let h = head(&m, "sag_on_kol", [0.2, 0.88, 0.28]);
+        assert!(
+            len(sub(s, h)) < 0.4 && (s[1] + 0.25).abs() < 0.1,
+            "{t} {s:?} {h:?}"
+        );
+        assert!(s[0] < was - 0.3, "{t} {s:?}");
+        was = s[0];
+    }
+    let end = at(tow, 7.5, 7.5);
+    let (top, hips) = (
+        head(&end, "govde2", [3.0, 0.38, 1.6]),
+        head(&end, "govde2", [3.0, -0.28, 1.6]),
+    );
+    // Still afloat on its back: flat, head towards the edge.
+    assert!(
+        (top[1] - hips[1]).abs() < 0.2 && hips[0] - top[0] > 0.5,
+        "{top:?} {hips:?}"
+    );
+    let src = |words: &str| {
+        let head: Vec<&str> = script.lines().filter(|l| l.starts_with("figür")).collect();
+        format!("{}\nklip a\n{words}", head.join("\n"))
+    };
+    let glb = |words: &str| animate(scene, &src(words), &Options::default());
+    let tr = "govde2: boğul\ngovde: su-altı 1, 0..2\ngovde: kenara-tutun, 2..4, devam\ngovde: kurtar govde2 1.0, 4..8, devam";
+    let en = "govde2: drown\ngovde: underwater 1, 0..2\ngovde: hold-edge, 2..4, then\ngovde: rescue govde2 1.0, 4..8, then";
+    assert_eq!(glb(tr).unwrap().glb, glb(en).unwrap().glb);
+    let calm = glb("govde2: su-bekle\ngovde: kurtar govde2 1.0, 1..5");
+    assert!(calm.err().unwrap().contains("drowning"));
 }

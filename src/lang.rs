@@ -1060,7 +1060,7 @@ fn parse_motion(
                     Some(false)
                 }
                 _ if covers => Some(false),
-                "surukle" if !beasts_only => Some(false),
+                "surukle" | "kurtar" if !beasts_only => Some(false),
                 "sar" if !beasts_only => Some(true),
                 "firlat" | "tirman" | "yanla" | "asili-yanla" if !beasts_only => Some(true),
                 "ok-at" | "bicakla" if !beasts_only => Some(false),
@@ -2522,6 +2522,9 @@ fn usual_answer(verb: &str) -> &'static str {
 /// How fast someone is dragged along the ground, in metres a second.
 const DRAGS: f64 = 0.55;
 
+/// How fast someone is towed through the water (`kurtar eda 3`), in metres a second.
+const SWIMS: f64 = 0.45;
+
 /// `sürükle eda 3`: bends down to it, drags it, lets go; and what the other one does meanwhile.
 fn drag_along(motions: &mut Vec<Motion>, figures: &[Figure]) -> Result<(), String> {
     use crate::act::{find, ACTIONS};
@@ -2539,7 +2542,8 @@ fn drag_along(motions: &mut Vec<Motion>, figures: &[Figure]) -> Result<(), Strin
             }
             continue;
         }
-        if m.line >= BELT || ACTIONS[a.action].names[1] != "drag" {
+        let water = ACTIONS[a.action].names[1] == "rescue";
+        if m.line >= BELT || ACTIONS[a.action].names[1] != "drag" && !water {
             continue;
         }
         let at = |e: String| Err(format!("line {}: {e}", m.line));
@@ -2547,7 +2551,7 @@ fn drag_along(motions: &mut Vec<Motion>, figures: &[Figure]) -> Result<(), Strin
             return at("it takes two figures".into());
         }
         if a.repeats(&m) {
-            return at("sürükle/drag cannot repeat".into());
+            return at(format!("{} cannot repeat", a.verb));
         }
         let before = motions
             .iter()
@@ -2555,6 +2559,11 @@ fn drag_along(motions: &mut Vec<Motion>, figures: &[Figure]) -> Result<(), Strin
             .filter(|o| matches!(o.kind, Kind::Act(_) | Kind::Walk(_)))
             .max_by(|a, b| a.start.total_cmp(&b.start));
         let lay = before.is_some();
+        // It struggles until it is taken hold of.
+        let cut = before
+            .filter(|o| water && o.end.is_none_or(|e| e > m.start))
+            .map(|o| o.line);
+
         let mut fell = (false, None);
         if let Some(o) = before {
             let names = match &o.kind {
@@ -2565,22 +2574,46 @@ fn drag_along(motions: &mut Vec<Motion>, figures: &[Figure]) -> Result<(), Strin
                 _ => &["", ""],
             };
             let front = ["ol-karin", "ol-arka", "ol-yatan", "ol-oturan"].contains(&names[1]);
-            if names[0] != "ol" || front {
+            if water {
+                if names[0] != "bogul" {
+                    return at(format!(
+                        "'{}' has to be drowning to be rescued (boğul)",
+                        called(figures, &other)
+                    ));
+                }
+            } else if names[0] != "ol" || front {
                 return at(format!(
                     "'{}' has to lie on its back to be dragged (öl)",
                     called(figures, &other)
                 ));
             }
         }
+        if let Some(line) = cut {
+            for o in motions
+                .iter_mut()
+                .filter(|o| o.node == other && o.line == line)
+            {
+                o.end = Some(m.start);
+            }
+        }
         let far = a.distance.unwrap_or(2.0);
-        let seconds = [1.1, far / DRAGS, 1.0];
+        let seconds = [1.1, far / if water { SWIMS } else { DRAGS }, 1.0];
         let whole: f64 = seconds.iter().sum();
         let pace = m.end.map_or(1.0, |e| (e - m.start) / whole);
         let mut from = m.start;
         for (n, long) in seconds.into_iter().enumerate() {
             let to = from + pace * long;
-            let mine = ["surukle-tut", "surukle", "surukle-birak"][n];
-            let its = ["suruklen-tut", "suruklen", "ol-birak"][n];
+            let (mine, its) = if water {
+                (
+                    ["kurtar-tut", "kurtar", "kurtar-birak"][n],
+                    ["kurtaril-tut", "kurtaril", "kurtaril-birak"][n],
+                )
+            } else {
+                (
+                    ["surukle-tut", "surukle", "surukle-birak"][n],
+                    ["suruklen-tut", "suruklen", "ol-birak"][n],
+                )
+            };
             for (who, what) in [(&m.node, mine), (&other, its)] {
                 let first = who == &m.node;
                 let mut b = a.clone();

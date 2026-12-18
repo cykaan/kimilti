@@ -145,6 +145,10 @@ MANY = {
         ("dal_kulaç_çık", "dal; kulaç; çık kenar2", "uzak"),
         ("su_bekle", "dal; su-bekle", "yakin"),
         ("kurbağalama", "dal; yüz", "uzak")]),
+    "kurtarma": (3, 266, 0, [
+        ("su_altı", "su-altı (sudan bakış)", "alttan"),
+        ("kenara_tutun", "kenara-tutun; çık", "kenarda"),
+        ("kurtarma", "boğul; kurtar", "kurtar")]),
     "kacis": (3, 266, 0, [
         ("direksiyonu_kaptı", "öl; direksiyonu-kap", "ustten"),
         ("yakından", "direksiyonu-kap (yakından)", "tepe"),
