@@ -7940,6 +7940,21 @@ fn the_one_behind_follows_the_front_one_round_a_corner() {
             .unwrap()
             .glb
     );
+    // It ends behind the leader, on its track, not on its spot: the walk is cut as long as the
+    // leader's.
+    let walk = clips(
+        scene,
+        &src("govde: yürü yol (0,0,0) (1,0,0) (1,1,0), 0..2\ngovde2: takip govde, 0..2"),
+        61,
+    );
+    let ends = walk[0].3.last().unwrap();
+    let rest = |p: &str| m_inverse(&walk[0].3[0][k(p)]).unwrap();
+    let lead = m_point(&m_mul(&ends[k("govde")], &rest("govde")), [1.0, 1.2, 0.0]);
+    let back = m_point(
+        &m_mul(&ends[k("govde2")], &rest("govde2")),
+        [-1.0, 1.2, 0.0],
+    );
+    assert!(across(lead, back) > 1.5, "{lead:?} {back:?}");
     assert!(run("govde: yürü (1,0,0), 0..2\ngovde2: takip govde, 1..3").is_err());
     assert!(run("govde: takip govde, 0..2").is_err());
 }
