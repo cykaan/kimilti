@@ -462,6 +462,7 @@ impl Plan {
                 }),
                 upright: false,
                 shield: false,
+                shoulder: false,
                 wrists: Vec::new(),
             });
         }
@@ -542,6 +543,7 @@ impl Plan {
             swing: Some(swing),
             upright: false,
             shield: false,
+            shoulder: false,
             wrists: Vec::new(),
         });
         Ok(())

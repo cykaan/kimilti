@@ -7604,3 +7604,82 @@ fn farm_work_chops_digs_rakes_and_carries_a_bucket() {
         glb("govde: chop balta 2, 0..3\ngovde: dig kurek 2, 3..6\ngovde: rake tirmik 2, 6..9\ngovde: take kova, by-handle, 9..10")
     );
 }
+
+#[test]
+fn loads_go_on_the_shoulder_pour_out_and_stack_up() {
+    let scene = include_bytes!("../examples/yuk.glb");
+    let script = include_str!("../examples/yuk.kimilti");
+    let script = script.split("--- hareket ---").nth(1).unwrap();
+    let n = 110;
+    let all = clips(scene, script, n);
+    let k = |p: &str| all[0].2.iter().position(|x| x == p).unwrap();
+    let clip = |name: &str| &all.iter().find(|c| c.0 == name).unwrap().3;
+    let on = |name: &str, m: &[M4], thing: &str, p: V3| {
+        let rest = m_inverse(&clip(name)[0][k(thing)]).unwrap();
+        m_point(&m_mul(&m[k(thing)], &rest), p)
+    };
+    // On the shoulder as it walks: up by the head, over the body.
+    let walks = clip("cuval_tasi");
+    for m in &walks[45..70] {
+        let sack = on("cuval_tasi", m, "cuval", [0.4, 0.13, 0.0]);
+        let hips = on("cuval_tasi", m, "govde", [0.0, 0.9, 0.0]);
+        assert!(sack[1] > 1.5, "{sack:?}");
+        assert!(len(sub([sack[0], 0.0, sack[2]], [hips[0], 0.0, hips[2]])) < 0.4);
+    }
+    // Put down again on the ground.
+    let last = walks.last().unwrap();
+    let sack = on("cuval_tasi", last, "cuval", [0.4, 0.13, 0.0]);
+    assert!((sack[1] - 0.13).abs() < 0.02, "{sack:?}");
+    // Tipped over mouth forward, the other hand under it; hanging again at the end.
+    let pours = clip("su_dok");
+    let up = |m: &[M4]| norm(m_dir(&m[k("kova")], [0.0, 1.0, 0.0]));
+    let most = pours.iter().map(|m| up(m)[0]).fold(f64::MIN, f64::max);
+    let lowest = pours.iter().map(|m| up(m)[1]).fold(f64::MAX, f64::min);
+    assert!(most > 0.7 && lowest < -0.3, "{most} {lowest}");
+    assert!(up(pours.last().unwrap())[1] > 0.99);
+    let tipped = pours
+        .iter()
+        .max_by(|a, b| up(a)[0].total_cmp(&up(b)[0]))
+        .unwrap();
+    let bottom = on("su_dok", tipped, "kova", [0.35, 0.0, 0.3]);
+    let hand = on("su_dok", tipped, "sol_on_kol", [0.0, 0.88, -0.28]);
+    assert!(len(sub(bottom, hand)) < 0.12, "{bottom:?} {hand:?}");
+    // One on the block, the other on that one.
+    let end = clip("odun_yig").last().unwrap();
+    let first = on("odun_yig", end, "odun2", [0.0, 0.18, -2.05]);
+    let second = on("odun_yig", end, "odun1", [0.0, 0.06, -2.05]);
+    assert!((first[1] - 0.36).abs() < 0.01 && (second[1] - 0.48).abs() < 0.01);
+    assert!(
+        first[0].abs() < 0.02 && (first[2] + 3.1).abs() < 0.02,
+        "{first:?}"
+    );
+    assert!((second[0] - first[0]).abs() < 0.01 && (second[2] - first[2]).abs() < 0.01);
+    // A move cut short by the next one fades into it.
+    let src = |words: &str| {
+        let head: Vec<&str> = script.lines().filter(|l| l.starts_with("figür")).collect();
+        format!("{}\nklip a\n{words}", head.join("\n"))
+    };
+    let out = animate(
+        scene,
+        &src("govde: tut kova\ngovde: yürü (1.4,0,0), 0.8..2.6, devam"),
+        &Options::default(),
+    )
+    .unwrap();
+    let (names, frames) = replay(&out.glb, 79);
+    let thigh = names.iter().position(|x| x == "sag_uyluk").unwrap();
+    for w in frames.windows(2) {
+        let (a, b) = (&w[0][thigh], &w[1][thigh]);
+        let turn = |m: &M4| norm(m_dir(m, [0.0, -1.0, 0.0]));
+        let angle = dot(turn(a), turn(b)).clamp(-1.0, 1.0).acos().to_degrees();
+        assert!(angle < 20.0, "{angle}");
+    }
+    let glb = |words: &str| {
+        animate(scene, &src(words), &Options::default())
+            .unwrap()
+            .glb
+    };
+    assert_eq!(
+        glb("govde: tut cuval, omzunda, 0..1.6\ngovde: bırak cuval, üstüne=kova, 1.6..3\ngovde: tut kova, sapından, 3..4\ngovde: dök kova, 4..6"),
+        glb("govde: take cuval, on-shoulder, 0..1.6\ngovde: put-down cuval, onto=kova, 1.6..3\ngovde: take kova, by-handle, 3..4\ngovde: pour kova, 4..6")
+    );
+}

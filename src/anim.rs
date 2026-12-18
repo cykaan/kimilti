@@ -462,6 +462,7 @@ pub struct Plan {
     hitches: Vec<hitch::Hitch>,
     /// Paddles plied from a seat (`kürek kurek 3`).
     paddles: Vec<hold::Paddle>,
+    pours: Vec<hold::Pour>,
     shots: Vec<hold::Shot>,
     cords: Vec<hold::Cord>,
     /// Who sits on whose back.
@@ -1098,6 +1099,7 @@ fn plan_all(glb: &Glb, script: &Script, zup: bool) -> Result<(Plan, Vec<String>)
         holds: Vec::new(),
         hitches: Vec::new(),
         paddles: Vec::new(),
+        pours: Vec::new(),
         hits: Vec::new(),
         throws: Vec::new(),
         butts: Vec::new(),
@@ -2669,6 +2671,22 @@ fn expand_walk(
 }
 
 /// Segment in effect at `t` and how far along it is (0..1, eased).
+/// How long a move cut short by the next takes to fade into it.
+const TAKEOVER: f64 = 0.3;
+
+/// The move that the one playing at `t` cut short, how far it had got, and how much of the new
+/// one shows yet, while they fade.
+fn cut_short(segs: &[Seg], t: f64) -> Option<(&Seg, f64, f64)> {
+    let i = segs.iter().rposition(|s| s.start <= t)?;
+    let (prev, next) = (segs.get(i.checked_sub(1)?)?, &segs[i]);
+    if next.start >= prev.end - 1e-9 || t >= next.start + TAKEOVER {
+        return None;
+    }
+    let u = ((t - prev.start) / (prev.end - prev.start)).clamp(0.0, 1.0);
+    let x = (t - next.start) / TAKEOVER;
+    Some((prev, prev.ease.apply(u), x * x * (3.0 - 2.0 * x)))
+}
+
 fn active(segs: &[Seg], t: f64) -> Option<(&Seg, f64)> {
     let first = segs.first()?;
     if t < first.start {
@@ -2868,9 +2886,8 @@ impl Plan {
             None if self.holds.is_empty() => return (n.t, n.r, n.s),
             None => &still,
         };
-        let mut a = M_ID;
-        if let Some((seg, u)) = active(&tr.moves, t) {
-            a = seg.matrix(u, t);
+        let move_of = |seg: &Seg, u: f64| -> (M4, bool) {
+            let mut a = seg.matrix(u, t);
             if let Some((r, p)) = seg.turn.filter(|_| seg.performer.is_none()) {
                 a = m_mul(&a, &about(p, &m_trs([0.0; 3], r, [1.0; 3])));
             }
@@ -2880,7 +2897,21 @@ impl Plan {
                 .iter()
                 .find(|r| r.body == ni && r.line == seg.line);
             if let (Some(r), Some(p)) = (ride, &seg.performer) {
-                a = self.ridden(r, p, u, t);
+                return (self.ridden(r, p, u, t), true);
+            }
+            (a, false)
+        };
+        let mut a = M_ID;
+        if let Some((seg, u)) = active(&tr.moves, t) {
+            let (m, rides) = move_of(seg, u);
+            a = m;
+            // A move cut short by the next one fades into it instead of snapping.
+            if let Some((prev, u0, w)) = cut_short(&tr.moves, t).filter(|_| !rides) {
+                let (m0, rode) = move_of(prev, u0);
+                if !rode {
+                    let ((p0, q0, s0), (p1, q1, s1)) = (m_decompose(&m0), m_decompose(&a));
+                    a = m_trs(lerp(p0, p1, w), q_lerp(q0, q1, w), lerp(s0, s1, w));
+                }
             }
         }
         // A move of the upper body played over the rest, while it lasts.
@@ -2900,7 +2931,7 @@ impl Plan {
             let r = face_rotation(aim.front, sub(target, pos)).unwrap_or(n.r);
             return (pos, r, n.s);
         }
-        let mut turning: Option<(Q, V3)> = active(&tr.rots, t).and_then(|(seg, u)| {
+        let turn_of = |seg: &Seg, u: f64| -> Option<(Q, V3)> {
             let turn = match &seg.kind {
                 Kind::Rotate(ax, x, y) => Some((*ax, x + (y - x) * u)),
                 Kind::Bend(b) => Some((b.axis, b.at(u))),
@@ -2914,7 +2945,14 @@ impl Plan {
                 .limb_turn(u)
                 .or(turn.map(|(ax, deg)| q_axis_angle(ax, deg)))?;
             Some((q, seg.pivot))
-        });
+        };
+        let mut turning = active(&tr.rots, t).and_then(|(seg, u)| turn_of(seg, u));
+        // A move cut short by the next one fades into it instead of snapping.
+        if let Some((prev, u, w)) = cut_short(&tr.rots, t) {
+            if let (Some((q0, _)), Some((q1, p))) = (turn_of(prev, u), turning) {
+                turning = Some((q_lerp(q0, q1, w), p));
+            }
+        }
         if let Some((seg, u, b)) = over.and_then(|(s, u)| s.body.as_ref().map(|b| (s, u, b))) {
             if matches!(seg.kind, Kind::Limb(Joint::Thigh(_))) {
                 // The legs go on as if the body had not leaned.
