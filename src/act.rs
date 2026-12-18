@@ -2993,6 +2993,83 @@ pub const ACTIONS: &[Action] = &[
         ..STILL
     },
     Action {
+        // Paddles a boat from its seat, a stroke on the right and one on the left; `kürek 3`
+        // does that three times. The paddle is the user's own, fixed to its right forearm.
+        names: &["kurek", "paddle", "kurek-cek", "row"],
+        seconds: 2.2,
+        again: Some((0.14, 0.92)),
+        keys: &[
+            (
+                0.14,
+                &[
+                    (LEAN, 16.0),
+                    (TURN, 22.0),
+                    (NOD, -4.0),
+                    (r(SWING), 56.0),
+                    (r(SIDE), 24.0),
+                    (r(ELBOW), 14.0),
+                    (l(SWING), 90.0),
+                    (l(SIDE), 18.0),
+                    (l(ELBOW), 72.0),
+                ],
+            ),
+            (
+                0.36,
+                &[
+                    (LEAN, 6.0),
+                    (TURN, -10.0),
+                    (r(SWING), 8.0),
+                    (r(SIDE), 34.0),
+                    (r(ELBOW), 74.0),
+                    (l(SWING), 84.0),
+                    (l(SIDE), 12.0),
+                    (l(ELBOW), 26.0),
+                ],
+            ),
+            (
+                0.53,
+                &[
+                    (LEAN, 16.0),
+                    (TURN, -22.0),
+                    (r(SWING), 90.0),
+                    (r(SIDE), 18.0),
+                    (r(ELBOW), 72.0),
+                    (l(SWING), 56.0),
+                    (l(SIDE), 24.0),
+                    (l(ELBOW), 14.0),
+                ],
+            ),
+            (
+                0.75,
+                &[
+                    (LEAN, 6.0),
+                    (TURN, 10.0),
+                    (r(SWING), 84.0),
+                    (r(SIDE), 12.0),
+                    (r(ELBOW), 26.0),
+                    (l(SWING), 8.0),
+                    (l(SIDE), 34.0),
+                    (l(ELBOW), 74.0),
+                ],
+            ),
+            (
+                0.92,
+                &[
+                    (LEAN, 16.0),
+                    (TURN, 22.0),
+                    (r(SWING), 56.0),
+                    (r(SIDE), 24.0),
+                    (r(ELBOW), 14.0),
+                    (l(SWING), 90.0),
+                    (l(SIDE), 18.0),
+                    (l(ELBOW), 72.0),
+                ],
+            ),
+            (1.0, &[]),
+        ],
+        ..STILL
+    },
+    Action {
         // Down onto a seat behind it, or cross-legged onto the ground, and stays there.
         names: &["otur", "sit"],
         seconds: 1.3,

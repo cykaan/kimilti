@@ -118,6 +118,15 @@ impl Ride {
         let door = self.half + 0.12;
         let keys = match self.seat {
             Seat::Saddle => return self.saddle_hips(u),
+            // Over the side onto its floor, standing, then down onto the seat.
+            Seat::Car { .. } if self.steps_in() => vec![
+                (0.0, self.from),
+                (0.12, self.from),
+                (0.42, [0.5 * x, y.max(Self::FLOOR + 1.0), 0.45 * z]),
+                (0.62, [0.12, Self::FLOOR + 0.98, 0.12 * z]),
+                (0.86, [0.03, 0.08, 0.0]),
+                (1.0, [0.0; 3]),
+            ],
             // Backwards onto the edge of the seat, ducking, then round into it.
             Seat::Car { .. } => vec![
                 (0.0, self.from),
@@ -164,6 +173,7 @@ impl Ride {
         }
         let u = self.up(u);
         match self.seat {
+            Seat::Car { .. } if self.steps_in() => self.turned * (1.0 - part(u, 0.05, 0.4)),
             // Its back to the seat as it sits down.
             Seat::Car { .. } => {
                 let away = 80.0 * self.side * part(u, 0.12, 0.42) * (1.0 - part(u, 0.6, 0.9));
@@ -185,6 +195,9 @@ impl Ride {
         }
         let u = self.up(u);
         match self.seat {
+            Seat::Car { .. } if self.steps_in() => {
+                14.0 * part(u, 0.6, 0.75) * (1.0 - part(u, 0.8, 0.98))
+            }
             // Its head under the roof.
             Seat::Car { .. } => 30.0 * part(u, 0.3, 0.52) * (1.0 - part(u, 0.62, 0.86)),
             Seat::Bike => {
@@ -203,6 +216,17 @@ impl Ride {
     fn step(&self) -> [f64; 3] {
         let [_, y, z] = self.stirrup(true);
         [0.3, y.min(self.from[1] - 0.42), z]
+    }
+
+    /// How far its floor is under the seat, in leg lengths, where it is stepped into.
+    const FLOOR: f64 = -0.55;
+
+    /// Got into from ground no lower than its seat, as a boat from a jetty: over the side,
+    /// not through a door.
+    fn steps_in(&self) -> bool {
+        matches!(self.seat, Seat::Car { .. })
+            && matches!(self.phase, Phase::Up | Phase::Down)
+            && self.high < 0.45
     }
 
     pub fn foot(&self, u: f64, near: bool) -> [f64; 3] {
@@ -247,6 +271,24 @@ impl Ride {
         let wide = if near { 0.12 } else { -0.12 };
         let keys = match self.seat {
             Seat::Saddle => return self.saddle_foot(u, near),
+            // A step over the side onto its floor, the near foot first.
+            Seat::Car { .. } if self.steps_in() => {
+                let late = if near { 0.0 } else { 0.14 };
+                let floor = [0.15, Self::FLOOR, 0.2 * z + wide];
+                let over = [
+                    0.5 * (x + 0.15),
+                    stands[1].max(Self::FLOOR) + 0.3,
+                    0.5 * (stands[2] + floor[2]),
+                ];
+                vec![
+                    (0.0, stands),
+                    (0.22 + late, stands),
+                    (0.34 + late, over),
+                    (0.46 + late, floor),
+                    (0.7, floor),
+                    (1.0, [0.5, -0.6, wide]),
+                ]
+            }
             // On the ground by the door till it sits, then in, the near one first.
             Seat::Car { .. } => {
                 let door = self.half + 0.2;

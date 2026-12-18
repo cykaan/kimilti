@@ -7195,3 +7195,60 @@ fn it_swims_under_water_holds_the_edge_and_tows_a_drowning_one_out() {
     let calm = glb("govde2: su-bekle\ngovde: kurtar govde2 1.0, 1..5");
     assert!(calm.err().unwrap().contains("drowning"));
 }
+
+#[test]
+fn it_gets_into_a_boat_paddles_falls_overboard_and_gets_out() {
+    let scene = include_bytes!("../examples/tekne.glb");
+    let script = include_str!("../examples/tekne.kimilti");
+    let script = script.split("--- hareket ---").nth(1).unwrap();
+    let n = 100;
+    let all = clips(scene, script, n);
+    let k = |p: &str| all[0].2.iter().position(|x| x == p).unwrap();
+    let clip = |name: &str| &all.iter().find(|c| c.0 == name).unwrap().3;
+    let long = |name: &str| if name == "binip_kürek" { 10.0 } else { 7.0 };
+    let at = |name: &str, t: f64| clip(name)[(t / long(name) * n as f64).round() as usize].clone();
+    let hips = |m: &[M4]| m_point(&m[k("govde")], [0.2, 0.87, 0.0]);
+    let paddle = |m: &[M4], y: f64| m_point(&m[k("kurek")], [3.15, -0.45, 1.35 + y]);
+    // In its seat, inside the boat (its middle is 1.35 out from the jetty, its sides 0.65 off that).
+    let sits = hips(&at("binip_kürek", 4.6));
+    assert!((sits[2] - 1.35).abs() < 0.5 && sits[1] < -0.4, "{sits:?}");
+    // The paddle across both hands, one end down in the water then the other, as the boat goes.
+    let mut dips = [false; 2];
+    for i in 0..=40 {
+        let m = at("binip_kürek", 6.0 + 0.1 * f64::from(i));
+        let (a, b) = (paddle(&m, -1.1), paddle(&m, 1.1));
+        let h = (hips(&m)[0] - paddle(&m, 0.0)[0]).abs();
+        assert!(h < 1.0, "{i} {h}");
+        dips[0] |= a[1] < -0.65 && b[1] > -0.2;
+        dips[1] |= b[1] < -0.65 && a[1] > -0.2;
+    }
+    assert!(dips[0] && dips[1], "{dips:?}");
+    // Laid back in the boat, two metres on.
+    let left = paddle(&at("binip_kürek", 10.0), 0.0);
+    assert!(close(left, [5.15, -0.45, 1.35]), "{left:?}");
+    // Shot, over the side away from the jetty and into the water.
+    let gone = hips(&at("suya_düş", 7.0));
+    assert!(gone[2] > 1.9 && (gone[1] + 0.65).abs() < 0.2, "{gone:?}");
+    // Out onto the jetty again, standing.
+    let out = at("iskeleye_in", 7.0);
+    let (up, foot) = (hips(&out), m_point(&out[k("sol_baldir")], [0.2, 0.0, 0.0]));
+    assert!(up[2].abs() < 0.6 && foot[1].abs() < 0.05, "{up:?} {foot:?}");
+    let src = |words: &str| {
+        let head: Vec<&str> = script
+            .lines()
+            .filter(|l| l.starts_with("figür") || l.starts_with("bağla"))
+            .collect();
+        format!("{}\nklip a\n{words}", head.join("\n"))
+    };
+    let glb = |words: &str| {
+        animate(scene, &src(words), &Options::default())
+            .unwrap()
+            .glb
+    };
+    assert_eq!(
+        glb("govde: yürü (2.6,0,0), 0..2.4\ngovde: bin tekne, 2.4..4.4, devam\ngovde: kürek kurek 2, 5..9\ngovde: in tekne, 9..11, devam"),
+        glb("govde: walk (2.6,0,0), 0..2.4\ngovde: get-on tekne, 2.4..4.4, then\ngovde: paddle kurek 2, 5..9\ngovde: get-off tekne, 9..11, then")
+    );
+    // Without a paddle the arms do it alone.
+    glb("govde: yürü (2.6,0,0), 0..2.4\ngovde: bin tekne, 2.4..4.4, devam\ngovde: kürek 2, 5..9");
+}

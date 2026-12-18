@@ -1,0 +1,64 @@
+kenar = box(6, 8, 0.4) | mat("tas", color=(0.75, 0.74, 0.7)) | move(-2, 0, -0.2)
+su = box(9, 8, 0.04) | mat("su", color=(0.35, 0.6, 0.85)) | move(5.5, 0, -0.67)
+dip = box(9, 8, 0.1) | mat("dip", color=(0.3, 0.45, 0.6)) | move(5.5, 0, -2.2)
+govde = box(0.26, 0.42, 0.66) | mat("yesil", color=(0.2, 0.55, 0.35)) | move(0.2, 0, 1.2)
+kafa = sphere(0.18) | mat("ten", color=(0.85, 0.68, 0.55)) | move(0.2, 0, 1.74)
+sol_uyluk = box(0.17, 0.17, 0.45) | mat("koyu", color=(0.2, 0.22, 0.26)) | move(0.2, 0.12, 0.645)
+sag_uyluk = box(0.17, 0.17, 0.45) | mat("koyu", color=(0.2, 0.22, 0.26)) | move(0.2, -0.12, 0.645)
+sol_baldir = box(0.15, 0.15, 0.42) | mat("gri", color=(0.6, 0.62, 0.66)) | move(0.2, 0.12, 0.21)
+sag_baldir = box(0.15, 0.15, 0.42) | mat("gri", color=(0.6, 0.62, 0.66)) | move(0.2, -0.12, 0.21)
+sol_kol = box(0.12, 0.12, 0.33) | mat("yesil", color=(0.2, 0.55, 0.35)) | move(0.2, 0.28, 1.365)
+sag_kol = box(0.12, 0.12, 0.33) | mat("yesil", color=(0.2, 0.55, 0.35)) | move(0.2, -0.28, 1.365)
+sol_on_kol = box(0.1, 0.1, 0.32) | mat("ten", color=(0.85, 0.68, 0.55)) | move(0.2, 0.28, 1.04)
+sag_on_kol = box(0.1, 0.1, 0.32) | mat("ten", color=(0.85, 0.68, 0.55)) | move(0.2, -0.28, 1.04)
+
+
+
+tekne = box(3.0, 1.3, 0.08) | add(box(3.0, 0.08, 0.5), at=(0, 0.61, 0.25)) | add(box(3.0, 0.08, 0.5), at=(0, -0.61, 0.25)) | add(box(0.08, 1.3, 0.5), at=(1.46, 0, 0.25)) | add(box(0.08, 1.3, 0.5), at=(-1.46, 0, 0.25)) | add(box(0.35, 1.2, 0.06), at=(0.6, 0, 0.3)) | add(box(0.35, 1.2, 0.06), at=(-0.6, 0, 0.3)) | mat("tekne", color=(0.55, 0.36, 0.2)) | move(2.8, -1.35, -0.77)
+kurek = box(0.04, 2.2, 0.04) | add(box(0.03, 0.4, 0.18), at=(0, 1.1, 0)) | add(box(0.03, 0.4, 0.18), at=(0, -1.1, 0)) | mat("kurek", color=(0.85, 0.75, 0.5)) | move(3.15, -1.35, -0.45)
+govde2 = box(0.26, 0.42, 0.66) | mat("yesil", color=(0.8, 0.4, 0.2)) | move(2.9, -2.35, -0.3)
+kafa2 = sphere(0.18) | mat("ten", color=(0.85, 0.68, 0.55)) | move(2.9, -2.35, 0.24)
+sol_uyluk2 = box(0.17, 0.17, 0.45) | mat("koyu", color=(0.2, 0.22, 0.26)) | move(2.9, -2.23, -0.855)
+sag_uyluk2 = box(0.17, 0.17, 0.45) | mat("koyu", color=(0.2, 0.22, 0.26)) | move(2.9, -2.47, -0.855)
+sol_baldir2 = box(0.15, 0.15, 0.42) | mat("gri", color=(0.6, 0.62, 0.66)) | move(2.9, -2.23, -1.29)
+sag_baldir2 = box(0.15, 0.15, 0.42) | mat("gri", color=(0.6, 0.62, 0.66)) | move(2.9, -2.47, -1.29)
+sol_kol2 = box(0.12, 0.12, 0.33) | mat("yesil", color=(0.8, 0.4, 0.2)) | move(2.9, -2.07, -0.135)
+sag_kol2 = box(0.12, 0.12, 0.33) | mat("yesil", color=(0.8, 0.4, 0.2)) | move(2.9, -2.63, -0.135)
+sol_on_kol2 = box(0.1, 0.1, 0.32) | mat("ten", color=(0.85, 0.68, 0.55)) | move(2.9, -2.07, -0.46)
+sag_on_kol2 = box(0.1, 0.1, 0.32) | mat("ten", color=(0.85, 0.68, 0.55)) | move(2.9, -2.63, -0.46)
+iskele = box(4, 1.3, 0.4) | mat("tas", color=(0.7, 0.62, 0.5)) | move(2.5, 0.0, -0.2)
+camera("yakin", at=(2.8, 2.6, 1.9), target=(2.8, -1.3, -0.5), fov=55)
+camera("ustten", at=(2.6, -4.8, 2.4), target=(2.8, -1.4, -0.6), fov=55)
+camera("onden", at=(7.8, -1.9, 2.0), target=(3.8, -1.35, -0.4), fov=55)
+--- hareket ---
+# Tekne: iskeleden biner, kürekle açılır; sudakini içeri çeker; vurulan suya düşer; iskeleye iner.
+# Adı tekne, kayık, sandal ya da boat diye başlayan araç tekne sayılır: kapısı, direksiyonu yoktur.
+# Kürek teknenin içinde durur (bağla kurek -> tekne); kürek çekerken iki elin arasına alınır.
+bağla kurek -> tekne
+figür govde: bacaklar=sol_uyluk sag_uyluk, dizler=sol_baldir sag_baldir, kollar=sol_kol sag_kol, dirsekler=sol_on_kol sag_on_kol, kafa=kafa
+figür govde2: bacaklar=sol_uyluk2 sag_uyluk2, dizler=sol_baldir2 sag_baldir2, kollar=sol_kol2 sag_kol2, dirsekler=sol_on_kol2 sag_on_kol2, kafa=kafa2
+
+klip binip_kürek
+govde2: su-bekle
+govde: yürü (2.6,0,0), 0..2.4
+govde: bin tekne, 2.4..4.4, devam
+govde: kürek kurek 3, 5..10
+tekne: taşı (2,0,0), 5.4..10
+
+klip sudan_çek
+govde: yürü (2.6,0,0), 0..2.4
+govde: bin tekne, 2.4..4.4, devam
+govde2: su-bekle, 0..4.6
+govde: içeri-çek govde2, koltuk=arka-sol, 4.6..7
+
+klip suya_düş
+govde2: kulaç 2, 0..3, yön=-x
+govde: yürü (2.6,0,0), 0..2.4
+govde: bin tekne, 2.4..4.4, devam
+govde: öl, dışarı, 5..7
+
+klip iskeleye_in
+govde2: su-bekle
+govde: yürü (2.6,0,0), 0..2.4
+govde: bin tekne, 2.4..4.4, devam
+govde: in tekne, 5..7, devam
