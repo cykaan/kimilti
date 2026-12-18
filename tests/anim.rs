@@ -6950,3 +6950,10 @@ fn the_one_beside_takes_the_wheel_and_friends_are_pulled_in() {
         ))
     );
 }
+
+#[test]
+fn godot_is_told_not_to_thin_out_the_keys() {
+    let text = kimilti::GODOT_IMPORT;
+    assert!(text.contains("importer=\"scene\"") && text.contains("[params]"));
+    assert!(text.contains("\"PATH:AnimationPlayer\": {\"optimizer/enabled\": false}"));
+}
