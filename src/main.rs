@@ -21,7 +21,7 @@ USAGE:
   kimilti --version
 
 --godot also writes <out.glb>.import, so that Godot plays the clips without thinning their keys
-(its optimizer bends curved paths by up to tens of centimetres); one that is there is left alone.
+(its optimizer bends a curved path by up to 20 cm); one that is there is left alone.
 --quiet (-q) prints only warnings and errors. After a successful output a one-line credit note
 is shown once per terminal session; --quiet, --json or KIMILTI_NO_CREDIT=1 turn it off.
 Output files carry a small 'made with kımıltı' signature in their metadata (not in the picture).
