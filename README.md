@@ -155,7 +155,7 @@ Measured on 14 December 2026, release build, one 2.3 GHz cloud CPU core:
   is in into another car or onto a motorbike alongside, even as both drive.
 - **Carts.** `koşum araba -> at` (`hitch`) harnesses a cart behind a horse: wherever the horse walks or gallops the
   cart trails after it on rolling wheels and turns as a trailer does; the driver holds the reins. Two horses can
-  draw it side by side (`koşum araba -> at at2`); `dizgin-salla` and `dizgin-çek` (`shake-reins`, `pull-reins`)
+  draw it side by side (`koşum araba -> at_govde at2_govde`); `dizgin-salla` and `dizgin-çek` (`shake-reins`, `pull-reins`)
   send them off and stop them.
 - **Boats.** A vehicle called `tekne`, `kayık`, `sandal`, `kano`, `bot`, `boat` or `canoe` has no doors:
   `bin tekne` steps over its side from the jetty and sits, `in tekne` steps back out. `kürek kurek 3` (`paddle kurek 3`) takes the paddle in both

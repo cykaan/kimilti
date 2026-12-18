@@ -42,7 +42,7 @@
 - [x] Yüzme: `dal`, `kulaç`, `su-bekle`; sudan `çık kenar`
 - [x] Suda: `su-altı`, `kenara-tutun`, `boğul`, `kurtar eda 2`
 - [x] At arabası: `koşum araba -> at`, dönen tekerlekler, dizgin tutan arabacı
-- [x] Arabacı: `dizgin-salla`, `dizgin-çek`; iki atlı araba (`koşum araba -> at at2`)
+- [x] Arabacı: `dizgin-salla`, `dizgin-çek`; iki atlı araba (`koşum araba -> at_govde at2_govde`)
 - [x] Tekne: iskeleden `bin tekne`, `in tekne`, `kürek kurek 3`, sudan `içeri-çek`, teknede `öl, dışarı`
 - [x] Yaralı ve yardım: `topalla`, `yaralı`, `sar`; `sürükle eda 3`, `sar eda`
 - [x] Silah eldeyken bomba ve yakın dövüş: `fırlat bomba, kemerden`, `dipçik`, `bıçakla`; siperden ve koşarken de
