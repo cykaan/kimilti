@@ -6822,3 +6822,57 @@ fn in_a_car_it_dies_falls_out_and_hides_behind_it() {
         glb("govde2: get-on araba, inside, seat=passenger\ngovde2: die, fall-out, 0.3..1.8")
     );
 }
+
+#[test]
+fn from_a_car_seat_it_takes_things_and_shoves_others_out() {
+    let scene = include_bytes!("../examples/yolculuk.glb");
+    let script = include_str!("../examples/yolculuk.kimilti");
+    let script = script.split("--- hareket ---").nth(1).unwrap();
+    let head: Vec<&str> = script
+        .lines()
+        .filter(|l| l.starts_with("figür") || l.starts_with("bağla"))
+        .collect();
+    let head = head.join("\n");
+    let n = 120;
+    let all = clips(scene, script, n);
+    let k = |p: &str| all[0].2.iter().position(|x| x == p).unwrap();
+    let clip = |name: &str| &all.iter().find(|c| c.0 == name).unwrap().3;
+    let on = |m: &[M4], p: &str, y: f64| {
+        let z = if p == "govde2" { 1.35 } else { -1.35 };
+        m_point(&m[k(p)], [0.2, y, z])
+    };
+    // From the back seat onto the one beside it.
+    let take = clip("arkadan_al");
+    let bag = |m: &[M4]| m_point(&m[k("canta")], [-0.42, 0.9, -0.28]);
+    let (from, to) = (bag(&take[0]), bag(&take[n]));
+    assert!(from[0] < -0.3 && to[0] > 0.0, "{from:?} {to:?}");
+    assert!(to[2] > 0.15 && (0.6..1.1).contains(&to[1]), "{to:?}");
+    // Out of its own door, then up again.
+    let shove = clip("dışarı_itti");
+    let lies = on(&shove[n * 24 / 42], "govde2", 0.87);
+    assert!(lies[1] < 0.35 && lies[2] > 1.0, "{lies:?}");
+    let up = on(&shove[n], "govde2", 0.87);
+    assert!(up[1] > 0.75, "{up:?}");
+    // Out of the car and onto the motorbike.
+    let switch = clip("arabadan_motora");
+    let hips = on(&switch[n], "govde", 0.87);
+    assert!((hips[2] + 2.1).abs() < 0.12 && hips[1] > 0.75, "{hips:?}");
+    let run = |lines: &str| {
+        let src = format!("{head}\nklip a\n{lines}");
+        animate(scene, &src, &Options::default())
+    };
+    let error = |lines: &str| run(lines).err().unwrap();
+    assert!(
+        error("govde: bin araba, içinde\ngovde: ittir govde2, dışarı, 0.4..1.2").contains("no car")
+    );
+    let glb = |l: &str| run(l).unwrap().glb;
+    let both = "govde: bin araba, içinde\ngovde2: bin araba, içinde, koltuk=yolcu\n";
+    assert_eq!(
+        glb(&format!("{both}govde: ittir govde2, dışarı, 0.4..1.2")),
+        glb(&format!("{both}govde: shove govde2, out-of-car, 0.4..1.2"))
+    );
+    assert_eq!(
+        glb("govde: bin araba, içinde\ngovde: tut canta, 0.3..1.8"),
+        glb("govde: get-on araba, inside\ngovde: hold canta, 0.3..1.8")
+    );
+}

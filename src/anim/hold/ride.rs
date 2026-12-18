@@ -125,6 +125,13 @@ impl Plan {
         (on || t < last.end && last.falls.is_none()).then_some(last)
     }
 
+    /// Which car seat a figure sits in then, if it sits in a car.
+    pub(super) fn car_seat(&self, body: usize, t: f64) -> Option<usize> {
+        let r = self.riding(body, t)?;
+        let show = self.cast(r.line)?.ride?;
+        matches!(show.seat, Seat::Car { .. }).then_some(r.chair)
+    }
+
     fn gets_off(&self, r: &Mounted) -> bool {
         self.cast(r.line)
             .and_then(|p| p.ride)
@@ -383,11 +390,11 @@ impl Plan {
             }
             _ => {
                 let mut left = before.map_or(1.0, |b| b.side);
+                let by = script.motions.iter().find(|o| o.line + PARTNER == m.line);
                 if let Seat::Car { .. } = kind {
                     // By the door beside its seat: the driver's on the left.
                     left = if chair % 2 == 1 { -1.0 } else { 1.0 };
-                }
-                if let Some(by) = script.motions.iter().find(|o| o.line + PARTNER == m.line) {
+                } else if let Some(by) = by {
                     // Away from whoever knocks it off.
                     let i = find_node(&self.nodes, &by.node)?;
                     let d = sub(m_point(&back, self.world_place(i, start)), saddle);
@@ -395,6 +402,7 @@ impl Plan {
                 }
                 // Away from the side it says it is struck on.
                 match a.blow.0 {
+                    _ if matches!(kind, Seat::Car { .. }) => {}
                     Some(From::Left) => left = -1.0,
                     Some(From::Right) => left = 1.0,
                     _ => {}

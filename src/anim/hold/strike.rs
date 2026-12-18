@@ -347,7 +347,9 @@ impl Plan {
                 ..Hold::empty(body, who, hands, on)
             });
         }
-        if short_of > 0.1 * leg && !misses {
+        // Sitting, it leans over to whoever is beside it.
+        let slack = if rides { 0.3 } else { 0.1 };
+        if short_of > slack * leg && !misses {
             warnings.push(format!(
                 "line {}: '{}' stands {short_of:.2} too far from '{}' to hit; have it come closer",
                 m.line, by, on_whom

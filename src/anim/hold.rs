@@ -719,6 +719,9 @@ impl Plan {
             self.take(glb, a, body, (object, &size), when, zup)?;
             self.add_cords(glb, a, object)?;
             if !held {
+                let t = part(TAKE.0);
+                let at = m_point(&self.world_of(object, t), size.mid);
+                self.turn_in_seat(m.line, body, at, t);
                 self.check_reach(name, warnings, m.line);
             }
         }
@@ -764,9 +767,24 @@ impl Plan {
         let given = m_mul(&back, &e.to);
         self.holds[k].end.as_mut().expect("just set").given = given;
         if what == Doing::Put {
+            let to = m_point(&self.holds[k].end.as_ref().expect("just set").to, size.mid);
+            self.turn_in_seat(m.line, body, to, part(PUT.0));
             self.check_reach(name, warnings, m.line);
         }
         Ok(())
+    }
+
+    /// One in a saddle or a seat turns its upper body to what it takes or leaves there.
+    fn turn_in_seat(&mut self, line: usize, body: usize, to: V3, t: f64) {
+        let Some(who) = self.cast(line).filter(|_| self.riding(body, t).is_some()) else {
+            return;
+        };
+        let home = self.nodes[body]
+            .parent
+            .map_or(M_ID, |p| rest_world(&self.nodes, p));
+        let ahead = norm(m_dir(&home, who.front));
+        let hips = m_point(&self.swept(body, t), m_point(&home, who.hips));
+        self.turn_to_it(line, (body, ahead), sub(to, hips), t);
     }
 
     /// Warns when a hand does not get to where it takes (or leaves) its thing.
@@ -1179,6 +1197,26 @@ impl Plan {
                 s,
             )
         };
+        if let (Doing::Put, Some(chair)) = (what, self.car_seat(h.body, start)) {
+            // On the seat beside it, toward the middle of the car.
+            let hips = m_point(&now, m_point(&home, h.who.hips));
+            let inward = if chair % 2 == 0 { 0.8 } else { -0.8 };
+            let at = add(
+                q_rot(
+                    faces,
+                    add(scale(side, inward * leg), scale(front, 0.05 * leg)),
+                ),
+                [0.0, -0.12 * leg + a.height.unwrap_or(0.0), 0.0],
+            );
+            return End {
+                start,
+                let_go: part(PUT.0),
+                done: part(PUT.1),
+                to: place(add(hips, at)),
+                given: M_ID,
+                flight: None,
+            };
+        }
         if what == Doing::Put {
             let at = add(
                 q_rot(faces, add(scale(front, ahead), scale(side, aside))),
