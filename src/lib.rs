@@ -785,6 +785,8 @@ game character (one word each; each has its own length, a..b or a length changes
   tırman|climb [distance] (up a ladder)   yüz|swim [distance] (breaststroke)
   kulaç|freestyle [distance]   su-bekle|tread (afloat, upright)   dal|dive (x,0,-drop): in from the
        edge, ending flat in the water; then yüz, kulaç or su-bekle with devam; çık THING, devam gets out
+  su-altı|underwater [distance]   kenara-tutun|hold-edge   boğul|drown   kurtar|rescue FIGURE [distance]
+       tows one that is drowning on its back; stand it right behind the other's head
        go without turning, as the figure faces; with no distance they step on the spot, for a
        game that moves the character itself. These loop; tırman ends standing at that height.
        options: sol|left (other hand or foot), yön=x (the figure's front), tekrar, devam,

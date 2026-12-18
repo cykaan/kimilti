@@ -130,6 +130,10 @@ masa: ölçekle 1 1.15, 3..4, sek, menteşe=alt
   | `yüz` | `swim` | kurbağalama yüzer | kulacı 1.6 s, döngü |
   | `kulaç` | `freestyle` | serbest stil yüzer: kollar sırayla, gövde yana döner, ayaklar çırpar | kulacı 1.6 s, döngü |
   | `su-bekle` | `tread` | suda dik durur, kollar ve ayaklar yavaşça çalışır, baş sudan çıkar | 1.6 s, döngü |
+  | `su-altı` | `underwater` | su altında yüzer: iki kolu bacaklarına kadar çeker, süzülür, bacakla vurur | kulacı 2 s, döngü |
+  | `kenara-tutun` | `hold-edge` | suda kenara tutunur, kolları kenarın üstünde, bacakları sarkık | 2.4 s, döngü |
+  | `boğul` | `drown` | yüzemez: batıp çıkar, başı geride, kollarıyla suya çarpar | 1.2 s, döngü |
+  | `kurtar eda 2` | `rescue eda 2` | boğulanı koltuk altlarından tutup sırtüstü 2 m çeker, sonra bırakır | 2.1 s + yol |
   | `dal (2,0,-1.15)` | `dive (2,0,-1.15)` | kenardan çömelip kendini atar, kavis çizip suya düz girer | 1.5 s |
 
   `gerile`, `yanla`, `it`, `çek`, `sinsi`, `tırman` ve `yüz` tek başına yazılınca yerinde döner; karakteri oyun motoru taşıyacaksa böyle kullan. Sayı verilince o kadar yol alır ve süresi kendiliğinden çıkar: `gerile 2`, `yanla 1.5, sol`, `tırman 3`. Yol alanlardan `yüz` dışındakiler ayakta başlar, ayakta biter. `yüz` hep yatay kalır. `tırman` zemini aramaz: tırmanılacak yükseklik kadar sayı ver, sonra `yürü ..., devam` ile üstte yürüt.
@@ -142,6 +146,10 @@ masa: ölçekle 1 1.15, 3..4, sek, menteşe=alt
   govde: kulaç 2.1, 1.5..3.6, devam
   govde: çık kenar2, 3.8..6.4, devam
   ```
+
+  `su-altı` suyun yaklaşık yarım metre altından gider; arkasından `kulaç ..., devam` yazınca yüzeye çıkar. `kenara-tutun` için önce kenara kadar yüz; ardından `çık kenar, devam` ile çıkar.
+
+  Kurtarma: boğulan (`eda: boğul`) kurtarıcıya sırtını dönük dursun, kurtarıcı başının arkasına gelsin; uzaksa program ne kadar yaklaşacağını söyler. `kurtar eda 1` boğulanı tutar, sırtüstü yatırır, kurtarıcı geri geri yüzerek onu 1 m çeker ve bırakır. Boğulanın `boğul` satırına bitiş yazmana gerek yok: kurtarıcı tuttuğu anda çırpınma biter. Öbürü önceden `boğul` yapmıyorsa program uyarır. Örnek: `examples/kurtarma.kimilti`.
 
   `yuvarlan` tek başına yazılınca karakteri öne taşır; oyunda klip bitince karakter eski yerine döner. Karakteri oyun motoru taşıyacaksa `yuvarlan, yerinde` yaz: takla olduğu yerde atılır, klip süresince karakteri bacak boyunun yaklaşık 2,2 katı kadar ilerletmek oyunun işidir. `atla` mesafe yazılmazsa zaten yerindedir.
 

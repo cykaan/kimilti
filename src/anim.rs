@@ -1504,7 +1504,7 @@ fn face_partners(
                 let d = sub(place(&other).map_err(at)?, place(&m.node).map_err(at)?);
                 // Whoever is dragged lies with its feet away from the one who does it.
                 let lies = first.is_some_and(|o| match &o.kind {
-                    Kind::Act(a) => ACTIONS[a.action].names[0] == "suruklen",
+                    Kind::Act(a) => ["suruklen", "kurtaril"].contains(&ACTIONS[a.action].names[0]),
                     _ => false,
                 });
                 let d = if lies { scale(d, -1.0) } else { d };

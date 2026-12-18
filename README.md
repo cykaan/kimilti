@@ -75,8 +75,9 @@ Measured on 14 December 2026, release build, one 2.3 GHz cloud CPU core:
   run or a leap and the arms do it while the legs carry on. Each is its own clip in one `.glb`.
 - **Moves for action games.** `nişan-al`, `ateş` (take aim, shoot), `gerile`, `yanla` (back up,
   strafe, always facing ahead), `tırman` (climb), `yüz` (swim), `kulaç` (freestyle), `su-bekle`
-  (tread water), `dal` (dive in from the edge); `çık` climbs out of the water. In place for a game engine, or
-  `tırman 2` to go that far. Aim and shoot while backing away or strafing.
+  (tread water), `dal` (dive in from the edge), `su-altı` (underwater), `kenara-tutun` (hold the edge);
+  `çık` climbs out of the water. `kurtar eda 2` (`rescue`) tows someone who is drowning (`boğul`)
+  on its back. In place for a game engine, or `tırman 2` to go that far. Aim and shoot while backing away or strafing.
 - **Everyday moves.** `otur`, `kucakla`, `kullan`, `it`, `çek`, `sinsi`, `fırlat`, `iç`, `kutla`,
   `kalk`, `doğrul` (sit, carry, use, push, pull, sneak, throw, drink, cheer, stand up, get up). They combine: carry a
   box while walking, drink while sitting, fall and get up again.
@@ -229,6 +230,8 @@ Measured on 14 December 2026, release build, one 2.3 GHz cloud CPU core:
 ![The driver is shot and the passenger grabs the wheel; the driver pulls a friend in through the back door](examples/kacis.gif)
 
 ![Dives in from the edge, swims freestyle and climbs out on the far side; treads water; breaststroke](examples/yuzme.gif)
+
+![Swims under the water; holds the edge and climbs out; tows a drowning one on its back](examples/kurtarma.gif)
 
 ![Struck on head, belly and leg; falls on its face and gets up; dies and drops its rifle](examples/vurulma.gif)
 

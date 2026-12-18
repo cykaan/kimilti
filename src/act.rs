@@ -2624,6 +2624,375 @@ pub const ACTIONS: &[Action] = &[
         ..STILL
     },
     Action {
+        // Swims under the water: pulls both arms right down to its thighs, glides, kicks.
+        names: &["su-alti", "underwater", "sualti", "su-altinda"],
+        seconds: 2.0,
+        loops: true,
+        floats: true,
+        steps: Some(Steps {
+            way: Way::Ahead,
+            stride: 1.5,
+        }),
+        keys: &[
+            (
+                0.0,
+                &[
+                    (DROP, 0.72),
+                    (LEAN, 84.0),
+                    (NOD, -12.0),
+                    (LOOSE, 1.0),
+                    (TUCK, 0.06),
+                    (r(SWING), 174.0),
+                    (r(SIDE), 0.0),
+                    (r(ELBOW), 4.0),
+                    (l(SWING), 174.0),
+                    (l(SIDE), 0.0),
+                    (l(ELBOW), 4.0),
+                ],
+            ),
+            (
+                0.22,
+                &[
+                    (r(SWING), 130.0),
+                    (r(SIDE), 50.0),
+                    (r(ELBOW), 30.0),
+                    (l(SWING), 130.0),
+                    (l(SIDE), 50.0),
+                    (l(ELBOW), 30.0),
+                ],
+            ),
+            (
+                0.42,
+                &[
+                    (DROP, 0.76),
+                    (r(SWING), 2.0),
+                    (r(SIDE), 12.0),
+                    (r(ELBOW), 8.0),
+                    (l(SWING), 2.0),
+                    (l(SIDE), 12.0),
+                    (l(ELBOW), 8.0),
+                ],
+            ),
+            (0.62, &[(TUCK, 0.06)]),
+            (
+                0.78,
+                &[
+                    (DROP, 0.72),
+                    (TUCK, 0.34),
+                    (r(SWING), 70.0),
+                    (r(SIDE), 6.0),
+                    (r(ELBOW), 130.0),
+                    (l(SWING), 70.0),
+                    (l(SIDE), 6.0),
+                    (l(ELBOW), 130.0),
+                ],
+            ),
+            (
+                0.92,
+                &[
+                    (TUCK, 0.04),
+                    (r(SWING), 160.0),
+                    (r(ELBOW), 20.0),
+                    (l(SWING), 160.0),
+                    (l(ELBOW), 20.0),
+                ],
+            ),
+            (1.0, &[]),
+        ],
+        ..STILL
+    },
+    Action {
+        // In the water at the edge, forearms up on it, legs hanging.
+        names: &["kenara-tutun", "hold-edge", "kenarda-bekle", "cling"],
+        seconds: 2.4,
+        loops: true,
+        floats: true,
+        steps: Some(Steps {
+            way: Way::Ahead,
+            stride: 0.0,
+        }),
+        keys: &[
+            (
+                0.0,
+                &[
+                    (DROP, 0.6),
+                    (LOOSE, 1.0),
+                    (LEAN, 14.0),
+                    (NOD, -4.0),
+                    (TUCK, 0.08),
+                    (r(SWING), 96.0),
+                    (r(SIDE), 8.0),
+                    (r(ELBOW), 88.0),
+                    (l(SWING), 96.0),
+                    (l(SIDE), 8.0),
+                    (l(ELBOW), 88.0),
+                ],
+            ),
+            (0.5, &[(DROP, 0.63), (TUCK, 0.16), (LEAN, 12.0)]),
+            (1.0, &[]),
+        ],
+        ..STILL
+    },
+    Action {
+        // Can't swim: bobs up and under, head back, arms slapping at the water.
+        names: &["bogul", "drown", "bogulmak", "cirpin"],
+        seconds: 1.2,
+        loops: true,
+        floats: true,
+        steps: Some(Steps {
+            way: Way::Ahead,
+            stride: 0.0,
+        }),
+        keys: &[
+            (
+                0.0,
+                &[
+                    (DROP, 0.66),
+                    (LOOSE, 1.0),
+                    (LEAN, -12.0),
+                    (NOD, -34.0),
+                    (TUCK, 0.3),
+                    (r(SWING), 150.0),
+                    (r(SIDE), 40.0),
+                    (r(ELBOW), 30.0),
+                    (l(SWING), 70.0),
+                    (l(SIDE), 62.0),
+                    (l(ELBOW), 20.0),
+                ],
+            ),
+            (
+                0.5,
+                &[
+                    (DROP, 0.8),
+                    (TUCK, 0.12),
+                    (NOD, -40.0),
+                    (r(SWING), 70.0),
+                    (r(SIDE), 62.0),
+                    (r(ELBOW), 20.0),
+                    (l(SWING), 150.0),
+                    (l(SIDE), 40.0),
+                    (l(ELBOW), 30.0),
+                ],
+            ),
+            (1.0, &[]),
+        ],
+        ..STILL
+    },
+    Action {
+        // Tows someone through the water on its back, kicking, hands under the other's arms;
+        // told as three moves (`lang::drag_along`).
+        names: &["kurtar", "rescue"],
+        seconds: 1.4,
+        loops: true,
+        floats: true,
+        steps: Some(Steps {
+            way: Way::Back,
+            stride: 0.6,
+        }),
+        keys: &[
+            (
+                0.0,
+                &[
+                    (DROP, 0.5),
+                    (LOOSE, 1.0),
+                    (LEAN, -42.0),
+                    (NOD, 26.0),
+                    (TUCK, 0.12),
+                    (r(SWING), 46.0),
+                    (r(SIDE), 10.0),
+                    (r(ELBOW), 30.0),
+                    (l(SWING), 46.0),
+                    (l(SIDE), 10.0),
+                    (l(ELBOW), 30.0),
+                ],
+            ),
+            (0.5, &[(DROP, 0.53), (TUCK, 0.3), (LEAN, -38.0)]),
+            (1.0, &[]),
+        ],
+        ..STILL
+    },
+    Action {
+        // Leans back in the water behind the other's head and takes it under the arms.
+        names: &["kurtar", "kurtar-tut"],
+        seconds: 1.1,
+        floats: true,
+        keys: &[
+            (
+                0.5,
+                &[
+                    (DROP, 0.56),
+                    (LOOSE, 1.0),
+                    (LEAN, -14.0),
+                    (NOD, 20.0),
+                    (TUCK, 0.2),
+                    (r(SWING), 70.0),
+                    (r(SIDE), 14.0),
+                    (r(ELBOW), 20.0),
+                    (l(SWING), 70.0),
+                    (l(SIDE), 14.0),
+                    (l(ELBOW), 20.0),
+                ],
+            ),
+            (
+                1.0,
+                &[
+                    (DROP, 0.5),
+                    (LEAN, -42.0),
+                    (NOD, 26.0),
+                    (TUCK, 0.12),
+                    (r(SWING), 46.0),
+                    (r(SIDE), 10.0),
+                    (r(ELBOW), 30.0),
+                    (l(SWING), 46.0),
+                    (l(SIDE), 10.0),
+                    (l(ELBOW), 30.0),
+                ],
+            ),
+        ],
+        ..STILL
+    },
+    Action {
+        // Lets go and treads water.
+        names: &["kurtar", "kurtar-birak"],
+        seconds: 1.0,
+        floats: true,
+        keys: &[
+            (
+                0.0,
+                &[
+                    (DROP, 0.5),
+                    (LOOSE, 1.0),
+                    (LEAN, -42.0),
+                    (NOD, 26.0),
+                    (TUCK, 0.12),
+                    (r(SWING), 46.0),
+                    (r(SIDE), 10.0),
+                    (r(ELBOW), 30.0),
+                    (l(SWING), 46.0),
+                    (l(SIDE), 10.0),
+                    (l(ELBOW), 30.0),
+                ],
+            ),
+            (0.45, &[(LEAN, -30.0), (r(SWING), 60.0), (l(SWING), 60.0)]),
+            (
+                1.0,
+                &[
+                    (DROP, 0.62),
+                    (LEAN, 8.0),
+                    (NOD, -6.0),
+                    (TUCK, 0.18),
+                    (r(SWING), 30.0),
+                    (r(SIDE), 42.0),
+                    (r(OUT), 25.0),
+                    (r(ELBOW), 60.0),
+                    (l(SWING), 30.0),
+                    (l(SIDE), 42.0),
+                    (l(OUT), 25.0),
+                    (l(ELBOW), 60.0),
+                ],
+            ),
+        ],
+        ..STILL
+    },
+    Action {
+        // Towed on its back, face out of the water, arms and legs trailing.
+        names: &["kurtaril", "rescued"],
+        seconds: 1.4,
+        loops: true,
+        floats: true,
+        steps: Some(Steps {
+            way: Way::Back,
+            stride: 0.6,
+        }),
+        keys: &[
+            (
+                0.0,
+                &[
+                    (DROP, 0.08),
+                    (LOOSE, 1.0),
+                    (LEAN, -78.0),
+                    (NOD, 8.0),
+                    (TUCK, 0.04),
+                    (r(SWING), 10.0),
+                    (r(SIDE), 46.0),
+                    (r(ELBOW), 20.0),
+                    (l(SWING), 10.0),
+                    (l(SIDE), 46.0),
+                    (l(ELBOW), 20.0),
+                ],
+            ),
+            (0.5, &[(ROLL, 3.0), (r(SIDE), 40.0), (l(SIDE), 52.0)]),
+            (1.0, &[(ROLL, 0.0), (r(SIDE), 46.0), (l(SIDE), 46.0)]),
+        ],
+        ..STILL
+    },
+    Action {
+        // Gives up the struggle as it is taken hold of, and tips back onto its back.
+        names: &["kurtaril", "kurtaril-tut"],
+        seconds: 1.1,
+        floats: true,
+        keys: &[
+            (
+                0.4,
+                &[
+                    (DROP, 0.6),
+                    (LOOSE, 1.0),
+                    (LEAN, -30.0),
+                    (NOD, -20.0),
+                    (TUCK, 0.2),
+                    (r(SWING), 40.0),
+                    (r(SIDE), 50.0),
+                    (r(ELBOW), 30.0),
+                    (l(SWING), 40.0),
+                    (l(SIDE), 50.0),
+                    (l(ELBOW), 30.0),
+                ],
+            ),
+            (
+                1.0,
+                &[
+                    (DROP, 0.08),
+                    (LEAN, -78.0),
+                    (NOD, 8.0),
+                    (TUCK, 0.04),
+                    (r(SWING), 10.0),
+                    (r(SIDE), 46.0),
+                    (r(ELBOW), 20.0),
+                    (l(SWING), 10.0),
+                    (l(SIDE), 46.0),
+                    (l(ELBOW), 20.0),
+                ],
+            ),
+        ],
+        ..STILL
+    },
+    Action {
+        // Let go, it floats there on its back.
+        names: &["kurtaril", "kurtaril-birak"],
+        seconds: 1.0,
+        floats: true,
+        keys: &[
+            (
+                0.0,
+                &[
+                    (DROP, 0.08),
+                    (LOOSE, 1.0),
+                    (LEAN, -78.0),
+                    (NOD, 8.0),
+                    (TUCK, 0.04),
+                    (r(SWING), 10.0),
+                    (r(SIDE), 46.0),
+                    (r(ELBOW), 20.0),
+                    (l(SWING), 10.0),
+                    (l(SIDE), 46.0),
+                    (l(ELBOW), 20.0),
+                ],
+            ),
+            (1.0, &[(LEAN, -82.0), (r(SIDE), 56.0), (l(SIDE), 56.0)]),
+        ],
+        ..STILL
+    },
+    Action {
         // Down onto a seat behind it, or cross-legged onto the ground, and stays there.
         names: &["otur", "sit"],
         seconds: 1.3,
@@ -5109,14 +5478,16 @@ pub fn find(name: &str) -> Option<usize> {
 impl Action {
     /// Stays as it ended (lying on the ground) instead of coming back to standing.
     pub fn stays(&self) -> bool {
-        let down =
-            ["ol", "otur", "asil", "yat", "surun", "suruklen", "dal"].contains(&self.names[0]);
+        let down = [
+            "ol", "otur", "asil", "yat", "surun", "suruklen", "dal", "kurtaril",
+        ]
+        .contains(&self.names[0]);
         down || self.rides() || self.hides()
     }
 
     /// Drags someone or is dragged: in the middle of it from the first moment to the last.
     pub fn drags(&self) -> bool {
-        ["surukle", "suruklen"].contains(&self.names[0])
+        ["surukle", "suruklen", "kurtar", "kurtaril"].contains(&self.names[0])
     }
 
     /// Is behind its cover when it is over.

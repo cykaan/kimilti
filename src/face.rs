@@ -109,7 +109,7 @@ pub fn felt_in(action: &str) -> &'static [(usize, f64, f64, f64)] {
         "sarsil" => &[(PAIN, 0.0, 0.85, 1.0)],
         "sendele" => &[(PAIN, 0.0, 0.55, 1.0)],
         "topalla" | "yarali" => &[(PAIN, 0.0, 1.0, 0.7)],
-        "suruklen" => &[(ASLEEP, 0.0, 1.0, 1.0)],
+        "suruklen" | "kurtaril" => &[(ASLEEP, 0.0, 1.0, 1.0)],
         // Its eyes stay shut where it lies.
         "ol" => &[(PAIN, 0.0, 0.45, 1.0), (ASLEEP, 0.35, 9.0, 1.0)],
         "vur" | "tekme" | "savur" | "sapla" | "ittir" | "iceri-cek" | "yere-ser" | "firlat"
@@ -230,9 +230,8 @@ pub fn hands_in(action: &str) -> Option<[&'static Shape; 2]> {
         "tekme" | "sarsil" | "siyril" | "yere-ser" | "yuvarlan" | "sinsi" | "siper" | "siperde"
         | "gozetle" => [&HALF, &HALF],
         "it" | "ittir" | "as" | "cik" | "yuz" | "kucakla" | "cak" => [&FLAT, &FLAT],
-        "bin" | "binili" | "attan-in" | "tirman" | "kaldir" | "cek" | "surukle" | "iceri-cek" => {
-            [&GRIP, &GRIP]
-        }
+        "bin" | "binili" | "attan-in" | "tirman" | "kaldir" | "cek" | "surukle" | "kurtar"
+        | "iceri-cek" => [&GRIP, &GRIP],
         "asil" | "asili" | "asili-yanla" => [&HOOK, &HOOK],
         "ok-at" => [&GRIP, &HOOK],
         "el-sik" => [&LOOSE, &ROUND],
