@@ -7032,6 +7032,14 @@ fn it_leaps_from_one_car_into_another_or_onto_a_motorbike() {
     let bike = clip("motora_atla");
     let on = hips(&bike[n], "govde");
     assert!((on[2] + 2.1).abs() < 0.15 && on[1] > 0.75, "{on:?}");
+    // Astride: one foot either side of it.
+    let foot = |p: &str| m_point(&bike[n][k(p)], [0.2, 0.05, -1.22])[2] + 2.1;
+    assert!(
+        foot("sol_baldir") * foot("sag_baldir") < 0.0,
+        "{} {}",
+        foot("sol_baldir"),
+        foot("sag_baldir")
+    );
     let run = |lines: &str| {
         let src = format!("{head}\nklip a\n{lines}");
         animate(scene, &src, &Options::default())
@@ -7050,4 +7058,30 @@ fn it_leaps_from_one_car_into_another_or_onto_a_motorbike() {
             "{sits}govde2: get-on araba2, leap, seat=driver, 0.4..1.6"
         ))
     );
+}
+
+#[test]
+fn at_the_wheel_it_shoots_with_one_hand_and_steers_with_the_other() {
+    let scene = include_bytes!("../examples/surus.glb");
+    let script = include_str!("../examples/surus.kimilti");
+    let script = script.split("--- hareket ---").nth(1).unwrap();
+    let n = 80;
+    let all = clips(scene, script, n);
+    let k = |p: &str| all[0].2.iter().position(|x| x == p).unwrap();
+    let near = &all.iter().find(|c| c.0 == "yakından").unwrap().3;
+    const HAND: V3 = [0.2, 0.88, -1.07];
+    let mut turned: f64 = 0.0;
+    for m in &near[n * 10 / 40..n * 30 / 40] {
+        let car = m_inverse(&m[k("araba")]).unwrap();
+        let wheel = m_point(&m[k("direksiyon")], [0.62, 1.12, -0.4]);
+        let steers = len(sub(m_point(&m[k("sag_on_kol")], HAND), wheel));
+        assert!(steers < 0.3, "{steers}");
+        // Out of its own window, on the left.
+        let shoots = m_point(&car, m_point(&m[k("sol_on_kol")], HAND));
+        assert!(shoots[2] < -0.55, "{shoots:?}");
+        let a = m_dir(&m[k("direksiyon")], [0.0, 1.0, 0.0]);
+        let b = m_dir(&m[k("araba")], [0.0, 1.0, 0.0]);
+        turned = turned.max(dot(norm(a), norm(b)).clamp(-1.0, 1.0).acos().to_degrees());
+    }
+    assert!(turned > 10.0, "{turned}");
 }

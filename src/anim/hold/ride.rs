@@ -246,7 +246,37 @@ impl Plan {
                 self.goes_on_from_there(body, m.line);
             }
         }
+        self.drivers_shoot(script);
         Ok(())
+    }
+
+    /// At the wheel it shoots out of its window with the outer hand, the other on the wheel, and
+    /// turns only as far as that lets it.
+    fn drivers_shoot(&mut self, script: &Script) {
+        for m in &script.motions {
+            let Kind::Act(a) = &m.kind else { continue };
+            let Some(out) = a.window else { continue };
+            let Ok(body) = find_node(&self.nodes, &m.node) else {
+                continue;
+            };
+            if self.car_seat(body, m.start) != Some(0) {
+                continue;
+            }
+            let Some(mut who) = self.cast(m.line) else {
+                continue;
+            };
+            // Out of the left window the left hand shoots, and the right one steers.
+            let left = out > 0.0;
+            let side = who.side();
+            let inner = who.arms.iter().position(|arm| {
+                let right = dot(sub(arm.shoulder, who.hips), side) > 0.0;
+                right == left
+            });
+            who.twist = 35.0 * out.signum();
+            who.left = left;
+            who.keeps = inner;
+            self.recast(m.line, &who);
+        }
     }
 
     fn add_ride(

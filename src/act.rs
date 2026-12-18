@@ -5122,6 +5122,8 @@ pub(crate) struct Performer {
     pub much: f64,
     /// How far its upper body turns to whoever it is for, done from a saddle.
     pub twist: f64,
+    /// An arm this move leaves to the one under it (a hand on the wheel as it shoots).
+    pub keeps: Option<usize>,
     /// How far it comes up for this out of a pose that leans over, in degrees.
     pub raise: f64,
     /// Getting on or off the back of an animal, or sitting there.
@@ -5227,10 +5229,15 @@ impl Performer {
     /// The body's lean and turn alone, for a move done over a walk: the hips stay where the
     /// walk has them.
     pub fn upper(&self, u: f64) -> M4 {
+        about(self.hips, &m_trs([0.0; 3], self.upper_turn(u), [1.0; 3]))
+    }
+
+    /// How the upper body is turned at `u`.
+    pub fn upper_turn(&self, u: f64) -> Q {
         let mut p = self.table(u);
         p[TURN] += self.twist * self.hold(u);
         p[LEAN] -= self.raise * self.hold(u);
-        about(self.hips, &m_trs([0.0; 3], self.bend(&p), [1.0; 3]))
+        self.bend(&p)
     }
 
     fn table(&self, u: f64) -> [f64; N] {

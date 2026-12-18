@@ -2470,6 +2470,7 @@ fn performer(
         lunge: 1.0,
         much: a.much,
         twist: a.window.unwrap_or(0.0),
+        keeps: None,
         raise: 0.0,
         ride: None,
         span: ACTIONS[a.action].seconds,
@@ -2907,6 +2908,21 @@ impl Plan {
                 if let (Some(p), Some(back)) = (&b.performer, m_inverse(&seg.frame)) {
                     let lean = m_inverse(&p.upper(u)).unwrap_or(M_ID);
                     a = m_mul(&a, &m_mul(&seg.frame, &m_mul(&lean, &back)));
+                }
+            } else if let (Some(_), Some(Show::Person(p))) = (
+                match seg.kind {
+                    Kind::Limb(Joint::Arm(k) | Joint::Forearm(k)) => Some(k),
+                    _ => None,
+                }
+                .filter(|k| matches!(b.performer.as_deref(), Some(Show::Person(p)) if p.keeps == Some(*k))),
+                b.performer.as_deref(),
+            ) {
+                // Left where it was: the upper arm against the body's turn.
+                if matches!(seg.kind, Kind::Limb(Joint::Arm(_))) {
+                    let (under, pivot) = turning.unwrap_or((QI, seg.pivot));
+                    let back = p.upper_turn(u);
+                    let back = [-back[0], -back[1], -back[2], back[3]];
+                    turning = Some((q_mul(back, under), pivot));
                 }
             } else if let Some(q) = seg.limb_turn(u) {
                 let under = turning.map_or(QI, |(q, _)| q);

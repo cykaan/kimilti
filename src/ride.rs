@@ -221,13 +221,23 @@ impl Ride {
                 ],
                 _ => [0.62, -0.62, w],
             };
-            let keys = vec![
-                (0.0, [0.62, -0.62, w]),
-                (0.2, [0.45, -0.45, w]),
-                (0.5, [0.25, -0.3, 1.3 * w]),
-                (0.85, [0.45, -0.5, w]),
-                (1.0, end),
-            ];
+            let keys = match self.seat {
+                // The far leg goes over the seat while it is up.
+                Seat::Bike if !near => vec![
+                    (0.0, [0.62, -0.62, w]),
+                    (0.2, [0.45, -0.45, w]),
+                    (0.5, [0.2, -0.25, -0.5 * self.from[2] - self.half - 0.1]),
+                    (0.85, end),
+                    (1.0, end),
+                ],
+                _ => vec![
+                    (0.0, [0.62, -0.62, w]),
+                    (0.2, [0.45, -0.45, w]),
+                    (0.5, [0.25, -0.3, 1.3 * w]),
+                    (0.85, [0.45, -0.5, w]),
+                    (1.0, end),
+                ],
+            };
             let hips = self.hips(u);
             let off = at(&keys, u);
             return std::array::from_fn(|k| hips[k] + off[k]);
