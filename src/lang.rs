@@ -543,6 +543,8 @@ pub struct Walk {
     /// Filled in when planning: body dip (file coordinates; up for a run) and the number of strides.
     pub sink: V3,
     pub cycles: u32,
+    /// `dön`: how far it turns round where it stands, in degrees (left +).
+    pub spin: f64,
 }
 
 #[derive(Debug, Clone, PartialEq)]
@@ -1035,6 +1037,31 @@ fn parse_motion(
             _ => return Err("ölçekle/scale takes a factor: ölçekle 2  or  ölçekle 1 2".into()),
         },
         "yuru" | "walk" => Kind::Walk(Box::new(Walk::default_to([0.0; 3]).along(args, "yürü")?)),
+        "don" | "turn-round" | "turn-around" | "about-turn" => {
+            // Steps round where it stands: `dön 180`, `dön sağ 90`; left unless told.
+            let mut spin = None;
+            let mut right = false;
+            for a in args {
+                match fold(a).as_str() {
+                    "sol" | "sola" | "left" => right = false,
+                    "sag" | "saga" | "right" => right = true,
+                    "geri" | "arkaya" | "back" => spin = Some(180.0),
+                    x => match num(x) {
+                        Ok(d) if d.abs() <= 720.0 => spin = Some(d),
+                        _ => {
+                            return Err(format!(
+                                "dön takes how far, in degrees, and which way: dön 180  or  dön sağ 90 (not '{a}')"
+                            ))
+                        }
+                    },
+                }
+            }
+            let spin = spin.unwrap_or(90.0);
+            Kind::Walk(Box::new(Walk {
+                spin: if right { -spin } else { spin },
+                ..Walk::default_to([0.0; 3])
+            }))
+        }
         "kos" | "run" => Kind::Walk(Box::new(Walk::run_to([0.0; 3]).along(args, "koş")?)),
         "tiris" | "trot" => Kind::Walk(Box::new(Walk {
             trot: true,
@@ -1509,6 +1536,7 @@ impl Walk {
             trot: false,
             sink: [0.0; 3],
             cycles: 1,
+            spin: 0.0,
         }
     }
 
@@ -1548,6 +1576,11 @@ impl Walk {
 fn as_beast(kind: &Kind, parts: &Limbs) -> Result<Option<Kind>, String> {
     use crate::beast::{find, Pace, ACTIONS};
     let (doing, dir) = match kind {
+        Kind::Walk(w) if w.spin != 0.0 => {
+            return Err(
+                "dön is for two-legged figures; turn a four-legged one with yürü yol".into(),
+            )
+        }
         Kind::Walk(w) => {
             let pace = match (w.trot, w.run) {
                 (true, _) => Pace::Trot,

@@ -7825,3 +7825,68 @@ fn a_barrow_rolls_ahead_and_two_carry_a_stretcher() {
         glb("govde: take elarabasi, by-handles, 0..1.4\ngovde: put-down elarabasi, 2..3.4")
     );
 }
+
+#[test]
+fn turns_round_where_it_stands_and_into_a_new_way() {
+    let scene = include_bytes!("../examples/don.glb");
+    let script = include_str!("../examples/don.kimilti");
+    let script = script.split("--- hareket ---").nth(1).unwrap();
+    let all = clips(scene, script, 433);
+    let k = |p: &str| all[0].2.iter().position(|x| x == p).unwrap();
+    let clip = |name: &str| &all.iter().find(|c| c.0 == name).unwrap().3;
+    let ahead = |m: &[M4]| {
+        let f = m_dir(&m[k("govde")], [1.0, 0.0, 0.0]);
+        norm([f[0], 0.0, f[2]])
+    };
+    let most_turn = |frames: &[Vec<M4>]| {
+        frames
+            .windows(2)
+            .map(|w| {
+                dot(ahead(&w[0]), ahead(&w[1]))
+                    .clamp(-1.0, 1.0)
+                    .acos()
+                    .to_degrees()
+            })
+            .fold(0.0, f64::max)
+    };
+    // Round where it stands: half way round, never at a jump, and on the same spot.
+    let back = clip("geri_don");
+    let at = |i: usize| m_point(&back[i][k("govde")], [0.0, 0.0, 0.0]);
+    let (before, after) = (180, 252);
+    assert!(dot(ahead(&back[before]), ahead(&back[after])) < -0.99);
+    assert!(
+        len(sub(at(before), at(after))) < 0.05,
+        "{:?} {:?}",
+        at(before),
+        at(after)
+    );
+    assert!(most_turn(back) < 8.0, "{}", most_turn(back));
+    // Walking another way, it turns over its first steps; then a quarter round to its left.
+    // Walking up to the turn and away from it, it goes at its own pace to the end.
+    let step = |i: usize| len(sub(at(i + 12), at(i)));
+    let (into, out) = (step(168), step(252));
+    let pace = step(120);
+    assert!(into > 0.9 * pace && out > 0.9 * pace, "{into} {out} {pace}");
+    let corner = clip("kose");
+    assert!(most_turn(corner) < 10.0, "{}", most_turn(corner));
+    let end = ahead(corner.last().unwrap());
+    assert!(end[2] > 0.99, "{end:?}");
+    let src = |words: &str| {
+        let head: Vec<&str> = script.lines().filter(|l| l.starts_with("figür")).collect();
+        format!("{}\nklip a\n{words}", head.join("\n"))
+    };
+    let glb = |words: &str| {
+        animate(scene, &src(words), &Options::default())
+            .unwrap()
+            .glb
+    };
+    assert_eq!(
+        glb("govde: dön 180, 0..1\ngovde: dön sağ 90, 1..2, devam\ngovde: dön geri, 2..3, devam"),
+        glb("govde: turn-round 180, 0..1\ngovde: turn-round right 90, 1..2, devam\ngovde: turn-round back, 2..3, devam")
+    );
+    assert!(animate(scene, &src("govde: dön çok"), &Options::default()).is_err());
+    // A skeleton turns round too.
+    let bones = "figür adam: otomatik\nklip a\nadam: yürü (0,0,2), 0..2\nadam: dön 180, 2..3.2, devam\nadam: yürü (0,0,-2), 3.2..5.2, devam";
+    let out = animate(&skeleton("mixamorig:"), bones, &Options::default()).unwrap();
+    assert!(out.report.warnings.is_empty(), "{:?}", out.report.warnings);
+}
