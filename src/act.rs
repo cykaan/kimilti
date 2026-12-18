@@ -3416,6 +3416,51 @@ pub const ACTIONS: &[Action] = &[
         ..STILL
     },
     Action {
+        // Pours out what it has by the handle: lifts it in front, the other hand takes it by the
+        // bottom and tips it over, mouth forward; `dök kova`.
+        names: &["dok", "pour", "bosalt", "dokmek"],
+        seconds: 2.6,
+        keys: &[
+            (
+                0.22,
+                &[
+                    (LEAN, 8.0),
+                    (r(SWING), 62.0),
+                    (r(SIDE), 0.0),
+                    (r(ELBOW), 24.0),
+                    (l(SWING), 36.0),
+                    (l(ELBOW), 50.0),
+                ],
+            ),
+            (
+                0.45,
+                &[
+                    (LEAN, 14.0),
+                    (NOD, 10.0),
+                    (r(SWING), 70.0),
+                    (r(SIDE), 0.0),
+                    (r(ELBOW), 16.0),
+                    (l(SWING), 40.0),
+                    (l(ELBOW), 40.0),
+                ],
+            ),
+            (
+                0.72,
+                &[
+                    (LEAN, 14.0),
+                    (NOD, 10.0),
+                    (r(SWING), 70.0),
+                    (r(SIDE), 0.0),
+                    (r(ELBOW), 16.0),
+                    (l(SWING), 40.0),
+                    (l(ELBOW), 40.0),
+                ],
+            ),
+            (1.0, &[]),
+        ],
+        ..STILL
+    },
+    Action {
         // Down onto a seat behind it, or cross-legged onto the ground, and stays there.
         names: &["otur", "sit"],
         seconds: 1.3,

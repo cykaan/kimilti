@@ -12,6 +12,7 @@ use crate::face::{self, Shape};
 mod bow;
 mod meet;
 mod paddle;
+mod pour;
 mod ride;
 mod strike;
 mod swing;
@@ -19,6 +20,7 @@ mod tend;
 pub(super) use bow::{Cord, Shot};
 use meet::Meet;
 pub(super) use paddle::Paddle;
+pub(super) use pour::Pour;
 pub(super) use ride::{named, Mounted, Spin};
 use swing::Swing;
 
@@ -56,6 +58,8 @@ pub(super) struct Hold {
     /// Turned as the body is, not as the hand; and one to hide behind.
     upright: bool,
     shield: bool,
+    /// On the shoulder, one hand on it; it goes with the body as a thing in both hands does.
+    shoulder: bool,
     /// Moments the wrist turns it some way.
     wrists: Vec<Wrist>,
 }
@@ -263,6 +267,14 @@ pub(super) fn bend(
         s[1] - floor
     } else if take {
         m_point(&world, s.mid)[1] + over - floor
+    } else if let Some(i) = a.onto.as_deref().and_then(|n| find_node(nodes, n).ok()) {
+        // Where what it goes on stood when the scene was made.
+        let top = size(glb, nodes, i).map_or(0.0, |b| {
+            let m = rest_world(nodes, i);
+            let (_, q, _) = m_decompose(&m);
+            m_point(&m, b.mid)[1] + b.along(q, [0.0, 1.0, 0.0])
+        });
+        top - floor + 2.0 * half + over
     } else {
         a.height.unwrap_or(0.0) + half + over
     };
@@ -321,6 +333,7 @@ impl Hold {
             meet: None,
             upright: false,
             shield: false,
+            shoulder: false,
             wrists: Vec::new(),
         }
     }
@@ -505,6 +518,10 @@ impl Plan {
             let (_, stands, _) = m_decompose(&body);
             let w = rise * (1.0 - lower.map_or(0.0, |(_, x)| x));
             m = around(m_point(&m, grip), q_lerp(q, stands, w), s, grip);
+            if let Some(tip) = self.poured(ni, t) {
+                let (_, q, s) = m_decompose(&m);
+                m = around(m_point(&m, grip), q_mul(tip, q), s, grip);
+            }
         }
         for w in &h.wrists {
             let x = smooth(t, w.on.0, w.on.1) * (1.0 - smooth(t, w.off.0, w.off.1));
@@ -663,6 +680,14 @@ impl Plan {
             self.add_hold(glb, (m, a, what), (body, hand), zup, warnings)
                 .map_err(|e| format!("line {}: {e}", m.line % crate::lang::BELT))?;
         }
+        for m in &script.motions {
+            if let Kind::Act(a) = &m.kind {
+                if ACTIONS[a.action].names[0] == "dok" && !a.beasts_only {
+                    self.add_pour(glb, (m, a), zup, warnings)
+                        .map_err(|e| format!("line {}: {e}", m.line % crate::lang::BELT))?;
+                }
+            }
+        }
         for h in &self.holds {
             let arms = h.hands.iter();
             let arms = arms.flat_map(|h| [Some(h.upper.0), h.lower.as_ref().map(|l| l.0)]);
@@ -771,7 +796,18 @@ impl Plan {
                 self.recast(m.line, &own);
             }
         }
-        let mut end = self.let_go(a, what, k, &size, (start, &part), zup);
+        let onto = match a.onto.as_deref().filter(|_| what == Doing::Put) {
+            Some(on) => {
+                let below = find_node(&self.nodes, on)?;
+                if below == object {
+                    return Err(format!("'{name}' cannot go on top of itself"));
+                }
+                let top = self.top_of(glb, below, part(PUT.0));
+                Some(top.ok_or(format!("'{on}' has no shape to put '{name}' on"))?)
+            }
+            None => None,
+        };
+        let mut end = self.let_go(a, what, k, &size, (start, &part), (zup, onto));
         if a.belt && what == Doing::Put {
             let h = &self.holds[k];
             let home = self.nodes[body]
@@ -795,6 +831,25 @@ impl Plan {
             self.check_reach(name, warnings, m.line);
         }
         Ok(())
+    }
+
+    /// The middle of the top of a thing at `t`, in the scene.
+    fn top_of(&self, glb: &Glb, i: usize, t: f64) -> Option<V3> {
+        let size = size(glb, &self.nodes, i)?;
+        let m = self.world_of(i, t);
+        let corners = (0..8).map(|c| {
+            let d: V3 = std::array::from_fn(|k| {
+                if c >> k & 1 == 1 {
+                    size.half[k]
+                } else {
+                    -size.half[k]
+                }
+            });
+            m_point(&m, add(size.mid, d))
+        });
+        let top = corners.map(|p| p[1]).fold(f64::MIN, f64::max);
+        let mid = m_point(&m, size.mid);
+        Some([mid[0], top, mid[2]])
     }
 
     /// One in a saddle or a seat turns its upper body to what it takes or leaves there.
@@ -890,7 +945,26 @@ impl Plan {
         };
         let mut grips = Vec::new();
         let carry;
-        if both {
+        if a.shoulder {
+            // Lying along the shoulder, front to back, one hand on its front end.
+            let k = usize::from(!a.left).min(who.arms.len() - 1);
+            let [along, ..] = size.order();
+            let mut e = [0.0; 3];
+            e[along] = 1.0;
+            let to = q_mul(turn_to(norm(q_rot(turned, e)), front), turned);
+            let tall = size.along(to, up);
+            let deep = size.along(to, front);
+            let top = add(shoulder(k), scale(up, tall + 0.03 * leg));
+            let mid = add(top, scale(front, -0.2 * deep));
+            let m = m_trs([0.0; 3], to, s);
+            carry = m_trs(sub(mid, m_dir(&m, size.mid)), to, s);
+            let back = [-to[0], -to[1], -to[2], to[3]];
+            let d = add(
+                scale(q_rot(back, front), 0.3 * deep),
+                scale(q_rot(back, up), 0.4 * tall),
+            );
+            grips.push((k, std::array::from_fn(|i| size.mid[i] + d[i] / s[i])));
+        } else if both {
             // By its sides, level with the elbows, right in front of the belly.
             let own = who.shape.iter().filter(|p| p.0.is_none());
             let belly = own
@@ -995,7 +1069,7 @@ impl Plan {
             body,
             object,
             who,
-            both,
+            both: both || a.shoulder,
             mid: size.mid,
             real: size.real,
             unit,
@@ -1013,9 +1087,10 @@ impl Plan {
             meet: None,
             upright: a.upright && !both,
             shield: a.shield,
+            shoulder: a.shoulder,
             wrists: Vec::new(),
         });
-        if !both && grab.is_finite() {
+        if !both && !a.shoulder && grab.is_finite() {
             let h = self.holds.last().expect("just added");
             let back = m_inverse(&self.hand(h, grab)).unwrap_or(M_ID);
             let taken = m_mul(&back, &from);
@@ -1164,7 +1239,7 @@ impl Plan {
         k: usize,
         size: &Size,
         (start, part): (f64, &dyn Fn(f64) -> f64),
-        zup: bool,
+        (zup, onto): (bool, Option<V3>),
     ) -> End {
         let h = &self.holds[k];
         let home = self.nodes[h.body]
@@ -1207,7 +1282,7 @@ impl Plan {
         let belly = own
             .map(|p| dot(sub(p.1, h.who.hips), h.who.front) * unit)
             .fold(0.0, f64::max);
-        let (grip, ahead, aside) = if h.both {
+        let (grip, ahead, aside) = if h.both && !h.shoulder {
             let deep = size.along(stood, front);
             (size.mid, belly + 0.15 * leg + deep, 0.0)
         } else {
@@ -1244,6 +1319,26 @@ impl Plan {
                 given: M_ID,
                 flight: None,
             };
+        }
+        if let (Doing::Put, Some(top)) = (what, onto) {
+            // Middle over the middle of what is under it, underside on its top.
+            let t = part(PUT.0);
+            {
+                let m = m_trs([0.0; 3], turned, s);
+                let mid = m_dir(&m, size.mid);
+                return End {
+                    start,
+                    let_go: t,
+                    done: part(PUT.1),
+                    to: m_trs(
+                        [top[0] - mid[0], top[1] + half - mid[1], top[2] - mid[2]],
+                        turned,
+                        s,
+                    ),
+                    given: M_ID,
+                    flight: None,
+                };
+            }
         }
         if what == Doing::Put {
             let at = add(

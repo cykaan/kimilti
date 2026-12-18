@@ -279,6 +279,8 @@ pub struct Act {
     pub times: u32,
     /// Height of a leap (`None` = half a leg), or of the seat (`None` = 0.45).
     pub height: Option<f64>,
+    /// What it is put down on top of (`bırak odun, üstüne=kutuk`).
+    pub onto: Option<String>,
     /// Which seat of a car it gets into: 0 the driver's, 1 beside it, 2 and 3 behind.
     pub seat: Option<usize>,
     /// Its steering wheel, if it is not called so.
@@ -322,6 +324,8 @@ pub struct Act {
     pub upright: bool,
     /// Held by its handle on top, hanging from the hand (`tut kova, sapından`).
     pub hangs: bool,
+    /// Carried on the shoulder, one hand steadying it (`tut cuval, omzunda`).
+    pub shoulder: bool,
     pub shield: bool,
     /// The two halves of a bow's string.
     pub string: Option<Vec<String>>,
@@ -1081,7 +1085,9 @@ fn parse_motion(
                 _ if covers => Some(false),
                 "surukle" | "kurtar" if !beasts_only => Some(false),
                 "timar" | "yemle" | "yedek" if !beasts_only => Some(false),
-                "sar" | "kurek" | "odun-kes" | "kaz" | "tirmikla" if !beasts_only => Some(true),
+                "sar" | "kurek" | "odun-kes" | "kaz" | "tirmikla" | "dok" if !beasts_only => {
+                    Some(true)
+                }
                 "firlat" | "tirman" | "yanla" | "asili-yanla" if !beasts_only => Some(true),
                 "ok-at" | "bicakla" if !beasts_only => Some(false),
                 _ if hits => Some(true),
@@ -1197,6 +1203,7 @@ fn parse_motion(
                 strides: 1.0,
                 times,
                 height: None,
+                onto: None,
                 seat: None,
                 wheel: None,
                 window: None,
@@ -1218,6 +1225,7 @@ fn parse_motion(
                 at,
                 upright: false,
                 hangs: false,
+                shoulder: false,
                 shield: false,
                 string: None,
                 names: None,
@@ -1701,6 +1709,9 @@ fn act_option(kind: &mut Kind, key: &str, val: Option<&str>) -> Result<bool, Str
             }
             a.height = Some(h);
         }
+        ("ustune" | "uzerine" | "onto", Some(v)) if verb == "birak" && a.object.is_some() => {
+            a.onto = Some(v.trim_matches('"').to_string());
+        }
         ("elde" | "in-hand" | "held", None) if verb == "tut" => a.held = true,
         ("tek-el" | "tekel" | "one-hand" | "onehand", None) if a.object.is_some() => {
             a.both = Some(false);
@@ -1740,6 +1751,10 @@ fn act_option(kind: &mut Kind, key: &str, val: Option<&str>) -> Result<bool, Str
         // A bucket or a lantern: in one hand by its handle, hanging.
         ("sapindan" | "by-handle" | "kulpundan", None) if verb == "tut" => {
             (a.upright, a.hangs, a.both) = (true, true, Some(false));
+        }
+        // A sack or a log: up on the shoulder, one hand on it.
+        ("omzunda" | "omuzda" | "omuza" | "on-shoulder" | "shoulder", None) if verb == "tut" => {
+            (a.shoulder, a.both) = (true, Some(false));
         }
         ("kalkan" | "shield", None) if verb == "tut" => {
             (a.upright, a.shield, a.left, a.both) = (true, true, true, Some(false));

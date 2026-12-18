@@ -776,6 +776,9 @@ game character (one word each; each has its own length, a..b or a length changes
        odun-kes|chop [AXE] [times]   kaz|dig [SPADE] [times]   tırmıkla|rake [RAKE] [times]: the tool
        in both hands, head the wider end; it never goes into the ground (a spade's blade a little)
        tut THING, sapından|by-handle: in one hand by its top, hanging upright (a bucket, a lantern)
+       tut THING, omzunda|on-shoulder: up on the shoulder, one hand on it (a sack, a log)
+       dök|pour THING: tips out what it has by the handle, the other hand under it
+       bırak|put-down THING, üstüne|onto=OTHER: right on top of OTHER, wherever it is by then
        tımar|groom ANIMAL (brushes its flank)   yemle|feed ANIMAL (a palm under its muzzle)
        yedek|lead ANIMAL (by the halter, also as both walk): with a four-legged figure in the clip
        dizgin-salla|shake-reins   dizgin-çek|pull-reins (held for longer when given longer): from
