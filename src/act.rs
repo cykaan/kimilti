@@ -3224,6 +3224,198 @@ pub const ACTIONS: &[Action] = &[
         ..STILL
     },
     Action {
+        // Splits wood with an axe in both hands: up over the head and down onto the block in
+        // front; `odun-kes balta 3` three times. The left hand is at the end of the haft.
+        names: &["odun-kes", "chop", "balta-vur", "odun-yar"],
+        seconds: 1.6,
+        again: Some((0.12, 0.88)),
+        keys: &[
+            (
+                0.12,
+                &[
+                    (LEAN, 22.0),
+                    (DROP, 0.05),
+                    (r(SWING), 52.0),
+                    (r(SIDE), 0.0),
+                    (r(OUT), -40.0),
+                    (r(ELBOW), 12.0),
+                    (l(SWING), 30.0),
+                    (l(SIDE), 0.0),
+                    (l(OUT), -40.0),
+                    (l(ELBOW), 40.0),
+                ],
+            ),
+            (
+                0.42,
+                &[
+                    (LEAN, -6.0),
+                    (DROP, 0.0),
+                    (NOD, -12.0),
+                    (r(SWING), 172.0),
+                    (r(SIDE), 0.0),
+                    (r(OUT), -40.0),
+                    (r(ELBOW), 10.0),
+                    (l(SWING), 162.0),
+                    (l(SIDE), 0.0),
+                    (l(OUT), -40.0),
+                    (l(ELBOW), 40.0),
+                ],
+            ),
+            (
+                0.6,
+                &[
+                    (LEAN, 36.0),
+                    (DROP, 0.12),
+                    (NOD, 6.0),
+                    (r(SWING), 62.0),
+                    (r(SIDE), 0.0),
+                    (r(OUT), -40.0),
+                    (r(ELBOW), 0.0),
+                    (l(SWING), 44.0),
+                    (l(SIDE), 0.0),
+                    (l(OUT), -40.0),
+                    (l(ELBOW), 16.0),
+                ],
+            ),
+            (
+                0.88,
+                &[
+                    (LEAN, 22.0),
+                    (DROP, 0.05),
+                    (NOD, 0.0),
+                    (r(SWING), 52.0),
+                    (r(SIDE), 0.0),
+                    (r(OUT), -40.0),
+                    (r(ELBOW), 12.0),
+                    (l(SWING), 30.0),
+                    (l(SIDE), 0.0),
+                    (l(OUT), -40.0),
+                    (l(ELBOW), 40.0),
+                ],
+            ),
+            (1.0, &[]),
+        ],
+        ..STILL
+    },
+    Action {
+        // Digs with a spade: the blade into the ground, a lift, and the earth thrown aside;
+        // `kaz kurek 3` three times.
+        names: &["kaz", "dig", "kazmak", "toprak-kaz"],
+        seconds: 2.0,
+        again: Some((0.12, 0.88)),
+        keys: &[
+            (
+                0.12,
+                &[
+                    (LEAN, 18.0),
+                    (DROP, 0.04),
+                    (r(SWING), 30.0),
+                    (r(SIDE), -10.0),
+                    (r(ELBOW), 70.0),
+                    (l(SWING), 40.0),
+                    (l(SIDE), -16.0),
+                    (l(ELBOW), 10.0),
+                ],
+            ),
+            (
+                0.35,
+                &[
+                    (LEAN, 34.0),
+                    (DROP, 0.16),
+                    (r(SWING), 18.0),
+                    (r(ELBOW), 64.0),
+                    (l(SWING), 28.0),
+                    (l(ELBOW), 6.0),
+                ],
+            ),
+            (
+                0.55,
+                &[
+                    (LEAN, 16.0),
+                    (DROP, 0.06),
+                    (TURN, 10.0),
+                    (r(SWING), 24.0),
+                    (r(ELBOW), 40.0),
+                    (l(SWING), 52.0),
+                    (l(ELBOW), 30.0),
+                ],
+            ),
+            (
+                0.72,
+                &[
+                    (LEAN, 12.0),
+                    (TURN, 38.0),
+                    (r(SWING), 40.0),
+                    (r(ELBOW), 54.0),
+                    (l(SWING), 64.0),
+                    (l(ELBOW), 26.0),
+                ],
+            ),
+            (
+                0.88,
+                &[
+                    (LEAN, 18.0),
+                    (DROP, 0.04),
+                    (TURN, 0.0),
+                    (r(SWING), 30.0),
+                    (r(SIDE), -10.0),
+                    (r(ELBOW), 70.0),
+                    (l(SWING), 40.0),
+                    (l(SIDE), -16.0),
+                    (l(ELBOW), 10.0),
+                ],
+            ),
+            (1.0, &[]),
+        ],
+        ..STILL
+    },
+    Action {
+        // Rakes: reaches out with the rake and draws it back over the ground; `tırmıkla tirmik 3`.
+        names: &["tirmikla", "rake", "tirmik-cek", "tirmiklamak"],
+        seconds: 1.6,
+        again: Some((0.12, 0.88)),
+        keys: &[
+            (
+                0.12,
+                &[
+                    (LEAN, 14.0),
+                    (r(SWING), 26.0),
+                    (r(SIDE), -8.0),
+                    (r(ELBOW), 60.0),
+                    (l(SWING), 34.0),
+                    (l(SIDE), -14.0),
+                    (l(ELBOW), 20.0),
+                ],
+            ),
+            (
+                0.45,
+                &[
+                    (LEAN, 30.0),
+                    (DROP, 0.05),
+                    (r(SWING), 62.0),
+                    (r(ELBOW), 26.0),
+                    (l(SWING), 72.0),
+                    (l(ELBOW), 6.0),
+                ],
+            ),
+            (
+                0.88,
+                &[
+                    (LEAN, 14.0),
+                    (DROP, 0.0),
+                    (r(SWING), 26.0),
+                    (r(SIDE), -8.0),
+                    (r(ELBOW), 60.0),
+                    (l(SWING), 34.0),
+                    (l(SIDE), -14.0),
+                    (l(ELBOW), 20.0),
+                ],
+            ),
+            (1.0, &[]),
+        ],
+        ..STILL
+    },
+    Action {
         // Down onto a seat behind it, or cross-legged onto the ground, and stays there.
         names: &["otur", "sit"],
         seconds: 1.3,

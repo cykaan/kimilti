@@ -149,6 +149,11 @@ MANY = {
         ("su_altı", "su-altı (sudan bakış)", "alttan"),
         ("kenara_tutun", "kenara-tutun; çık", "kenarda"),
         ("kurtarma", "boğul; kurtar", "kurtar")]),
+    "ciftlik": (2, 266, 0, [
+        ("odun_kes", "odun-kes balta 3", "onden"),
+        ("kaz", "kaz kurek 3", "onden"),
+        ("tirmikla", "tırmıkla tirmik 3", "karsi"),
+        ("kova_tasi", "tut kova, sapından", "onden")]),
     "bakim": (3, 266, 0, [
         ("timar", "tımar at_govde", "yan"),
         ("yemle", "yemle at_govde", "bas"),
