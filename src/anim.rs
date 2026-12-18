@@ -463,6 +463,8 @@ pub struct Plan {
     /// Paddles plied from a seat (`kürek kurek 3`).
     paddles: Vec<hold::Paddle>,
     pours: Vec<hold::Pour>,
+    barrows: Vec<hold::Barrow>,
+    togethers: Vec<hold::Together>,
     shots: Vec<hold::Shot>,
     cords: Vec<hold::Cord>,
     /// Who sits on whose back.
@@ -1100,6 +1102,8 @@ fn plan_all(glb: &Glb, script: &Script, zup: bool) -> Result<(Plan, Vec<String>)
         hitches: Vec::new(),
         paddles: Vec::new(),
         pours: Vec::new(),
+        barrows: Vec::new(),
+        togethers: Vec::new(),
         hits: Vec::new(),
         throws: Vec::new(),
         butts: Vec::new(),
@@ -1118,6 +1122,7 @@ fn plan_all(glb: &Glb, script: &Script, zup: bool) -> Result<(Plan, Vec<String>)
     if script.duration.is_none() {
         plan.duration = plan.duration.max(plan.landed());
     }
+    plan.roll_barrows(plan.duration);
     if let Some(i) = plan.figure_info(glb, script, zup)? {
         for (k, v) in i {
             plan.info[k] = v;
@@ -2872,6 +2877,9 @@ impl Plan {
             return at;
         }
         if let Some(at) = self.hitched(ni, t) {
+            return at;
+        }
+        if let Some(at) = self.barrow_at(ni, t) {
             return at;
         }
         if let Some(m) = self.held_at(ni, t) {

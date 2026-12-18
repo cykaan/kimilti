@@ -779,6 +779,9 @@ game character (one word each; each has its own length, a..b or a length changes
        tut THING, omzunda|on-shoulder: up on the shoulder, one hand on it (a sack, a log)
        dök|pour THING: tips out what it has by the handle, the other hand under it
        bırak|put-down THING, üstüne|onto=OTHER: right on top of OTHER, wherever it is by then
+       tut BARROW, kollarından|by-handles: up by the two handles at its back, the wheel on the ground;
+       it goes on in front as the figure walks, its `teker` parts rolling, till bırak BARROW
+       tut THING, birlikte|together (said by two): up between them, level, as long as both carry it
        tımar|groom ANIMAL (brushes its flank)   yemle|feed ANIMAL (a palm under its muzzle)
        yedek|lead ANIMAL (by the halter, also as both walk): with a four-legged figure in the clip
        dizgin-salla|shake-reins   dizgin-çek|pull-reins (held for longer when given longer): from

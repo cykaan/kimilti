@@ -326,6 +326,10 @@ pub struct Act {
     pub hangs: bool,
     /// Carried on the shoulder, one hand steadying it (`tut cuval, omzunda`).
     pub shoulder: bool,
+    /// A wheelbarrow, by the handles at its back (`tut elarabasi, kollarından`).
+    pub barrow: bool,
+    /// Carried by two, one at each end (`tut sedye, birlikte`).
+    pub together: bool,
     pub shield: bool,
     /// The two halves of a bow's string.
     pub string: Option<Vec<String>>,
@@ -1226,6 +1230,8 @@ fn parse_motion(
                 upright: false,
                 hangs: false,
                 shoulder: false,
+                barrow: false,
+                together: false,
                 shield: false,
                 string: None,
                 names: None,
@@ -1755,6 +1761,12 @@ fn act_option(kind: &mut Kind, key: &str, val: Option<&str>) -> Result<bool, Str
         // A sack or a log: up on the shoulder, one hand on it.
         ("omzunda" | "omuzda" | "omuza" | "on-shoulder" | "shoulder", None) if verb == "tut" => {
             (a.shoulder, a.both) = (true, Some(false));
+        }
+        ("kollarindan" | "kollarından" | "by-handles" | "barrow", None) if verb == "tut" => {
+            (a.barrow, a.both) = (true, Some(true));
+        }
+        ("birlikte" | "together" | "ikimiz", None) if verb == "tut" => {
+            (a.together, a.both) = (true, Some(true));
         }
         ("kalkan" | "shield", None) if verb == "tut" => {
             (a.upright, a.shield, a.left, a.both) = (true, true, true, Some(false));
