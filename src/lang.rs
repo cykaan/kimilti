@@ -285,6 +285,8 @@ pub struct Act {
     pub wheel: Option<String>,
     /// Shoots out of the window of the car it sits in; how far it turns there, in degrees.
     pub window: Option<f64>,
+    /// Falls out of the car it sits in (`öl, dışarı`).
+    pub out: bool,
     /// The figure's own front; `None` = +X.
     pub dir: Option<V3>,
     /// Done with the left hand or foot.
@@ -1172,6 +1174,7 @@ fn parse_motion(
                 seat: None,
                 wheel: None,
                 window: None,
+                out: false,
                 dir: None,
                 left: false,
                 in_place: false,
@@ -1741,6 +1744,7 @@ fn act_option(kind: &mut Kind, key: &str, val: Option<&str>) -> Result<bool, Str
         ("ustunde" | "mounted" | "riding" | "icinde" | "inside", None) if verb == "bin" => {
             a.action = crate::act::find("binili").expect("in the table");
         }
+        ("disari" | "fall-out", None) if verb == "ol" => a.out = true,
         ("camdan" | "out-window", None) if ["ates", "nisan-al"].contains(&verb) => {
             a.window = Some(0.0);
         }

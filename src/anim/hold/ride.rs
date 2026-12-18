@@ -37,6 +37,8 @@ pub(in crate::anim) struct Mounted {
     seat: M4,
     /// Where it stands under the saddle as it falls, if it does.
     falls: Option<M4>,
+    /// Which seat of a car: the driver's 0, beside it 1, behind 2 and 3.
+    chair: usize,
     /// A car or a motorbike: it does not rock, it turns all the way.
     rigid: bool,
 }
@@ -203,7 +205,8 @@ impl Plan {
                     a.object.as_deref().unwrap_or_default()
                 )));
             }
-            self.add_ride(glb, (m, a), (body, horse, phase), script, (zup, warnings))
+            let phase = self
+                .add_ride(glb, (m, a), (body, horse, phase), script, (zup, warnings))
                 .map_err(at)?;
             let r = self.rides.last().expect("just added");
             let far = len(sub(
@@ -231,7 +234,7 @@ impl Plan {
         (body, horse, phase): (usize, usize, Phase),
         script: &Script,
         (zup, warnings): (bool, &mut Vec<String>),
-    ) -> Result<(), String> {
+    ) -> Result<Phase, String> {
         let beast = script.motions.iter().find_map(|o| match &o.kind {
             Kind::Beast(b) if find_node(&self.nodes, &o.node).ok() == Some(horse) => Some(b),
             _ => None,
@@ -245,6 +248,11 @@ impl Plan {
         let unit = len(m_dir(&home, [0.0, 1.0, 0.0]));
         let leg = who.leg * unit;
         let up = [0.0, 1.0, 0.0];
+        // Out of, or on in, the seat it is in already.
+        let was = (phase != Phase::Up)
+            .then(|| self.riding(body, m.start))
+            .flatten();
+        let chair = a.seat.or(was.map(|r| r.chair)).unwrap_or(0);
         let (front, saddle, half, ground, kind) = match beast {
             Some(beast) => {
                 let front = norm(m_dir(&frame(horse), front_of(beast.dir, zup)));
@@ -289,7 +297,13 @@ impl Plan {
                     self.nodes[horse].name
                 ));
             }
-            None => self.vehicle(glb, horse, a, leg, warnings)?,
+            None => self.vehicle(glb, horse, chair, leg, warnings)?,
+        };
+        let phase = match (phase, kind) {
+            (Phase::Fall, Seat::Car { .. }) if !a.out => Phase::Slump,
+            (_, Seat::Car { .. }) => phase,
+            _ if a.out => return Err("dışarı/fall-out is for one in a car".into()),
+            _ => phase,
         };
         let side = cross(front, up);
         // Its own seat is under the hips.
@@ -318,6 +332,7 @@ impl Plan {
             seat,
             falls: None,
             rigid: kind != Seat::Saddle,
+            chair,
         };
         // As it stands before, from the saddle.
         let there = self.saddle(&ride, start);
@@ -368,6 +383,10 @@ impl Plan {
             }
             _ => {
                 let mut left = before.map_or(1.0, |b| b.side);
+                if let Seat::Car { .. } = kind {
+                    // By the door beside its seat: the driver's on the left.
+                    left = if chair % 2 == 1 { -1.0 } else { 1.0 };
+                }
                 if let Some(by) = script.motions.iter().find(|o| o.line + PARTNER == m.line) {
                     // Away from whoever knocks it off.
                     let i = find_node(&self.nodes, &by.node)?;
@@ -409,11 +428,6 @@ impl Plan {
             feet: [aside(near), aside(1 - near)],
             wheel: None,
         };
-        if phase == Phase::Fall && matches!(kind, Seat::Car { .. }) {
-            return Err(
-                "in a car it slumps where it sits; get it out first (in araba) to fall".into(),
-            );
-        }
         if phase == Phase::Fall {
             // Upright on the ground under the saddle.
             let m = m_mul(&there, &seat);
@@ -489,10 +503,18 @@ impl Plan {
             }
         }
         let mut who = who;
+        if phase == Phase::Slump {
+            // Dies where it sits, over its knees or to a side.
+            let aside = matches!(a.blow.0, Some(From::Left | From::Right));
+            let name = if aside { "ol-oturan-yan" } else { "ol-oturan" };
+            who.action = crate::act::find(name).expect("in the table");
+            // Against the door on its own side.
+            who.left = chair % 2 == 0;
+        }
         who.ride = Some(Box::new(show));
         self.recast(m.line, &who);
         self.rides.push(ride);
-        Ok(())
+        Ok(phase)
     }
 
     /// Whether a node is a figure or a part of one.
@@ -569,7 +591,7 @@ impl Plan {
         &self,
         glb: &Glb,
         car: usize,
-        a: &Act,
+        which: usize,
         leg: f64,
         warnings: &mut Vec<String>,
     ) -> Result<(V3, V3, f64, f64, Seat), String> {
@@ -617,7 +639,6 @@ impl Plan {
         let ((f0, f1), (r0, r1), (y0, y1)) = (span(front), span(right), span(up));
         let (long, wide, high) = (f1 - f0, r1 - r0, y1 - y0);
         let bike = wide < leg;
-        let which = a.seat.unwrap_or(0);
         if bike && which > 0 {
             return Err(format!("'{name}' is a motorbike: it has one seat"));
         }

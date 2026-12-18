@@ -27,6 +27,8 @@ pub enum Phase {
     Down,
     /// Off it, onto its back.
     Fall,
+    /// Dies in a car seat, and stays there.
+    Slump,
 }
 
 /// What it sits on.
@@ -78,7 +80,7 @@ impl Ride {
         match self.phase {
             Phase::Up => u,
             Phase::Down => 1.0 - u,
-            Phase::On | Phase::Fall => 1.0,
+            Phase::On | Phase::Fall | Phase::Slump => 1.0,
         }
     }
 
@@ -250,6 +252,18 @@ impl Ride {
 
     /// Where the hands hold on, the near one and the far one.
     pub fn hands(&self, near: bool, u: f64) -> [f64; 3] {
+        let held = self.held(near, u);
+        if self.phase != Phase::Slump {
+            return held;
+        }
+        // Dead, they fall off the wheel or knees into its lap and down beside it.
+        let side = if near { 1.0 } else { -1.0 };
+        let lap = [0.3, 0.02, side * 0.2];
+        let w = part(u, 0.08, 0.55);
+        std::array::from_fn(|k| held[k] + (lap[k] - held[k]) * w)
+    }
+
+    fn held(&self, near: bool, u: f64) -> [f64; 3] {
         let side = if near { 1.0 } else { -1.0 };
         match self.seat {
             Seat::Saddle => [0.5, 0.1, if near { 0.12 } else { -0.06 }],
@@ -286,6 +300,9 @@ impl Ride {
 
     /// How much they do.
     pub fn grip(&self, u: f64) -> f64 {
+        if self.phase == Phase::Slump {
+            return 1.0 - part(u, 0.05, 0.3);
+        }
         let u = self.up(u);
         match self.seat {
             Seat::Saddle => part(u, 0.02, 0.2) * (1.0 - part(u, 0.82, 0.98)),

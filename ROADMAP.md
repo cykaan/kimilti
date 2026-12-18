@@ -34,6 +34,7 @@
 - [x] Mixamo karakterleri: `.fbx` model, kaplamaları ve kemikleriyle `.glb` olur
 - [x] Mixamo: `.fbx` dosyasındaki animasyon doğrudan oynar (`oyna "dans.fbx"`)
 - [x] Araçlar: `bin araba`, `in araba`, `koltuk=yolcu`, direksiyon çevirme, `ateş, camdan`, `bin motor`
+- [x] Araçta çatışma: koltukta `öl`, `öl, dışarı`, arka koltuktan ateş, motordan düşme, `siper araba`
 - [x] Yaralı ve yardım: `topalla`, `yaralı`, `sar`; `sürükle eda 3`, `sar eda`
 - [x] Silah eldeyken bomba ve yakın dövüş: `fırlat bomba, kemerden`, `dipçik`, `bıçakla`; siperden ve koşarken de
 - [x] Silahla kapıdan ve merdivenden geçme: boş el kapıyı açar, silah göğse iner; merdivende namlu eğimi izler
