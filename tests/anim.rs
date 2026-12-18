@@ -7683,3 +7683,145 @@ fn loads_go_on_the_shoulder_pour_out_and_stack_up() {
         glb("govde: take cuval, on-shoulder, 0..1.6\ngovde: put-down cuval, onto=kova, 1.6..3\ngovde: take kova, by-handle, 3..4\ngovde: pour kova, 4..6")
     );
 }
+
+#[test]
+fn a_barrow_rolls_ahead_and_two_carry_a_stretcher() {
+    let scene = include_bytes!("../examples/elarabasi.glb");
+    let script = include_str!("../examples/elarabasi.kimilti");
+    let script = script.split("--- hareket ---").nth(1).unwrap();
+    let all = clips(scene, script, 109);
+    let k = |p: &str| all[0].2.iter().position(|x| x == p).unwrap();
+    let frames = &all[0].3;
+    let at = |m: &[M4], part: &str, p: V3| {
+        let rest = m_inverse(&frames[0][k(part)]).unwrap();
+        m_point(&m_mul(&m[k(part)], &rest), p)
+    };
+    let turn = |a: &M4, b: &M4| {
+        let (u, v) = (
+            norm(m_dir(a, [1.0, 0.0, 0.0])),
+            norm(m_dir(b, [1.0, 0.0, 0.0])),
+        );
+        dot(u, v).clamp(-1.0, 1.0).acos().to_degrees()
+    };
+    // The wheel stays on the ground; the handles are in the hands as it goes.
+    for (i, m) in frames.iter().enumerate() {
+        let wheel = at(m, "teker", [2.45, 0.18, 0.0]);
+        assert!((wheel[1] - 0.18).abs() < 0.01, "{i} {wheel:?}");
+        if (32..72).contains(&i) {
+            let handle = at(m, "elarabasi", [1.05, 0.36, 0.24]);
+            let hand = at(m, "sag_on_kol", [1.0, 0.88, 0.28]);
+            assert!(len(sub(handle, hand)) < 0.12, "{i} {handle:?} {hand:?}");
+            assert!(handle[1] > 0.7);
+        }
+    }
+    // It went on, the stone in it; its wheel turned against it; and it is down again.
+    let (first, last) = (&frames[0], frames.last().unwrap());
+    let stone = sub(
+        at(last, "tas", [2.0, 0.62, 0.0]),
+        at(first, "tas", [2.0, 0.62, 0.0]),
+    );
+    assert!(stone[0] > 2.0, "{stone:?}");
+    let mid = &frames[50];
+    let rolled = turn(
+        &m_mul(&m_inverse(&mid[k("elarabasi")]).unwrap(), &mid[k("teker")]),
+        &m_mul(
+            &m_inverse(&frames[60][k("elarabasi")]).unwrap(),
+            &frames[60][k("teker")],
+        ),
+    );
+    assert!(rolled > 20.0, "{rolled}");
+    assert!((at(last, "elarabasi", [1.05, 0.36, 0.24])[1] - 0.36).abs() < 0.01);
+
+    let scene = include_bytes!("../examples/sedye.glb");
+    let script = include_str!("../examples/sedye.kimilti");
+    let script = script.split("--- hareket ---").nth(1).unwrap();
+    let all = clips(scene, script, 113);
+    let k = |p: &str| all[0].2.iter().position(|x| x == p).unwrap();
+    let frames = &all[0].3;
+    let at = |m: &[M4], part: &str, p: V3| {
+        let rest = m_inverse(&frames[0][k(part)]).unwrap();
+        m_point(&m_mul(&m[k(part)], &rest), p)
+    };
+    for m in &frames[35..80] {
+        // Level, up between them, each with a hand on each pole.
+        let (front, back) = (
+            at(m, "sedye", [1.15, 0.25, -0.28]),
+            at(m, "sedye", [-1.15, 0.25, -0.28]),
+        );
+        assert!(
+            (front[1] - back[1]).abs() < 0.02 && front[1] > 0.7,
+            "{front:?} {back:?}"
+        );
+        for (arm, x, z) in [
+            ("sag_on_kol", 1.0, 0.28),
+            ("sol_on_kol", 1.0, -0.28),
+            ("sag_on_kol2", -1.0, 0.28),
+            ("sol_on_kol2", -1.0, -0.28),
+        ] {
+            let hand = at(m, arm, [x, 0.88, z]);
+            let pole = at(m, "sedye", [x, 0.25, if z > 0.0 { 0.28 } else { -0.28 }]);
+            assert!(len(sub(hand, pole)) < 0.15, "{arm} {hand:?} {pole:?}");
+        }
+    }
+    let last = frames.last().unwrap();
+    let end = at(last, "sedye", [1.15, 0.25, -0.28]);
+    assert!(
+        (end[0] - 3.65).abs() < 0.1 && (end[1] - 0.25).abs() < 0.01,
+        "{end:?}"
+    );
+    // Only one of them: the other has to take it too.
+    let one = script.replace("govde2: tut sedye, birlikte, 0..1.4\n", "");
+    let one = one.replace("govde2: bırak sedye, 4.2..5.6, devam\n", "");
+    let out = animate(scene, &one, &Options::default()).unwrap();
+    assert!(out.report.warnings.iter().any(|w| w.contains("birlikte")));
+    let src = |words: &str| {
+        let head: Vec<&str> = script.lines().filter(|l| l.starts_with("figür")).collect();
+        format!("{}\nklip a\n{words}", head.join("\n"))
+    };
+    let glb = |words: &str| {
+        animate(scene, &src(words), &Options::default())
+            .unwrap()
+            .glb
+    };
+    assert_eq!(
+        glb("govde: tut sedye, birlikte, 0..1.4\ngovde2: tut sedye, birlikte, 0..1.4\ngovde: bırak sedye, 2..3\ngovde2: bırak sedye, 2..3"),
+        glb("govde: take sedye, together, 0..1.4\ngovde2: take sedye, together, 0..1.4\ngovde: put-down sedye, 2..3\ngovde2: put-down sedye, 2..3")
+    );
+    let scene = include_bytes!("../examples/elarabasi.glb");
+    let script = include_str!("../examples/elarabasi.kimilti")
+        .split("--- hareket ---")
+        .nth(1)
+        .unwrap();
+    let src = |words: &str| {
+        let head: Vec<&str> = script
+            .lines()
+            .filter(|l| l.starts_with("figür") || l.starts_with("bağla"))
+            .collect();
+        format!("{}\nklip a\n{words}", head.join("\n"))
+    };
+    let glb = |words: &str| {
+        animate(scene, &src(words), &Options::default())
+            .unwrap()
+            .glb
+    };
+    // Set down, it is taken up again and goes on from there.
+    let twice = "govde: tut elarabasi, kollarından, 0..1.4\ngovde: yürü (1,0,0), 1.4..2.6, devam\n\
+                 govde: bırak elarabasi, 2.6..4, devam\ngovde: tut elarabasi, kollarından, 4..5.4, devam\n\
+                 govde: yürü (1,0,0), 5.4..6.6, devam\ngovde: bırak elarabasi, 6.6..8, devam";
+    let again = clips(scene, &src(twice), 81);
+    let k = |p: &str| again[0].2.iter().position(|x| x == p).unwrap();
+    let frames = &again[0].3;
+    let moved = |p: V3| {
+        let rest = m_inverse(&frames[0][k("tas")]).unwrap();
+        m_point(&m_mul(&frames[80][k("tas")], &rest), p)
+    };
+    let stone = moved([2.0, 0.62, 0.0]);
+    assert!(
+        (stone[0] - 4.0).abs() < 0.25 && (stone[1] - 0.62).abs() < 0.02,
+        "{stone:?}"
+    );
+    assert_eq!(
+        glb("govde: tut elarabasi, kollarından, 0..1.4\ngovde: bırak elarabasi, 2..3.4"),
+        glb("govde: take elarabasi, by-handles, 0..1.4\ngovde: put-down elarabasi, 2..3.4")
+    );
+}

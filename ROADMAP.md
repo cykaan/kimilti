@@ -44,6 +44,7 @@
 - [x] At arabası: `koşum araba -> at`, dönen tekerlekler, dizgin tutan arabacı
 - [x] Çiftlik işleri: `odun-kes`, `kaz`, `tırmıkla`, `tut kova, sapından`
 - [x] Yük taşıma: `tut cuval, omzunda`, `dök kova`, `bırak odun, üstüne=kutuk`; yarıda kesilen hareketten yumuşak geçiş
+- [x] El arabası (`tut elarabasi, kollarından`, dönen tekerlek) ve iki kişiyle taşıma (`tut sedye, birlikte`)
 - [x] At bakımı: `tımar`, `yemle`, `yedek` (yularından tutup yürütme)
 - [x] Kızak: kurtların çektiği kızak, arkada ayakta sürücü (`koltuk=ayakta`), giden kızaktan inme
 - [x] Arabacı: `dizgin-salla`, `dizgin-çek`; iki atlı araba (`koşum araba -> at_govde at2_govde`)

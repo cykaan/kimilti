@@ -202,7 +202,7 @@ impl Plan {
 }
 
 /// A wheel, by its name: the word, or it followed by a number or a mark (`teker_sol`).
-fn rolls(name: &str) -> bool {
+pub(super) fn rolls(name: &str) -> bool {
     hold::named(
         name,
         &[

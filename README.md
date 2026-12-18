@@ -159,6 +159,9 @@ Measured on 14 December 2026, release build, one 2.3 GHz cloud CPU core:
 - **Loads.** `tut cuval, omzunda` (`on-shoulder`) lifts a sack onto the shoulder, one hand on it, and walks
   with it; `dök kova` (`pour`) tips out a bucket held by its handle, the other hand under its bottom;
   `bırak odun, üstüne=kutuk` (`onto=`) puts a log right on top of a block, or of the log put there before.
+- **Barrows and stretchers.** `tut elarabasi, kollarından` (`by-handles`) lifts a wheelbarrow by its handles
+  and pushes it on its rolling wheel wherever the figure walks; `tut sedye, birlikte` (`together`), said by two,
+  has them lift a stretcher between them and carry it level as they walk.
 - **Looking after a horse.** `tımar at` (`groom`) brushes its flank stroke after stroke, `yemle at` (`feed`)
   holds a palm under its muzzle, `yedek at` (`lead`) has it by the halter as the two walk on together.
 - **Carts.** `koşum araba -> at` (`hitch`) harnesses a cart behind a horse: wherever the horse walks or gallops the
@@ -254,6 +257,10 @@ Measured on 14 December 2026, release build, one 2.3 GHz cloud CPU core:
 ![Chops wood on a block; digs and throws the earth aside; rakes; carries a bucket by its handle](examples/ciftlik.gif)
 
 ![Carries a sack on the shoulder; pours out a bucket; stacks logs on a block](examples/yuk.gif)
+
+![Pushes a wheelbarrow with a stone in it, its wheel rolling](examples/elarabasi.gif)
+
+![Two lift a stretcher between them, carry it and set it down](examples/sedye.gif)
 
 ![Grooms a horse's flank; feeds it from the palm; leads it by the halter](examples/bakim.gif)
 

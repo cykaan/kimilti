@@ -9,6 +9,7 @@
 use super::*;
 use crate::face::{self, Shape};
 
+mod barrow;
 mod bow;
 mod meet;
 mod paddle;
@@ -17,12 +18,15 @@ mod ride;
 mod strike;
 mod swing;
 mod tend;
+mod together;
+pub(super) use barrow::Barrow;
 pub(super) use bow::{Cord, Shot};
 use meet::Meet;
 pub(super) use paddle::Paddle;
 pub(super) use pour::Pour;
 pub(super) use ride::{named, Mounted, Spin};
 use swing::Swing;
+pub(super) use together::Together;
 
 /// From a figure's hand coming for a thing to the thing being let go of.
 #[derive(Debug)]
@@ -461,6 +465,9 @@ impl Plan {
         if let Some(m) = self.paddle_at(ni, t) {
             return Some(m);
         }
+        if let Some(m) = self.together_at(ni, t) {
+            return Some(m);
+        }
         self.held_by_hand(ni, t)
     }
 
@@ -676,10 +683,38 @@ impl Plan {
                 done.map_err(|e| format!("line {}: {e}", m.line % crate::lang::BELT))?;
                 continue;
             }
+            let object = a
+                .object
+                .as_deref()
+                .and_then(|n| find_node(&self.nodes, n).ok());
+            let barrow = match what {
+                Doing::Take => a.barrow || a.together,
+                Doing::Put => object.is_some_and(|o| self.is_barrow(o) || self.is_together(o)),
+                _ => false,
+            };
+            if barrow {
+                let seg = self.tracks.iter().find(|(i, _)| *i == body);
+                let seg = seg.and_then(|(_, tr)| {
+                    let mut all = tr.moves.iter().chain(&tr.over);
+                    all.find(|s| s.line == m.line).map(|s| (s.start, s.end))
+                });
+                let span = seg.unwrap_or((m.start, m.start));
+                let done = match (what, object) {
+                    (Doing::Put, Some(o)) if self.is_together(o) => {
+                        self.put_together((o, body), span)
+                    }
+                    (Doing::Put, Some(o)) => self.put_barrow(o, span),
+                    _ if a.together => self.add_together(glb, (m, a), span, zup),
+                    _ => self.add_barrow(glb, (m, a), span, zup),
+                };
+                done.map_err(|e| format!("line {}: {e}", m.line % crate::lang::BELT))?;
+                continue;
+            }
             let hand = crate::face::free_hand(&script.motions, m, a).unwrap_or(None);
             self.add_hold(glb, (m, a, what), (body, hand), zup, warnings)
                 .map_err(|e| format!("line {}: {e}", m.line % crate::lang::BELT))?;
         }
+        self.check_together(warnings);
         for m in &script.motions {
             if let Kind::Act(a) = &m.kind {
                 if ACTIONS[a.action].names[0] == "dok" && !a.beasts_only {
