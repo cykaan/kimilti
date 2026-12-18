@@ -755,6 +755,8 @@ game character (one word each; each has its own length, a..b or a length changes
        sits there from the beginning, till its next move. A part named direksiyon|steering (or
        , direksiyon|wheel=PART) turns with the car, the driver's hands on it.
        ateş|shoot ..., camdan|out-window   out of the window on its side. in|get-off CAR gets out.
+       öl|die slumps in its seat (, soldan|sağdan: against its door) and goes where CAR goes;
+       öl, dışarı|fall-out drops out of its door onto the ground. siper|cover CAR hides behind it
        Narrower than a leg is long: a motorbike, got on astride, hands on the bars
   sendele|stagger [0.8]   a few steps back, off balance   sıyrıl|evade   leans back out of the way
   kay|slide [(dx,dy,dz)]   down on one hip, feet first, and up again; best after koş

@@ -6698,10 +6698,10 @@ fn cars_are_driven_ridden_in_and_shot_from() {
         }
         // The one beside it sits still in its seat.
         let seat = m_inverse(&m[k("araba")]).unwrap();
-        let hips = m_point(&seat, at(m, "govde2", [0.2, 0.87, -1.35]));
+        let hips = m_point(&seat, at(m, "govde2", [0.2, 0.87, 1.35]));
         let first = m_point(
             &m_inverse(&drive[0][k("araba")]).unwrap(),
-            at(&drive[0], "govde2", [0.2, 0.87, -1.35]),
+            at(&drive[0], "govde2", [0.2, 0.87, 1.35]),
         );
         assert!(len(sub(hips, first)) < 0.02, "{hips:?} {first:?}");
         most = most.max(turned(m));
@@ -6712,7 +6712,7 @@ fn cars_are_driven_ridden_in_and_shot_from() {
     let m = &shoot[n * 2 / 3];
     let car = m_inverse(&m[k("araba")]).unwrap();
     let hand = m_point(&car, at(m, "sag_on_kol2", HAND));
-    let body = m_point(&car, at(m, "govde2", [0.2, 1.2, -1.35]));
+    let body = m_point(&car, at(m, "govde2", [0.2, 1.2, 1.35]));
     assert!(hand[2] > body[2] + 0.25, "{hand:?} {body:?}");
     // On a motorbike it sits astride, the hands on the bars.
     let bike = clip("motora_bin");
@@ -6731,7 +6731,6 @@ fn cars_are_driven_ridden_in_and_shot_from() {
     let error = |lines: &str| run(lines).err().unwrap();
     assert!(error("govde: ateş, camdan").contains("camdan"));
     assert!(error("govde: bin araba, koltuk=yolcu").contains("other side"));
-    assert!(error("govde: bin araba, içinde\ngovde: düş, 1..2").contains("get it out first"));
     assert!(error("govde: bin araba, koltuk=ön").contains("koltuk/seat"));
     // Its own door, wherever the car has gone first.
     let moved =
@@ -6752,4 +6751,74 @@ fn cars_are_driven_ridden_in_and_shot_from() {
         let glb = |l: &str| run(&format!("govde2: {l}")).unwrap().glb;
         assert_eq!(glb(tr), glb(en), "{tr}");
     }
+}
+
+#[test]
+fn in_a_car_it_dies_falls_out_and_hides_behind_it() {
+    let scene = include_bytes!("../examples/pusu.glb");
+    let script = include_str!("../examples/pusu.kimilti");
+    let script = script.split("--- hareket ---").nth(1).unwrap();
+    let head: Vec<&str> = script
+        .lines()
+        .filter(|l| l.starts_with("figür") || l.starts_with("bağla"))
+        .collect();
+    let head = head.join("\n");
+    let n = 120;
+    let all = clips(scene, script, n);
+    let k = |p: &str| all[0].2.iter().position(|x| x == p).unwrap();
+    let clip = |name: &str| &all.iter().find(|c| c.0 == name).unwrap().3;
+    // Points of a body where it was made.
+    let on = |m: &[M4], p: &str, y: f64| {
+        let z = if p == "govde2" { 1.35 } else { -1.35 };
+        m_point(&m[k(p)], [0.2, y, z])
+    };
+    let head_at = |m: &[M4], p: &str| on(m, p, 1.74);
+    let hips_at = |m: &[M4], p: &str| on(m, p, 0.87);
+    let in_car = |m: &[M4], v: V3| m_point(&m_inverse(&m[k("araba")]).unwrap(), v);
+    // Shot at the wheel: it stays in its seat as the car goes on, slumped over it.
+    let shot = clip("sürücü_vuruldu");
+    let (a, b) = (&shot[0], &shot[n]);
+    let sat = len(sub(
+        in_car(a, hips_at(a, "govde")),
+        in_car(b, hips_at(b, "govde")),
+    ));
+    assert!(sat < 0.1, "{sat}");
+    let (h0, h1) = (
+        in_car(a, head_at(a, "govde")),
+        in_car(b, head_at(b, "govde")),
+    );
+    assert!(h1[1] < h0[1] - 0.2 && h1[0] > h0[0] + 0.3, "{h0:?} {h1:?}");
+    // Out of its own door, onto the ground beside it.
+    let out = clip("kapıdan_düştü");
+    let lies = hips_at(&out[n], "govde2");
+    assert!(lies[1] < 0.35 && lies[2] > 1.0, "{lies:?}");
+    // Off a motorbike onto the ground.
+    let off = clip("motordan_düştü");
+    let lies = hips_at(&off[n], "govde");
+    assert!(lies[1] < 0.35, "{lies:?}");
+    // Down behind the car.
+    let hides = clip("arabayı_siper_al");
+    let low = head_at(&hides[n], "govde2");
+    assert!(low[1] < 1.25 && low[2] > 0.9, "{low:?}");
+    let run = |lines: &str| {
+        let src = format!("{head}\nklip a\n{lines}");
+        animate(scene, &src, &Options::default())
+    };
+    // A passenger gets out on its own side.
+    let src = format!(
+        "{head}\nklip a\ngovde2: bin araba, içinde, koltuk=yolcu\ngovde2: in araba, 0.2..2.2"
+    );
+    let gets_out = clips(scene, &src, n);
+    let stands = hips_at(
+        &gets_out.iter().find(|c| c.0 == "a").unwrap().3[n],
+        "govde2",
+    );
+    assert!(stands[2] > 1.0, "{stands:?}");
+    let error = |lines: &str| run(lines).err().unwrap();
+    assert!(error("govde: bin motor, içinde\ngovde: öl, dışarı, 0.5..2").contains("dışarı"));
+    let glb = |l: &str| run(l).unwrap().glb;
+    assert_eq!(
+        glb("govde2: bin araba, içinde, koltuk=yolcu\ngovde2: öl, dışarı, 0.3..1.8"),
+        glb("govde2: get-on araba, inside, seat=passenger\ngovde2: die, fall-out, 0.3..1.8")
+    );
 }

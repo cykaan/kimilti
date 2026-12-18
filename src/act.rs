@@ -5756,8 +5756,9 @@ impl Performer {
         let there = |at: [f64; 3]| m_point(&inv, add(self.hips, self.place(at, r.side)));
         let near = |k: usize| (k == 0) == (r.side > 0.0);
         let legs = self.legs.iter().enumerate();
-        // A leg swung over a motorbike goes up behind it, past the hips' height out to the side.
-        let over = matches!(r.seat, crate::ride::Seat::Bike);
+        // A leg swung over a motorbike goes up behind it, past the hips' height out to the side;
+        // one slumped forward in a seat has its feet as high as its hips, as the body sees it.
+        let over = matches!(r.seat, crate::ride::Seat::Bike) || r.phase == Phase::Slump;
         let legs = legs.map(|(k, leg)| match there(r.foot(u, near(k))) {
             at if over => leg.reach_aside(self.front, at),
             at => leg.reach(self.front, at),
