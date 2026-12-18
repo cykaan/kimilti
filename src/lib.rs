@@ -773,6 +773,8 @@ game character (one word each; each has its own length, a..b or a length changes
        direksiyonu-kap|grab-wheel: from beside the driver, over to the wheel, steering till its next move
        içeri-çek|pull-in OTHER, koltuk|seat=SEAT: reaches out to OTHER by that seat's door, who gets in
        bin|get-on CAR2, atla|leap: from the seat it is in, across into CAR2 or onto a motorbike alongside
+       tımar|groom ANIMAL (brushes its flank)   yemle|feed ANIMAL (a palm under its muzzle)
+       yedek|lead ANIMAL (by the halter, also as both walk): with a four-legged figure in the clip
        dizgin-salla|shake-reins   dizgin-çek|pull-reins (held for longer when given longer): from
        the driving seat of a cart, to go and to stop
        a BOAT (named tekne, kayık|kayik, sandal, kano, bot, boat, canoe, maybe with a number or _ after):

@@ -153,6 +153,8 @@ Measured on 14 December 2026, release build, one 2.3 GHz cloud CPU core:
   (`grab-wheel`) has the passenger lean over and steer; `içeri-çek govde, koltuk=arka-sol` (`pull-in`) reaches
   out to someone by the door, who gets in. `bin araba2, atla` (`get-on ..., leap`) jumps across from the seat it
   is in into another car or onto a motorbike alongside, even as both drive.
+- **Looking after a horse.** `tımar at` (`groom`) brushes its flank stroke after stroke, `yemle at` (`feed`)
+  holds a palm under its muzzle, `yedek at` (`lead`) has it by the halter as the two walk on together.
 - **Carts.** `koşum araba -> at` (`hitch`) harnesses a cart behind a horse: wherever the horse walks or gallops the
   cart trails after it on rolling wheels and turns as a trailer does; the driver holds the reins. Two horses can
   draw it side by side (`koşum araba -> at_govde at2_govde`); `dizgin-salla` and `dizgin-çek` (`shake-reins`, `pull-reins`)
@@ -242,6 +244,8 @@ Measured on 14 December 2026, release build, one 2.3 GHz cloud CPU core:
 ![Dives in from the edge, swims freestyle and climbs out on the far side; treads water; breaststroke](examples/yuzme.gif)
 
 ![Swims under the water; holds the edge and climbs out; tows a drowning one on its back](examples/kurtarma.gif)
+
+![Grooms a horse's flank; feeds it from the palm; leads it by the halter](examples/bakim.gif)
 
 ![Steps onto the back of a sled two wolves draw; a passenger sits in front round a bend; gets off as it goes](examples/kizak.gif)
 
