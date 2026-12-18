@@ -940,7 +940,7 @@ pub(crate) fn boat(name: &str) -> bool {
 
 /// The name is one of these words, or one followed by a number or a mark (`tekne2`,
 /// `kayik_mavi`), so that `sandalye` is no `sandal`.
-fn named(name: &str, words: &[&str]) -> bool {
+pub(in crate::anim) fn named(name: &str, words: &[&str]) -> bool {
     let n = name.to_lowercase();
     words.iter().any(|w| {
         n.strip_prefix(w)

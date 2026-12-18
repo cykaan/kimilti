@@ -18,7 +18,7 @@ mod swing;
 pub(super) use bow::{Cord, Shot};
 use meet::Meet;
 pub(super) use paddle::Paddle;
-pub(super) use ride::{Mounted, Spin};
+pub(super) use ride::{named, Mounted, Spin};
 use swing::Swing;
 
 /// From a figure's hand coming for a thing to the thing being let go of.

@@ -141,7 +141,11 @@ impl Plan {
                 .filter(|&j| self.nodes[j].parent == Some(cart) && rolls(&self.nodes[j].name))
                 .filter_map(|j| {
                     let (lo, hi) = node_bounds(glb, &self.nodes, j)?;
-                    let round = 0.5 * (hi[1] - lo[1]).max(1e-6);
+                    // Half its size across the axle, however the part lies.
+                    let round = (0..3)
+                        .filter(|&c| axis[c].abs() < 0.5)
+                        .map(|c| 0.5 * (hi[c] - lo[c]))
+                        .fold(1e-6, f64::max);
                     Some((j, scale(add(lo, hi), 0.5), axis, round))
                 })
                 .collect();
@@ -180,10 +184,17 @@ impl Plan {
     }
 }
 
-/// A wheel, by its name.
+/// A wheel, by its name: the word, or it followed by a number or a mark (`teker_sol`).
 fn rolls(name: &str) -> bool {
-    let n = name.to_lowercase();
-    ["teker", "wheel", "tekerlek"]
-        .iter()
-        .any(|w| n.starts_with(w))
+    hold::named(
+        name,
+        &[
+            "teker",
+            "tekerlek",
+            "tekerler",
+            "tekerlekler",
+            "wheel",
+            "wheels",
+        ],
+    )
 }
