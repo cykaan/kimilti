@@ -1753,7 +1753,7 @@ fn act_option(kind: &mut Kind, key: &str, val: Option<&str>) -> Result<bool, Str
         ("direksiyon" | "wheel", Some(v)) if ["bin", "binili"].contains(&verb) => {
             a.wheel = Some(v.to_string());
         }
-        ("koltuk" | "seat", Some(v)) if ["bin", "binili"].contains(&verb) => {
+        ("koltuk" | "seat", Some(v)) if ["bin", "binili", "iceri-cek"].contains(&verb) => {
             a.seat = Some(match fold(v).as_str() {
                 "surucu" | "driver" => 0,
                 "yolcu" | "on-yolcu" | "passenger" => 1,
@@ -2378,6 +2378,45 @@ pub(crate) fn riding<'a>(motions: &'a [Motion], node: &str, t: f64) -> Option<&'
 /// `in at` gets off it, and what is done in the saddle can be done there.
 fn mind_the_saddle(motions: &mut [Motion], figures: &[Figure]) -> Result<(), String> {
     use crate::act::{find, ACTIONS};
+    // Over to the wheel of the car it sits in.
+    let wheels: Vec<Option<String>> = motions
+        .iter()
+        .map(|m| match &m.kind {
+            Kind::Act(a)
+                if ACTIONS[a.action].names[1] == "direksiyonu-kap" && a.object.is_none() =>
+            {
+                riding(motions, &m.node, m.start - 1e-6).and_then(|o| match &o.kind {
+                    Kind::Act(b) => b.object.clone(),
+                    _ => None,
+                })
+            }
+            _ => None,
+        })
+        .collect();
+    for (m, car) in motions.iter_mut().zip(wheels) {
+        if let (Kind::Act(a), Some(car)) = (&mut m.kind, car) {
+            a.object = Some(car);
+        }
+    }
+    // Sitting on in a seat ends where it goes over to the wheel.
+    let grab = |m: &Motion| matches!(&m.kind, Kind::Act(a) if ACTIONS[a.action].names[1] == "direksiyonu-kap");
+    let sits =
+        |m: &Motion| matches!(&m.kind, Kind::Act(a) if ACTIONS[a.action].names[0] == "binili");
+    let ends: Vec<Option<f64>> = motions
+        .iter()
+        .map(|m| {
+            let next = motions
+                .iter()
+                .filter(|o| o.node == m.node && grab(o) && o.start > m.start);
+            let next = next.map(|o| o.start).fold(f64::INFINITY, f64::min);
+            (sits(m) && m.end.is_none() && next.is_finite()).then_some(next)
+        })
+        .collect();
+    for (m, end) in motions.iter_mut().zip(ends) {
+        if end.is_some() {
+            m.end = end;
+        }
+    }
     // Out of a car or off a motorbike it is in, as off an animal.
     let inside: Vec<bool> = motions
         .iter()
@@ -2471,6 +2510,7 @@ fn usual_answer(verb: &str) -> &'static str {
     match verb {
         "ittir" => "sendele",
         "yere-ser" => "ol",
+        "iceri-cek" => "bin",
         _ => "sarsil",
     }
 }
@@ -2746,6 +2786,18 @@ fn answer_blows(
         }
         let mut b = a.clone();
         (b.object, b.limbs, b.dir, b.answer) = (None, Limbs::default(), dir, None);
+        if ACTIONS[a.action].names[0] == "iceri-cek" {
+            // Into the car the one pulling sits in.
+            let car = riding(motions, &m.node, m.start).and_then(|o| match &o.kind {
+                Kind::Act(c) => c.object.clone(),
+                _ => None,
+            });
+            b.object = Some(car.ok_or_else(|| {
+                at("içeri-çek/pull-in is done from a car seat: bin araba, içinde".into())
+            })?);
+        } else {
+            b.seat = None;
+        }
         (b.at, b.toss) = (None, None);
         (b.left, b.action, b.verb) = (false, does, ACTIONS[does].names[0].into());
         b.struck().map_err(at)?;

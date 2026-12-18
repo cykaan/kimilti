@@ -759,6 +759,8 @@ game character (one word each; each has its own length, a..b or a length changes
        öl, dışarı|fall-out drops out of its door onto the ground. siper|cover CAR hides behind it
        Seated: tut|hold THING turns round to it; bırak|put-down THING leaves it on the seat beside;
        ittir|shove OTHER, dışarı|out-of-car pushes the one beside it out of its door
+       direksiyonu-kap|grab-wheel: from beside the driver, over to the wheel, steering till its next move
+       içeri-çek|pull-in OTHER, koltuk|seat=SEAT: reaches out to OTHER by that seat's door, who gets in
        Narrower than a leg is long: a motorbike, got on astride, hands on the bars
   sendele|stagger [0.8]   a few steps back, off balance   sıyrıl|evade   leans back out of the way
   kay|slide [(dx,dy,dz)]   down on one hip, feet first, and up again; best after koş

@@ -62,6 +62,8 @@ pub struct Ride {
     pub feet: [f64; 2],
     /// The steering wheel, if it has one to hold.
     pub wheel: Option<Wheel>,
+    /// Over from the seat beside it to the wheel: by when, as a part of the ride.
+    pub grab: Option<f64>,
 }
 
 /// A steering wheel as one that sits at it sees it: its middle, the way up and the way to the
@@ -85,6 +87,18 @@ impl Ride {
     }
 
     pub fn hips(&self, u: f64) -> [f64; 3] {
+        let at = self.seat_hips(u);
+        match self.grab {
+            // Over toward the middle of the car.
+            Some(g) => {
+                let w = part(u, 0.0, g);
+                [at[0] + 0.06 * w, at[1], at[2] - 0.3 * w]
+            }
+            None => at,
+        }
+    }
+
+    fn seat_hips(&self, u: f64) -> [f64; 3] {
         let [x, y, z] = self.from;
         let door = self.half + 0.12;
         let keys = match self.seat {
@@ -139,6 +153,12 @@ impl Ride {
             }
             _ => self.turned * (1.0 - part(u, 0.08, 0.5)),
         }
+    }
+
+    /// How far it leans over to the side, in degrees: to the wheel, from beside it.
+    pub fn tilt(&self, u: f64) -> f64 {
+        self.grab
+            .map_or(0.0, |g| -26.0 * self.side * part(u, 0.0, g))
     }
 
     pub fn lean(&self, u: f64) -> f64 {
@@ -252,7 +272,15 @@ impl Ride {
 
     /// Where the hands hold on, the near one and the far one.
     pub fn hands(&self, near: bool, u: f64) -> [f64; 3] {
-        let held = self.held(near, u);
+        let mut held = self.held(near, u);
+        if let Some(g) = self.grab {
+            // From its knees, leaning over.
+            let side = if near { 1.0 } else { -1.0 };
+            let knees = [0.36, 0.14, side * 0.13];
+            // Only the inner hand gets that far; the other stays on the knee.
+            let w = if near { 0.0 } else { part(u, 0.0, g) };
+            held = std::array::from_fn(|k| knees[k] + (held[k] - knees[k]) * w);
+        }
         if self.phase != Phase::Slump {
             return held;
         }
