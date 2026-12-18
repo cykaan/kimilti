@@ -9,7 +9,7 @@ kımıltı (kimilti) — add motion to .glb scenes from a short script (companio
 USAGE:
   kimilti anim <scene.glb> <script.kpr|-> -o <out.glb> [-p preview.png] [--frames 8] [--cell 256]
              [--gif preview.gif] [--gif-fps 15] [--gif-size 320] [--camera <node>] [--clip <name>] [--muzik song.mp3|wav]
-             [--zup|--yup] [--name kimilti] [--json] [--quiet]
+             [--zup|--yup] [--name kimilti] [--godot] [--json] [--quiet]
   kimilti build <model.sculta|.forma> <motion.kpr> -o <out.glb> [same options as anim] [--sculta <path>]
   kimilti build <model+motion.kimilti> -o <out.glb> ...   one file: Sculta model, then a line
                                        '--- hareket ---', then the motion script
@@ -20,11 +20,30 @@ USAGE:
   kimilti spec                           print the script language
   kimilti --version
 
+--godot also writes <out.glb>.import, so that Godot plays the clips without thinning their keys
+(its optimizer bends a curved path by up to 20 cm); one that is there is left alone.
 --quiet (-q) prints only warnings and errors. After a successful output a one-line credit note
 is shown once per terminal session; --quiet, --json or KIMILTI_NO_CREDIT=1 turn it off.
 Output files carry a small 'made with kımıltı' signature in their metadata (not in the picture).
 
 Exit codes: 0 ok, 1 script/file error, 2 bad command line.";
+
+/// Writes `out.import` for Godot; says so when one is there already.
+fn godot_import(out: &str) -> Result<Option<String>, String> {
+    let path = format!("{out}.import");
+    if std::path::Path::new(&path).exists() {
+        let had = std::fs::read_to_string(&path).unwrap_or_default();
+        if had.contains("\"optimizer/enabled\": false") {
+            return Ok(None);
+        }
+        return Ok(Some(format!(
+            "{path} is there already and was left as it is; in Godot turn off Optimizer for the AnimationPlayer in its import settings, or a curved path bends"
+        )));
+    }
+    std::fs::write(&path, kimilti::GODOT_IMPORT)
+        .map_err(|e| format!("cannot write {path}: {e}"))?;
+    Ok(None)
+}
 
 pub fn main() -> ExitCode {
     let args: Vec<String> = std::env::args().skip(1).collect();
@@ -202,6 +221,7 @@ fn run(args: &[String]) -> Result<(), Fail> {
         Some(cmd @ ("anim" | "build")) => {
             let build = cmd == "build";
             let mut forma_path: Option<String> = None;
+            let mut godot = false;
             let mut opts = kimilti::Options::default();
             let (mut out, mut preview, mut gif_path) = (None, None, None);
             let (mut gif_fps, mut gif_size) = (15.0, 320usize);
@@ -250,6 +270,7 @@ fn run(args: &[String]) -> Result<(), Fail> {
                                 .map_err(|e| fail(format!("{path}: {e}")))?,
                         );
                     }
+                    "--godot" => godot = true,
                     "--zup" => opts.zup = Some(true),
                     "--yup" => opts.zup = Some(false),
                     "--json" | "--quiet" | "-q" => {}
@@ -334,6 +355,12 @@ fn run(args: &[String]) -> Result<(), Fail> {
             let t0 = std::time::Instant::now();
             let res = kimilti::animate(&glb, &src, &opts).map_err(fail)?;
             std::fs::write(&out, &res.glb).map_err(|e| fail(format!("cannot write {out}: {e}")))?;
+            let mut res = res;
+            if godot {
+                if let Some(w) = godot_import(&out).map_err(fail)? {
+                    res.report.warnings.push(w);
+                }
+            }
             for (path, bytes) in [(&preview, &res.preview), (&gif_path, &res.gif)] {
                 if let (Some(p), Some(b)) = (path, bytes) {
                     if let Err(e) = std::fs::write(p, b) {

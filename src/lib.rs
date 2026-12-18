@@ -92,6 +92,11 @@ fn opened(
     })
 }
 
+/// What Godot needs to play the clips as they are, beside `out.glb` as `out.glb.import`: its
+/// importer thins out keys, and a path at an even speed loses its curve (keys whose speeds
+/// match go, whichever way they point), so that is turned off. Godot fills in the rest.
+pub const GODOT_IMPORT: &str = "[remap]\n\nimporter=\"scene\"\n\n[params]\n\n_subresources={\"nodes\": {\"PATH:AnimationPlayer\": {\"optimizer/enabled\": false}}}\n";
+
 /// The model as a plain `.glb`, with the clips it has and nothing added; `files` are its pictures
 /// (see `Options::files`). Also what there is to warn of.
 pub fn convert(

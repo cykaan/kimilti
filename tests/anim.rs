@@ -6950,3 +6950,46 @@ fn the_one_beside_takes_the_wheel_and_friends_are_pulled_in() {
         ))
     );
 }
+
+#[test]
+fn godot_is_told_not_to_thin_out_the_keys() {
+    let text = kimilti::GODOT_IMPORT;
+    assert!(text.contains("importer=\"scene\"") && text.contains("[params]"));
+    assert!(text.contains("\"PATH:AnimationPlayer\": {\"optimizer/enabled\": false}"));
+}
+
+#[test]
+fn godot_import_is_written_beside_the_output_and_never_over_one() {
+    let dir = std::env::temp_dir().join(format!("kimilti_godot_{}", std::process::id()));
+    std::fs::create_dir_all(&dir).unwrap();
+    let script = dir.join("a.kpr");
+    std::fs::write(&script, "klip a\naraba: git (1,0,0), 0..1\n").unwrap();
+    let out = dir.join("out.glb");
+    let import = dir.join("out.glb.import");
+    let run = || {
+        let o = std::process::Command::new(env!("CARGO_BIN_EXE_kimilti"))
+            .args(["anim", "examples/araba.glb"])
+            .arg(&script)
+            .arg("-o")
+            .arg(&out)
+            .args(["--godot", "-q"])
+            .env("KIMILTI_NO_CREDIT", "1")
+            .output()
+            .unwrap();
+        assert!(o.status.success(), "{o:?}");
+        String::from_utf8_lossy(&o.stderr).to_string()
+    };
+    let _ = std::fs::remove_file(&import);
+    assert!(run().is_empty());
+    assert_eq!(
+        std::fs::read_to_string(&import).unwrap(),
+        kimilti::GODOT_IMPORT
+    );
+    // Its own one again: nothing to say.
+    assert!(run().is_empty());
+    // Someone else's is left as it is, with a word about it.
+    std::fs::write(&import, "[params]\n").unwrap();
+    assert!(run().contains("left as it is"));
+    assert_eq!(std::fs::read_to_string(&import).unwrap(), "[params]\n");
+    std::fs::remove_dir_all(&dir).unwrap();
+}
