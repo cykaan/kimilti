@@ -6,7 +6,20 @@
 use super::*;
 use crate::beast::Pace;
 use crate::lang::From;
-use crate::ride::{Phase, Ride};
+use crate::ride::{Phase, Ride, Seat};
+
+/// A steering wheel turned as the car it is in turns.
+#[derive(Debug)]
+pub(in crate::anim) struct Spin {
+    pub(in crate::anim) node: usize,
+    start: f64,
+    end: f64,
+    /// How far it is turned by how far through, in degrees.
+    steer: Vec<(f64, f64)>,
+    /// About which line through which point, in its parent's frame.
+    axis: V3,
+    pivot: V3,
+}
 
 /// A move of a figure that has to do with a back it sits on.
 #[derive(Debug)]
@@ -24,6 +37,8 @@ pub(in crate::anim) struct Mounted {
     seat: M4,
     /// Where it stands under the saddle as it falls, if it does.
     falls: Option<M4>,
+    /// A car or a motorbike: it does not rock, it turns all the way.
+    rigid: bool,
 }
 
 impl Plan {
@@ -33,7 +48,7 @@ impl Plan {
         let way = heading(&m, r.front);
         let (_, q, _) = m_decompose(&m);
         let back = [-way[0], -way[1], -way[2], way[3]];
-        let rocks = q_lerp(QI, q_norm(q_mul(back, q)), 0.4);
+        let rocks = q_lerp(QI, q_norm(q_mul(back, q)), if r.rigid { 1.0 } else { 0.4 });
         let side = cross(r.front, [0.0, 1.0, 0.0]);
         let q = q_mul(
             way,
@@ -75,6 +90,29 @@ impl Plan {
             }
         }
         now.unwrap_or(0.0)
+    }
+
+    /// A steering wheel's own place and turn, while someone drives.
+    pub(in crate::anim) fn spun(&self, ni: usize, t: f64) -> Option<(V3, Q, V3)> {
+        let w = self
+            .wheels
+            .iter()
+            .find(|w| w.node == ni && w.start <= t && t <= w.end)?;
+        let u = (t - w.start) / (w.end - w.start).max(1e-9);
+        let k = w.steer.partition_point(|s| s.0 <= u);
+        let deg = match (
+            k.checked_sub(1).map(|i| w.steer[i]),
+            w.steer.get(k).copied(),
+        ) {
+            (Some(a), Some(b)) => a.1 + (b.1 - a.1) * (u - a.0) / (b.0 - a.0).max(1e-9),
+            (Some(a), None) | (None, Some(a)) => a.1,
+            _ => 0.0,
+        };
+        let turn = m_trs([0.0; 3], q_axis_angle(w.axis, deg), [1.0; 3]);
+        Some(m_decompose(&m_mul(
+            &about(w.pivot, &turn),
+            &local_matrix(&self.nodes[ni]),
+        )))
     }
 
     /// The ride a figure is on at that moment.
@@ -134,6 +172,16 @@ impl Plan {
             let body = find_node(&self.nodes, &m.node).map_err(at)?;
             let on = self.riding(body, m.start);
             let phase = match name {
+                // Driving on, in what it sits in already.
+                "binili"
+                    if on.is_some_and(|r| {
+                        a.object
+                            .as_ref()
+                            .is_none_or(|o| self.nodes[r.horse].name == *o)
+                    }) =>
+                {
+                    Phase::On
+                }
                 "bin" | "binili" if on.is_some() => {
                     return Err(at(format!("'{}' sits on something already", m.node)))
                 }
@@ -155,7 +203,7 @@ impl Plan {
                     a.object.as_deref().unwrap_or_default()
                 )));
             }
-            self.add_ride(glb, (m, a), (body, horse, phase), script, zup)
+            self.add_ride(glb, (m, a), (body, horse, phase), script, (zup, warnings))
                 .map_err(at)?;
             let r = self.rides.last().expect("just added");
             let far = len(sub(
@@ -182,18 +230,12 @@ impl Plan {
         (m, a): (&Motion, &Act),
         (body, horse, phase): (usize, usize, Phase),
         script: &Script,
-        zup: bool,
+        (zup, warnings): (bool, &mut Vec<String>),
     ) -> Result<(), String> {
         let beast = script.motions.iter().find_map(|o| match &o.kind {
             Kind::Beast(b) if find_node(&self.nodes, &o.node).ok() == Some(horse) => Some(b),
             _ => None,
         });
-        let Some(beast) = beast else {
-            return Err(format!(
-                "'{}' has to be a four-legged figure that does something in this clip, if only standing (bekle)",
-                self.nodes[horse].name
-            ));
-        };
         let who = self.cast(m.line).ok_or("it has no body to sit with")?;
         let frame = |i: usize| {
             let up = self.nodes[i].parent;
@@ -203,28 +245,53 @@ impl Plan {
         let unit = len(m_dir(&home, [0.0, 1.0, 0.0]));
         let leg = who.leg * unit;
         let up = [0.0, 1.0, 0.0];
-        let front = norm(m_dir(&frame(horse), front_of(beast.dir, zup)));
-        let side = cross(front, up);
-        // The back it sits on.
-        let (lo, hi) = node_bounds(glb, &self.nodes, horse).ok_or("it has no back to sit on")?;
-        let (lo, hi) = box_through(&frame(horse), (lo, hi));
-        let mid = scale(add(lo, hi), 0.5);
-        let reach = |d: V3| {
-            (0..3)
-                .map(|k| 0.5 * (hi[k] - lo[k]) * d[k].abs())
-                .sum::<f64>()
+        let (front, saddle, half, ground, kind) = match beast {
+            Some(beast) => {
+                let front = norm(m_dir(&frame(horse), front_of(beast.dir, zup)));
+                let side = cross(front, up);
+                // The back it sits on.
+                let (lo, hi) =
+                    node_bounds(glb, &self.nodes, horse).ok_or("it has no back to sit on")?;
+                let (lo, hi) = box_through(&frame(horse), (lo, hi));
+                let mid = scale(add(lo, hi), 0.5);
+                let reach = |d: V3| {
+                    (0..3)
+                        .map(|k| 0.5 * (hi[k] - lo[k]) * d[k].abs())
+                        .sum::<f64>()
+                };
+                let mut saddle = add(mid, scale(front, 0.12 * reach(front)));
+                saddle[1] = hi[1];
+                let mut half = reach(side) / leg;
+                let back: Option<Vec<f64>> = glb.json["nodes"][horse]["extras"]["kimilti_back"]
+                    .as_array()
+                    .map(|a| a.iter().filter_map(serde_json::Value::as_f64).collect());
+                if let Some([x, y, z, wide]) = back.as_deref() {
+                    // A one-piece animal's back as it is measured.
+                    saddle = m_point(&frame(horse), [*x, *y, *z]);
+                    half = wide / leg;
+                }
+                let ground = self.ground_under(glb, horse, beast)?;
+                (front, saddle, half, ground, Seat::Saddle)
+            }
+            None if script
+                .figures
+                .iter()
+                .any(|f| f.2.four && find_node(&self.nodes, &f.1).ok() == Some(horse)) =>
+            {
+                return Err(format!(
+                    "'{}' can be sat on only when it does something in this clip (if only bekle)",
+                    self.nodes[horse].name
+                ));
+            }
+            None if self.of_a_figure(script, horse) => {
+                return Err(format!(
+                    "'{}' has to be a four-legged figure, or a car or motorbike",
+                    self.nodes[horse].name
+                ));
+            }
+            None => self.vehicle(glb, horse, a, leg, warnings)?,
         };
-        let mut saddle = add(mid, scale(front, 0.12 * reach(front)));
-        saddle[1] = hi[1];
-        let mut half = reach(side) / leg;
-        let back: Option<Vec<f64>> = glb.json["nodes"][horse]["extras"]["kimilti_back"]
-            .as_array()
-            .map(|a| a.iter().filter_map(serde_json::Value::as_f64).collect());
-        if let Some([x, y, z, wide]) = back.as_deref() {
-            // A one-piece animal's back as it is measured.
-            saddle = m_point(&frame(horse), [*x, *y, *z]);
-            half = wide / leg;
-        }
+        let side = cross(front, up);
         // Its own seat is under the hips.
         let own = who.shape.iter().filter(|p| p.0.is_none());
         let low = own.map(|p| p.1[1]).fold(f64::MAX, f64::min);
@@ -250,13 +317,13 @@ impl Plan {
             saddle,
             seat,
             falls: None,
+            rigid: kind != Seat::Saddle,
         };
         // As it stands before, from the saddle.
         let there = self.saddle(&ride, start);
         let back = m_inverse(&there).unwrap_or(M_ID);
         let stands = m_mul(&back, &self.swept(body, start));
         let floor = m_point(&home, [0.0, who.floor, 0.0])[1];
-        let ground = self.ground_under(glb, horse, beast)?;
         let tall = hips[1] - floor;
         let before = self.rides.iter().rev().find(|r| r.body == body);
         let before = before.and_then(|r| self.cast(r.line)?.ride);
@@ -266,6 +333,26 @@ impl Plan {
                 let (x, z) = (dot(at, front) / leg, dot(at, side) / leg);
                 let left = if z <= 0.0 { 1.0 } else { -1.0 };
                 let off = z.abs() - half;
+                let wrong = match kind {
+                    // A car seat is got into from its own side.
+                    Seat::Car { .. } => {
+                        dot(sub(saddle, self.world_place(horse, start)), side) * z < 0.0
+                    }
+                    _ => false,
+                };
+                if wrong {
+                    let name = &self.nodes[horse].name;
+                    return Err(format!(
+                        "that seat of '{name}' is on its other side; get in from there, or say koltuk=yolcu/passenger"
+                    ));
+                }
+                if kind != Seat::Saddle && (x.abs() > 0.9 || !(0.05..=1.1).contains(&off)) {
+                    let name = &self.nodes[horse].name;
+                    return Err(format!(
+                        "to get in '{name}' stand right beside its seat, facing its front ({:.2} to {:.2} from the seat); it stands {:.2} ahead of that and {:.2} aside",
+                        (half + 0.15) * leg, (half + 1.0) * leg, x * leg, z.abs() * leg
+                    ));
+                }
                 if x.abs() > 0.9 || !(0.05..=1.1).contains(&off) {
                     let name = &self.nodes[horse].name;
                     return Err(format!(
@@ -310,13 +397,21 @@ impl Plan {
         };
         let show = Ride {
             phase,
+            seat: kind,
+            steer: Vec::new(),
             side: left,
             half,
             high: high / leg,
             from,
             turned,
             feet: [aside(near), aside(1 - near)],
+            wheel: None,
         };
+        if phase == Phase::Fall && matches!(kind, Seat::Car { .. }) {
+            return Err(
+                "in a car it slumps where it sits; get it out first (in araba) to fall".into(),
+            );
+        }
         if phase == Phase::Fall {
             // Upright on the ground under the saddle.
             let m = m_mul(&there, &seat);
@@ -328,11 +423,284 @@ impl Plan {
                 &m_trs(scale(hips, -1.0), QI, [1.0; 3]),
             ));
         }
+        let mut show = show;
+        if phase == Phase::On && kind == (Seat::Car { drives: true }) {
+            // Sits there till it does something else, the hands on the wheel as the car turns.
+            if m.end.is_none() {
+                ride.end = self.sits_till(body, m.line, start);
+            }
+            show.steer = self.steering(&ride);
+        }
+        if kind == (Seat::Car { drives: true }) {
+            if let Some(w) = self.wheel_of(glb, horse, a)? {
+                // Where it is as the one at it sees it, sitting there.
+                let world = rest_world(&self.nodes, w);
+                let (lo, hi) = glb
+                    .mesh_bounds(
+                        self.nodes[w]
+                            .mesh
+                            .ok_or("the steering wheel has no shape")?,
+                    )
+                    .ok_or("the steering wheel has no shape")?;
+                let size = sub(hi, lo);
+                let thin = (0..3)
+                    .min_by(|a, b| size[*a].total_cmp(&size[*b]))
+                    .unwrap_or(0);
+                let mut e = [0.0; 3];
+                e[thin] = 1.0;
+                let mut axis = norm(m_dir(&world, e));
+                if dot(axis, front) > 0.0 {
+                    axis = scale(axis, -1.0);
+                }
+                let middle = m_point(&world, scale(add(lo, hi), 0.5));
+                let across = (0..3).filter(|k| *k != thin).map(|k| {
+                    let mut e = [0.0; 3];
+                    e[k] = size[k];
+                    len(m_dir(&world, e))
+                });
+                let round = 0.5 * across.fold(0.0, f64::max);
+                let wup = norm(sub(up, scale(axis, dot(up, axis))));
+                let wleft = cross(axis, wup);
+                // The figure's ahead, up and out toward the side it got in on, in legs.
+                let out = scale(side, -show.side);
+                let mine = |v: V3| [dot(v, front), v[1], dot(v, out)];
+                let d = sub(middle, sits);
+                show.wheel = Some(crate::ride::Wheel {
+                    middle: scale(mine(d), 1.0 / leg),
+                    up: mine(wup),
+                    left: mine(wleft),
+                    // The hands hold it a little in from its rim.
+                    round: 0.85 * round / leg,
+                });
+                let parent = self.nodes[w]
+                    .parent
+                    .map_or(M_ID, |p| rest_world(&self.nodes, p));
+                let back = m_inverse(&parent).unwrap_or(M_ID);
+                self.wheels.extend((phase == Phase::On).then(|| Spin {
+                    node: w,
+                    start: ride.start,
+                    end: ride.end,
+                    steer: show.steer.clone(),
+                    axis: norm(m_dir(&back, axis)),
+                    pivot: m_point(&back, middle),
+                }));
+            }
+        }
         let mut who = who;
         who.ride = Some(Box::new(show));
         self.recast(m.line, &who);
         self.rides.push(ride);
         Ok(())
+    }
+
+    /// Whether a node is a figure or a part of one.
+    fn of_a_figure(&self, script: &Script, mut node: usize) -> bool {
+        let bodies: Vec<usize> = script
+            .figures
+            .iter()
+            .filter_map(|f| find_node(&self.nodes, &f.1).ok())
+            .collect();
+        loop {
+            if bodies.contains(&node) {
+                return true;
+            }
+            match self.nodes[node].parent {
+                Some(p) => node = p,
+                None => return false,
+            }
+        }
+    }
+
+    /// Until when one that sits in a car sits there: its next move, or the end; its own move
+    /// is made to last that long.
+    fn sits_till(&mut self, body: usize, line: usize, start: f64) -> f64 {
+        let mut till = self.duration.max(start + 0.05);
+        let Some((_, tr)) = self.tracks.iter().find(|(i, _)| *i == body) else {
+            return till;
+        };
+        let next = tr
+            .moves
+            .iter()
+            .filter(|s| s.line != line && s.start > start + 1e-6);
+        till = next.map(|s| s.start).fold(till, f64::min);
+        // Every part it moves with that line, not only the body.
+        for (_, tr) in &mut self.tracks {
+            let all = tr
+                .moves
+                .iter_mut()
+                .chain(&mut tr.rots)
+                .chain(&mut tr.scales);
+            for s in all.filter(|s| s.line == line) {
+                s.end = till;
+            }
+        }
+        till
+    }
+
+    /// How far the wheel is turned through a ride, by how fast the car turns: by `u`, in
+    /// degrees to the left, evened out over a little time.
+    fn steering(&self, r: &Mounted) -> Vec<(f64, f64)> {
+        let way = |t: f64| {
+            let f = m_dir(&self.swept(r.horse, t.clamp(0.0, self.duration)), r.front);
+            (-f[2]).atan2(f[0])
+        };
+        let rate = |t: f64| {
+            let d = way(t + 0.05) - way(t - 0.05);
+            let d = d - std::f64::consts::TAU * (d / std::f64::consts::TAU).round();
+            d / 0.1
+        };
+        let long = (r.end - r.start).max(1e-6);
+        let n = ((long * 20.0).ceil() as usize).clamp(1, 20_000);
+        (0..=n)
+            .map(|k| {
+                let u = k as f64 / n as f64;
+                let t = r.start + u * long;
+                let near = (-3..=3).map(|i| rate(t + 0.05 * f64::from(i))).sum::<f64>() / 7.0;
+                (u, (near.to_degrees() * 1.6).clamp(-150.0, 150.0))
+            })
+            .collect()
+    }
+
+    /// The seat of a car or a motorbike: its front (+x as it was made), where one sits, how far
+    /// its side is from there (in legs), the ground under its wheels, and which seat it is.
+    fn vehicle(
+        &self,
+        glb: &Glb,
+        car: usize,
+        a: &Act,
+        leg: f64,
+        warnings: &mut Vec<String>,
+    ) -> Result<(V3, V3, f64, f64, Seat), String> {
+        let name = &self.nodes[car].name;
+        let under = |mut j: usize| loop {
+            if j == car {
+                return true;
+            }
+            match self.nodes[j].parent {
+                Some(p) => j = p,
+                None => return false,
+            }
+        };
+        let mut tris: Vec<[V3; 3]> = Vec::new();
+        for j in (0..self.nodes.len()).filter(|&j| under(j)) {
+            if glb.json["nodes"][j].get("skin").is_some() {
+                continue;
+            }
+            let Some(prims) = self.nodes[j].mesh.and_then(|i| glb.mesh_prims(i).ok()) else {
+                continue;
+            };
+            let world = rest_world(&self.nodes, j);
+            for p in &prims {
+                let at = |k: u32| p.pos.get(k as usize).map(|v| m_point(&world, *v));
+                tris.extend(
+                    p.idx
+                        .iter()
+                        .filter_map(|c| Some([at(c[0])?, at(c[1])?, at(c[2])?])),
+                );
+            }
+        }
+        if tris.is_empty() {
+            return Err(format!(
+                "'{name}' has to be a four-legged figure that does something in this clip (if only bekle), or a car or motorbike with a shape"
+            ));
+        }
+        let up = [0.0, 1.0, 0.0];
+        let f = m_dir(&rest_world(&self.nodes, car), [1.0, 0.0, 0.0]);
+        let front = norm([f[0], 0.0, f[2]]);
+        let right = cross(front, up);
+        let span = |d: V3| {
+            let all = tris.iter().flatten().map(|p| dot(*p, d));
+            all.fold((f64::MAX, f64::MIN), |(a, b), x| (a.min(x), b.max(x)))
+        };
+        let ((f0, f1), (r0, r1), (y0, y1)) = (span(front), span(right), span(up));
+        let (long, wide, high) = (f1 - f0, r1 - r0, y1 - y0);
+        let bike = wide < leg;
+        let which = a.seat.unwrap_or(0);
+        if bike && which > 0 {
+            return Err(format!("'{name}' is a motorbike: it has one seat"));
+        }
+        let (x, z) = match (bike, which) {
+            (true, _) => (-0.06, 0.0),
+            (_, 0) => (0.06, -0.22),
+            (_, 1) => (0.06, 0.22),
+            (_, 2) => (-0.22, -0.22),
+            _ => (-0.22, 0.22),
+        };
+        let fx = 0.5 * (f0 + f1) + x * long;
+        let rz = 0.5 * (r0 + r1) + z * wide;
+        let line = add(scale(front, fx), scale(right, rz));
+        // What the line straight down through the seat meets: how high, and facing up or not.
+        let mut hits: Vec<(f64, bool)> = tris
+            .iter()
+            .filter_map(|t| {
+                let p = |v: V3| (v[0], v[2]);
+                let (a, b, c) = (p(t[0]), p(t[1]), p(t[2]));
+                let det = (b.1 - c.1) * (a.0 - c.0) + (c.0 - b.0) * (a.1 - c.1);
+                if det.abs() < 1e-12 {
+                    return None;
+                }
+                let (x, y) = (line[0], line[2]);
+                let l1 = ((b.1 - c.1) * (x - c.0) + (c.0 - b.0) * (y - c.1)) / det;
+                let l2 = ((c.1 - a.1) * (x - c.0) + (a.0 - c.0) * (y - c.1)) / det;
+                let l3 = 1.0 - l1 - l2;
+                if l1 < 0.0 || l2 < 0.0 || l3 < 0.0 {
+                    return None;
+                }
+                let h = l1 * t[0][1] + l2 * t[1][1] + l3 * t[2][1];
+                let n = cross(sub(t[1], t[0]), sub(t[2], t[0]));
+                Some((h, n[1] > 0.0))
+            })
+            .collect();
+        hits.sort_by(|a, b| a.0.total_cmp(&b.0));
+        let top = |k: usize| hits[k].1;
+        let seat_y = if bike {
+            (0..hits.len())
+                .rev()
+                .find(|&k| top(k))
+                .map_or(y1, |k| hits[k].0)
+        } else {
+            let room = |k: usize| hits.get(k + 1).map_or(f64::MAX, |n| n.0) - hits[k].0;
+            let seat = (0..hits.len())
+                .find(|&k| top(k) && hits[k].0 > y0 + 0.1 * high && room(k) > 0.55 * leg);
+            match seat.map(|k| hits[k].0).filter(|h| *h < y0 + 0.75 * high) {
+                Some(h) => h,
+                None => {
+                    let h = y0 + 0.4 * high;
+                    warnings.push(format!(
+                        "'{name}' has no seat with room over it there; it sits {:.2} up inside it. Leave its top open, or give it seats",
+                        h - y0
+                    ));
+                    h
+                }
+            }
+        };
+        let saddle = [line[0], seat_y, line[2]];
+        let half = if bike {
+            (0.22 * wide).max(0.12) / leg
+        } else {
+            (0.5 - z.abs()) * wide / leg
+        };
+        let kind = if bike {
+            Seat::Bike
+        } else {
+            Seat::Car { drives: which == 0 }
+        };
+        Ok((front, saddle, half, y0, kind))
+    }
+
+    /// The steering wheel of a car: told (`direksiyon=`), or a part of it called so.
+    fn wheel_of(&self, glb: &Glb, car: usize, a: &Act) -> Result<Option<usize>, String> {
+        if let Some(n) = &a.wheel {
+            return find_node(&self.nodes, n).map(Some);
+        }
+        let named = |j: usize| {
+            let n = self.nodes[j].name.to_lowercase();
+            ["direksiyon", "steering", "wheel"]
+                .iter()
+                .any(|w| n.starts_with(w))
+        };
+        let _ = glb;
+        Ok((0..self.nodes.len()).find(|&j| self.nodes[j].parent == Some(car) && named(j)))
     }
 
     /// Where a body is in the scene.

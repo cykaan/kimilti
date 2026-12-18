@@ -6664,3 +6664,88 @@ Objects:  {"#;
     assert!(again.bin == g.bin && again.json["nodes"] == g.json["nodes"]);
     assert!(kimilti::convert(b"nothing", &[]).is_err());
 }
+
+#[test]
+fn cars_are_driven_ridden_in_and_shot_from() {
+    let scene = include_bytes!("../examples/araba.glb");
+    let script = include_str!("../examples/araba.kimilti");
+    let script = script.split("--- hareket ---").nth(1).unwrap();
+    let head: Vec<&str> = script
+        .lines()
+        .filter(|l| l.starts_with("figür") || l.starts_with("bağla"))
+        .collect();
+    let head = head.join("\n");
+    // Every forearm is the same shape: its lower end is the hand.
+    const HAND: V3 = [0.2, 0.88, -1.07];
+    let n = 120;
+    let all = clips(scene, script, n);
+    let k = |p: &str| all[0].2.iter().position(|x| x == p).unwrap();
+    let clip = |name: &str| &all.iter().find(|c| c.0 == name).unwrap().3;
+    let at = |m: &[M4], p: &str, v: V3| m_point(&m[k(p)], v);
+    // The hands stay on the wheel, and it turns as the car does.
+    let wheel = |m: &[M4]| at(m, "direksiyon", [0.62, 1.12, -0.4]);
+    let turned = |m: &[M4]| {
+        let a = m_dir(&m[k("direksiyon")], [0.0, 1.0, 0.0]);
+        let b = m_dir(&m[k("araba")], [0.0, 1.0, 0.0]);
+        dot(norm(a), norm(b)).clamp(-1.0, 1.0).acos().to_degrees()
+    };
+    let drive = clip("sür");
+    let mut most: f64 = 0.0;
+    for m in drive {
+        for p in ["sol_on_kol", "sag_on_kol"] {
+            let d = len(sub(at(m, p, HAND), wheel(m)));
+            assert!(d < 0.25, "{p} {d}");
+        }
+        // The one beside it sits still in its seat.
+        let seat = m_inverse(&m[k("araba")]).unwrap();
+        let hips = m_point(&seat, at(m, "govde2", [0.2, 0.87, -1.35]));
+        let first = m_point(
+            &m_inverse(&drive[0][k("araba")]).unwrap(),
+            at(&drive[0], "govde2", [0.2, 0.87, -1.35]),
+        );
+        assert!(len(sub(hips, first)) < 0.02, "{hips:?} {first:?}");
+        most = most.max(turned(m));
+    }
+    assert!(most > 20.0, "{most}");
+    // Out of its own window: the passenger sits on the right, and aims out to that side.
+    let shoot = clip("camdan_ateş");
+    let m = &shoot[n * 2 / 3];
+    let car = m_inverse(&m[k("araba")]).unwrap();
+    let hand = m_point(&car, at(m, "sag_on_kol2", HAND));
+    let body = m_point(&car, at(m, "govde2", [0.2, 1.2, -1.35]));
+    assert!(hand[2] > body[2] + 0.25, "{hand:?} {body:?}");
+    // On a motorbike it sits astride, the hands on the bars.
+    let bike = clip("motora_bin");
+    let m = &bike[n];
+    let bars = at(m, "motor", [0.65, 1.1, -2.1]);
+    for p in ["sol_on_kol", "sag_on_kol"] {
+        let d = len(sub(at(m, p, HAND), bars));
+        assert!(d < 0.45, "{p} {d}");
+    }
+    let hips = at(m, "govde", [0.2, 0.87, -1.35]);
+    assert!((hips[2] + 2.1).abs() < 0.1 && hips[1] > 0.75, "{hips:?}");
+    let run = |lines: &str| {
+        let src = format!("{head}\nklip a\n{lines}");
+        animate(scene, &src, &Options::default())
+    };
+    let error = |lines: &str| run(lines).err().unwrap();
+    assert!(error("govde: ateş, camdan").contains("camdan"));
+    assert!(error("govde: bin araba, koltuk=yolcu").contains("other side"));
+    assert!(error("govde: bin araba, içinde\ngovde: düş, 1..2").contains("get it out first"));
+    assert!(error("govde: bin araba, koltuk=ön").contains("koltuk/seat"));
+    for (tr, en) in [
+        ("bin araba, koltuk=yolcu", "get-on araba, seat=passenger"),
+        ("bin araba, içinde", "get-on araba, inside"),
+        (
+            "bin araba, içinde, koltuk=arka-sağ",
+            "get-on araba, inside, seat=back-right",
+        ),
+        (
+            "bin araba, içinde, koltuk=sürücü",
+            "get-on araba, inside, seat=driver",
+        ),
+    ] {
+        let glb = |l: &str| run(&format!("govde2: {l}")).unwrap().glb;
+        assert_eq!(glb(tr), glb(en), "{tr}");
+    }
+}
