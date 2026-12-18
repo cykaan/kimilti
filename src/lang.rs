@@ -642,7 +642,7 @@ pub struct Script {
     /// `bağla child -> parent` lines: (line, child, parent). The child then moves with the parent.
     pub attach: Vec<(usize, String, String)>,
     /// `koşum araba -> at` lines: (line, cart, the animal that draws it).
-    pub hitches: Vec<(usize, String, String)>,
+    pub hitches: Vec<(usize, String, Vec<String>)>,
     /// `kemik name (head) (tail) [-> parent]` lines.
     pub bones: Vec<Bone>,
     /// `figür body: bacaklar=..., kollar=...` lines: (line, body, parts).
@@ -2030,17 +2030,25 @@ pub fn parse_with(src: &str, song: Option<Tempo>) -> Result<Script, String> {
                 .split(|c: char| c.is_whitespace() || c == '→')
                 .filter(|w| !w.is_empty() && !matches!(*w, "->" | "to" | "=>"))
                 .collect();
-            let [cart, horse] = parts.as_slice() else {
+            let [cart, animals @ ..] = parts.as_slice() else {
                 return Err(err(
                     "koşum/hitch takes a cart and the animal that draws it: koşum araba -> at"
                         .into(),
                 ));
             };
-            sc.hitches.push((
-                n,
-                cart.trim_matches('"').to_string(),
-                horse.trim_matches('"').to_string(),
-            ));
+            let animals: Vec<String> = animals
+                .iter()
+                .map(|a| a.trim_matches(|c| c == '"' || c == ',').to_string())
+                .filter(|a| !a.is_empty())
+                .collect();
+            if animals.is_empty() {
+                return Err(err(
+                    "koşum/hitch takes a cart and the animal that draws it: koşum araba -> at"
+                        .into(),
+                ));
+            }
+            sc.hitches
+                .push((n, cart.trim_matches('"').to_string(), animals));
             continue;
         }
         if matches!(first.as_str(), "bagla" | "attach" | "parent") {

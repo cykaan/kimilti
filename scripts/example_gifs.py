@@ -149,6 +149,10 @@ MANY = {
         ("su_altı", "su-altı (sudan bakış)", "alttan"),
         ("kenara_tutun", "kenara-tutun; çık", "kenarda"),
         ("kurtarma", "boğul; kurtar", "kurtar")]),
+    "arabaci": (3, 266, 0, [
+        ("hayda", "dizgin-salla; atlar yürür", "arkadan"),
+        ("dur", "dizgin-çek; atlar durur", "yandan"),
+        ("iki_atla_dönemeç", "koşum araba -> at at2", "yandan")]),
     "atarabasi": (2, 266, 0, [
         ("bin_ve_sür", "koşum; bin araba; at yürür", "yandan"),
         ("dörtnala", "at koşar, iki yolcu", "yandan"),
