@@ -148,7 +148,8 @@ Measured on 14 December 2026, release build, one 2.3 GHz cloud CPU core:
   the back seat for a bag and `bırak canta` leaves it on the seat beside; `ittir govde2, dışarı`
   (`shove ..., out-of-car`) pushes the one beside it out of its door. With the driver shot, `direksiyonu-kap`
   (`grab-wheel`) has the passenger lean over and steer; `içeri-çek govde, koltuk=arka-sol` (`pull-in`) reaches
-  out to someone by the door, who gets in.
+  out to someone by the door, who gets in. `bin araba2, atla` (`get-on ..., leap`) jumps across from the seat it
+  is in into another car or onto a motorbike alongside, even as both drive.
 - **Through the door, up the stairs.** With a weapon in hand `aç kapi` (`open door`) uses the free hand and keeps
   the weapon low; past the door it aims again, and on stairs and ramps it points up or down along them.
 - **Horses and wolves.** Name fore and hind legs in the `figür` line and the same words move a

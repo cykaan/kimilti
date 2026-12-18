@@ -29,6 +29,8 @@ pub enum Phase {
     Fall,
     /// Dies in a car seat, and stays there.
     Slump,
+    /// Across from another seat into this one.
+    Leap,
 }
 
 /// What it sits on.
@@ -64,6 +66,8 @@ pub struct Ride {
     pub wheel: Option<Wheel>,
     /// Over from the seat beside it to the wheel: by when, as a part of the ride.
     pub grab: Option<f64>,
+    /// It leaps from the wheel of the other one, its hands on it.
+    pub from_wheel: bool,
 }
 
 /// A steering wheel as one that sits at it sees it: its middle, the way up and the way to the
@@ -82,7 +86,7 @@ impl Ride {
         match self.phase {
             Phase::Up => u,
             Phase::Down => 1.0 - u,
-            Phase::On | Phase::Fall | Phase::Slump => 1.0,
+            Phase::On | Phase::Fall | Phase::Slump | Phase::Leap => 1.0,
         }
     }
 
@@ -100,6 +104,17 @@ impl Ride {
 
     fn seat_hips(&self, u: f64) -> [f64; 3] {
         let [x, y, z] = self.from;
+        if self.phase == Phase::Leap {
+            // Down to spring, up over the gap, and down into the seat.
+            let keys = vec![
+                (0.0, self.from),
+                (0.15, [x, y - 0.06, z]),
+                (0.5, [0.5 * x, y.max(0.0) + 0.55, 0.5 * z]),
+                (0.82, [0.0, 0.12, 0.0]),
+                (1.0, [0.0; 3]),
+            ];
+            return at(&keys, u);
+        }
         let door = self.half + 0.12;
         let keys = match self.seat {
             Seat::Saddle => return self.saddle_hips(u),
@@ -144,6 +159,9 @@ impl Ride {
 
     /// How the figure is turned away from the way the animal faces, in degrees.
     pub fn turn(&self, u: f64) -> f64 {
+        if self.phase == Phase::Leap {
+            return self.turned * (1.0 - part(u, 0.1, 0.7));
+        }
         let u = self.up(u);
         match self.seat {
             // Its back to the seat as it sits down.
@@ -162,6 +180,9 @@ impl Ride {
     }
 
     pub fn lean(&self, u: f64) -> f64 {
+        if self.phase == Phase::Leap {
+            return 18.0 * part(u, 0.0, 0.2) * (1.0 - part(u, 0.55, 0.9));
+        }
         let u = self.up(u);
         match self.seat {
             // Its head under the roof.
@@ -185,6 +206,32 @@ impl Ride {
     }
 
     pub fn foot(&self, u: f64, near: bool) -> [f64; 3] {
+        if self.phase == Phase::Leap {
+            // Tucked under it in the air, from the floor of one to the floor or pegs of the other.
+            let w = if near { 0.12 } else { -0.12 };
+            let end = match self.seat {
+                Seat::Bike => [
+                    0.12,
+                    -0.5,
+                    if near {
+                        self.half + 0.05
+                    } else {
+                        -self.half - 0.05
+                    },
+                ],
+                _ => [0.62, -0.62, w],
+            };
+            let keys = vec![
+                (0.0, [0.62, -0.62, w]),
+                (0.2, [0.45, -0.45, w]),
+                (0.5, [0.25, -0.3, 1.3 * w]),
+                (0.85, [0.45, -0.5, w]),
+                (1.0, end),
+            ];
+            let hips = self.hips(u);
+            let off = at(&keys, u);
+            return std::array::from_fn(|k| hips[k] + off[k]);
+        }
         let (x, z) = (self.from[0], self.from[2]);
         let stands = [x, -self.high, z + self.feet[usize::from(!near)]];
         let wide = if near { 0.12 } else { -0.12 };
@@ -273,6 +320,26 @@ impl Ride {
     /// Where the hands hold on, the near one and the far one.
     pub fn hands(&self, near: bool, u: f64) -> [f64; 3] {
         let mut held = self.held(near, u);
+        if self.phase == Phase::Leap {
+            // Off the knees, out for balance, onto whatever it holds there.
+            let side = if near { 1.0 } else { -1.0 };
+            let start = match self.from_wheel {
+                true => [0.5, 0.55, side * 0.16],
+                false => [0.36, 0.14, side * 0.13],
+            };
+            let keys = vec![
+                (0.0, start),
+                (0.12, start),
+                (0.45, [0.25, 0.5, side * 0.45]),
+                (0.85, held),
+                (1.0, held),
+            ];
+            let hips = self.hips(u);
+            let at = at(&keys, u);
+            // Held there while in the air goes with the hips.
+            let w = 1.0 - part(u, 0.6, 0.85);
+            return std::array::from_fn(|k| at[k] + hips[k] * w);
+        }
         if let Some(g) = self.grab {
             // From its knees, leaning over.
             let side = if near { 1.0 } else { -1.0 };
@@ -330,6 +397,10 @@ impl Ride {
     pub fn grip(&self, u: f64) -> f64 {
         if self.phase == Phase::Slump {
             return 1.0 - part(u, 0.05, 0.3);
+        }
+        if self.phase == Phase::Leap {
+            // The hands go where it says all the way across.
+            return 1.0;
         }
         let u = self.up(u);
         match self.seat {

@@ -6993,3 +6993,61 @@ fn godot_import_is_written_beside_the_output_and_never_over_one() {
     assert_eq!(std::fs::read_to_string(&import).unwrap(), "[params]\n");
     std::fs::remove_dir_all(&dir).unwrap();
 }
+
+#[test]
+fn it_leaps_from_one_car_into_another_or_onto_a_motorbike() {
+    let scene = include_bytes!("../examples/atlama.glb");
+    let script = include_str!("../examples/atlama.kimilti");
+    let script = script.split("--- hareket ---").nth(1).unwrap();
+    let head: Vec<&str> = script
+        .lines()
+        .filter(|l| l.starts_with("figür") || l.starts_with("bağla"))
+        .collect();
+    let head = head.join("\n");
+    let n = 80;
+    let all = clips(scene, script, n);
+    let k = |p: &str| all[0].2.iter().position(|x| x == p).unwrap();
+    let clip = |name: &str| &all.iter().find(|c| c.0 == name).unwrap().3;
+    let hips = |m: &[M4], p: &str| {
+        let z = if p == "govde2" { 1.35 } else { -1.35 };
+        m_point(&m[k(p)], [0.2, 0.87, z])
+    };
+    // Up over the gap as both go, into the other's driving seat.
+    let across = clip("arabadan_arabaya");
+    let lands = m_point(
+        &m_inverse(&across[n][k("araba2")]).unwrap(),
+        hips(&across[n], "govde2"),
+    );
+    assert!(lands[2] < 2.6 - 0.15 && lands[2] > 2.6 - 0.7, "{lands:?}");
+    assert!(
+        (lands[0] - 0.25).abs() < 0.3 && lands[1] < 1.05,
+        "{lands:?}"
+    );
+    let (sat, up) = (
+        hips(&across[n * 9 / 40], "govde2"),
+        hips(&across[n * 16 / 40], "govde2"),
+    );
+    assert!(up[1] > sat[1] + 0.2, "{sat:?} {up:?}");
+    // Onto the motorbike beside the car.
+    let bike = clip("motora_atla");
+    let on = hips(&bike[n], "govde");
+    assert!((on[2] + 2.1).abs() < 0.15 && on[1] > 0.75, "{on:?}");
+    let run = |lines: &str| {
+        let src = format!("{head}\nklip a\n{lines}");
+        animate(scene, &src, &Options::default())
+    };
+    let error = |lines: &str| run(lines).err().unwrap();
+    assert!(error("govde: bin motor, atla, 0.4..1.6").contains("sit in the first"));
+    let far = "govde2: bin araba, içinde, koltuk=yolcu\ngovde2: bin motor, atla, 0.4..1.6";
+    assert!(error(far).contains("too far"));
+    let glb = |l: &str| run(l).unwrap().glb;
+    let sits = "govde2: bin araba, içinde, koltuk=yolcu\n";
+    assert_eq!(
+        glb(&format!(
+            "{sits}govde2: bin araba2, atla, koltuk=sürücü, 0.4..1.6"
+        )),
+        glb(&format!(
+            "{sits}govde2: get-on araba2, leap, seat=driver, 0.4..1.6"
+        ))
+    );
+}
