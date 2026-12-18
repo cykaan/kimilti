@@ -287,6 +287,8 @@ pub struct Act {
     pub window: Option<f64>,
     /// Falls out of the car it sits in (`öl, dışarı`).
     pub out: bool,
+    /// Leaps across into it, from what it sits in (`bin araba2, atla`).
+    pub leap: bool,
     /// The figure's own front; `None` = +X.
     pub dir: Option<V3>,
     /// Done with the left hand or foot.
@@ -1175,6 +1177,7 @@ fn parse_motion(
                 wheel: None,
                 window: None,
                 out: false,
+                leap: false,
                 dir: None,
                 left: false,
                 in_place: false,
@@ -1747,6 +1750,7 @@ fn act_option(kind: &mut Kind, key: &str, val: Option<&str>) -> Result<bool, Str
             a.action = crate::act::find("binili").expect("in the table");
         }
         ("disari" | "fall-out", None) if verb == "ol" => a.out = true,
+        ("atla" | "atlayarak" | "leap", None) if verb == "bin" => a.leap = true,
         ("camdan" | "out-window", None) if ["ates", "nisan-al"].contains(&verb) => {
             a.window = Some(0.0);
         }

@@ -5819,7 +5819,8 @@ impl Performer {
         let legs = self.legs.iter().enumerate();
         // A leg swung over a motorbike goes up behind it, past the hips' height out to the side;
         // one slumped forward in a seat has its feet as high as its hips, as the body sees it.
-        let over = matches!(r.seat, crate::ride::Seat::Bike) || r.phase == Phase::Slump;
+        let over = matches!(r.seat, crate::ride::Seat::Bike)
+            || matches!(r.phase, Phase::Slump | Phase::Leap);
         let legs = legs.map(|(k, leg)| match there(r.foot(u, near(k))) {
             at if over => leg.reach_aside(self.front, at),
             at => leg.reach(self.front, at),

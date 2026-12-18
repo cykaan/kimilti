@@ -196,6 +196,16 @@ impl Plan {
                 {
                     Phase::On
                 }
+                // Across from what it sits in, into the other.
+                "bin" if a.leap && on.is_some_and(|r| a.object.as_ref().is_some_and(|o| self.nodes[r.horse].name != *o)) => {
+                    Phase::Leap
+                }
+                "bin" if a.leap => {
+                    return Err(at(format!(
+                        "'{}' leaps from one car or motorbike into another: let it sit in the first (bin ..., içinde)",
+                        m.node
+                    )))
+                }
                 "bin" | "binili" if on.is_some() => {
                     return Err(at(format!("'{}' sits on something already", m.node)))
                 }
@@ -261,7 +271,7 @@ impl Plan {
         let leg = who.leg * unit;
         let up = [0.0, 1.0, 0.0];
         // Out of, or on in, the seat it is in already.
-        let was = (phase != Phase::Up)
+        let was = (!matches!(phase, Phase::Up | Phase::Leap))
             .then(|| self.riding(body, m.start))
             .flatten();
         let chair = a.seat.or(was.map(|r| r.chair)).unwrap_or(0);
@@ -368,6 +378,24 @@ impl Plan {
         let before = self.rides.iter().rev().find(|r| r.body == body);
         let before = before.and_then(|r| self.cast(r.line)?.ride);
         let (from, turned, left) = match phase {
+            Phase::Leap => {
+                // As it sits in the other one just before.
+                let stands = m_mul(&back, &self.swept(body, start - 1e-3));
+                let at = sub(m_point(&stands, hips), sits);
+                let (x, z) = (dot(at, front) / leg, dot(at, side) / leg);
+                if x.abs() > 1.5 || z.abs() > 2.4 || at[1].abs() > 1.5 * leg {
+                    let name = &self.nodes[horse].name;
+                    return Err(format!(
+                        "'{name}' is too far to leap into: it is {:.2} ahead and {:.2} aside of its seat; come alongside it",
+                        x * leg,
+                        z.abs() * leg
+                    ));
+                }
+                let now = angle(m_dir(&stands, ahead)) - angle(front);
+                let now = now - 360.0 * (now / 360.0).round();
+                let left = if z <= 0.0 { 1.0 } else { -1.0 };
+                ([x, at[1] / leg, z.abs()], now, left)
+            }
             Phase::Up => {
                 let at = sub(m_point(&stands, hips), sits);
                 let (x, z) = (dot(at, front) / leg, dot(at, side) / leg);
@@ -407,7 +435,7 @@ impl Plan {
                 ([x, at[1] / leg, z.abs()], now, left)
             }
             _ => {
-                let mut left = before.map_or(1.0, |b| b.side);
+                let mut left = before.as_ref().map_or(1.0, |b| b.side);
                 let by = script.motions.iter().find(|o| o.line + PARTNER == m.line);
                 if let Seat::Car { .. } = kind {
                     // By the door beside its seat: the driver's on the left.
@@ -454,6 +482,8 @@ impl Plan {
             feet: [aside(near), aside(1 - near)],
             wheel: None,
             grab: None,
+            from_wheel: phase == Phase::Leap
+                && before.is_some_and(|b| b.seat == Seat::Car { drives: true }),
         };
         if phase == Phase::Fall {
             // Upright on the ground under the saddle.

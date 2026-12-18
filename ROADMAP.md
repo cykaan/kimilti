@@ -37,6 +37,7 @@
 - [x] Araçta çatışma: koltukta `öl`, `öl, dışarı`, arka koltuktan ateş, motordan düşme, `siper araba`
 - [x] Araç içinde: koltuktan `tut`/`bırak`, `ittir ..., dışarı`, arabadan motora geçme
 - [x] Kaçış: `direksiyonu-kap`, `içeri-çek`
+- [x] Araçtan araca atlama: `bin araba2, atla`
 - [x] Yaralı ve yardım: `topalla`, `yaralı`, `sar`; `sürükle eda 3`, `sar eda`
 - [x] Silah eldeyken bomba ve yakın dövüş: `fırlat bomba, kemerden`, `dipçik`, `bıçakla`; siperden ve koşarken de
 - [x] Silahla kapıdan ve merdivenden geçme: boş el kapıyı açar, silah göğse iner; merdivende namlu eğimi izler
