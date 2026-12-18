@@ -332,6 +332,8 @@ impl Plan {
             let (on, off, until) = match name {
                 "vur" => ((part(0.25), hit), (part(0.52), part(0.78)), seen),
                 "ittir" => ((part(0.2), hit), (part(0.56), part(0.8)), part(0.6)),
+                // It holds on as the other one starts to get in.
+                "iceri-cek" => ((part(0.12), hit), (part(0.7), part(0.92)), part(0.75)),
                 _ => (
                     (part(0.06), part(0.24)),
                     (part(0.58), part(0.76)),

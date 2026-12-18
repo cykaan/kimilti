@@ -390,6 +390,13 @@ pub const ACTIONS: &[Action] = &[
         ..STILL
     },
     Action {
+        // From the seat beside the driver, over to the wheel (`anim::hold::ride`).
+        names: &["binili", "direksiyonu-kap", "grab-wheel", "direksiyon-kap"],
+        seconds: 0.05,
+        keys: &[(0.0, RIDES[0].1), (1.0, &[])],
+        ..STILL
+    },
+    Action {
         names: &["attan-in", "get-off", "dismount"],
         seconds: 2.0,
         keys: &[
@@ -825,6 +832,37 @@ pub const ACTIONS: &[Action] = &[
                     (r(SWING), 10.0),
                     (r(SIDE), 6.0),
                     (l(SWING), 0.0),
+                ],
+            ),
+            (1.0, &[]),
+        ],
+        ..STILL
+    },
+    Action {
+        // From its seat it reaches out to someone by the door and pulls them in (`anim::hold`).
+        names: &["iceri-cek", "pull-in"],
+        seconds: 1.2,
+        hits: Some(0.36),
+        keys: &[
+            (0.0, &[]),
+            (
+                0.3,
+                &[
+                    (LEAN, 6.0),
+                    (r(SWING), 78.0),
+                    (r(ELBOW), 18.0),
+                    (l(SWING), 78.0),
+                    (l(ELBOW), 18.0),
+                ],
+            ),
+            (
+                0.75,
+                &[
+                    (LEAN, -6.0),
+                    (r(SWING), 46.0),
+                    (r(ELBOW), 95.0),
+                    (l(SWING), 46.0),
+                    (l(ELBOW), 95.0),
                 ],
             ),
             (1.0, &[]),
@@ -5768,6 +5806,7 @@ impl Performer {
     /// Getting onto a back and off it, the legs on either side of it in between.
     fn astride(&self, r: &crate::ride::Ride, u: f64, mut p: [f64; N]) -> Pose {
         p[LEAN] += r.lean(u);
+        p[ROLL] += r.tilt(u);
         let up = [0.0, 1.0, 0.0];
         let turn = q_mul(q_axis_angle(up, r.turn(u)), self.bend(&p));
         let body = m_mul(

@@ -94,13 +94,18 @@ impl Plan {
         now.unwrap_or(0.0)
     }
 
-    /// A steering wheel's own place and turn, while someone drives.
+    /// A steering wheel's own place and turn, while someone drives; let go of, it turns back
+    /// straight in a moment.
     pub(in crate::anim) fn spun(&self, ni: usize, t: f64) -> Option<(V3, Q, V3)> {
-        let w = self
-            .wheels
-            .iter()
-            .find(|w| w.node == ni && w.start <= t && t <= w.end)?;
-        let u = (t - w.start) / (w.end - w.start).max(1e-9);
+        const BACK: f64 = 0.4;
+        let all = self.wheels.iter().filter(|w| w.node == ni && w.start <= t);
+        let w = all.max_by(|a, b| a.start.total_cmp(&b.start))?;
+        if t > w.end + BACK {
+            return None;
+        }
+        let x = ((t - w.end) / BACK).clamp(0.0, 1.0);
+        let free = 1.0 - x * x * (3.0 - 2.0 * x);
+        let u = ((t - w.start) / (w.end - w.start).max(1e-9)).min(1.0);
         let k = w.steer.partition_point(|s| s.0 <= u);
         let deg = match (
             k.checked_sub(1).map(|i| w.steer[i]),
@@ -110,7 +115,7 @@ impl Plan {
             (Some(a), None) | (None, Some(a)) => a.1,
             _ => 0.0,
         };
-        let turn = m_trs([0.0; 3], q_axis_angle(w.axis, deg), [1.0; 3]);
+        let turn = m_trs([0.0; 3], q_axis_angle(w.axis, deg * free), [1.0; 3]);
         Some(m_decompose(&m_mul(
             &about(w.pivot, &turn),
             &local_matrix(&self.nodes[ni]),
@@ -306,6 +311,16 @@ impl Plan {
             }
             None => self.vehicle(glb, horse, chair, leg, warnings)?,
         };
+        // Over to the wheel from beside it.
+        let grabs = ACTIONS[a.action].names[1] == "direksiyonu-kap";
+        let kind = match kind {
+            Seat::Car { .. } if grabs && chair == 0 => {
+                return Err("it is at the wheel already".into());
+            }
+            Seat::Car { .. } if grabs => Seat::Car { drives: true },
+            _ if grabs => return Err("direksiyonu-kap/grab-wheel is for one in a car".into()),
+            _ => kind,
+        };
         let phase = match (phase, kind) {
             (Phase::Fall, Seat::Car { .. }) if !a.out => Phase::Slump,
             (_, Seat::Car { .. }) => phase,
@@ -435,6 +450,7 @@ impl Plan {
             turned,
             feet: [aside(near), aside(1 - near)],
             wheel: None,
+            grab: None,
         };
         if phase == Phase::Fall {
             // Upright on the ground under the saddle.
@@ -454,6 +470,15 @@ impl Plan {
                 ride.end = self.sits_till(body, m.line, start);
             }
             show.steer = self.steering(&ride);
+            if grabs {
+                let g = (0.6 / (ride.end - start).max(1e-6)).clamp(0.02, 0.6);
+                show.grab = Some(g);
+                // The wheel turns as the car does only once it is held.
+                for s in &mut show.steer {
+                    let x = (s.0 / g).clamp(0.0, 1.0);
+                    s.1 *= x * x * (3.0 - 2.0 * x);
+                }
+            }
         }
         if kind == (Seat::Car { drives: true }) {
             if let Some(w) = self.wheel_of(glb, horse, a)? {

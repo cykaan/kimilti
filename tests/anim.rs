@@ -6876,3 +6876,75 @@ fn from_a_car_seat_it_takes_things_and_shoves_others_out() {
         glb("govde: get-on araba, inside\ngovde: hold canta, 0.3..1.8")
     );
 }
+
+#[test]
+fn the_one_beside_takes_the_wheel_and_friends_are_pulled_in() {
+    let scene = include_bytes!("../examples/kacis.glb");
+    let script = include_str!("../examples/kacis.kimilti");
+    let script = script.split("--- hareket ---").nth(1).unwrap();
+    let head: Vec<&str> = script
+        .lines()
+        .filter(|l| l.starts_with("figür") || l.starts_with("bağla"))
+        .collect();
+    let head = head.join("\n");
+    let n = 90;
+    let all = clips(scene, script, n);
+    let k = |p: &str| all[0].2.iter().position(|x| x == p).unwrap();
+    let clip = |name: &str| &all.iter().find(|c| c.0 == name).unwrap().3;
+    let in_car = |m: &[M4], v: V3| m_point(&m_inverse(&m[k("araba")]).unwrap(), v);
+    // Its inner hand on the wheel, which turns once it holds it.
+    let near = clip("yakından");
+    let wheel = |m: &[M4]| m_point(&m[k("direksiyon")], [0.62, 1.12, -0.4]);
+    let turned = |m: &[M4]| {
+        let a = m_dir(&m[k("direksiyon")], [0.0, 1.0, 0.0]);
+        let b = m_dir(&m[k("araba")], [0.0, 1.0, 0.0]);
+        dot(norm(a), norm(b)).clamp(-1.0, 1.0).acos().to_degrees()
+    };
+    let mut most: f64 = 0.0;
+    for m in &near[n * 25 / 45..] {
+        let hand = m_point(&m[k("sol_on_kol2")], [0.2, 0.88, -1.07]);
+        let d = len(sub(hand, wheel(m)));
+        assert!(d < 0.3, "{d}");
+        most = most.max(turned(m));
+    }
+    assert!(most > 10.0, "{most}");
+    assert!(turned(&near[n * 13 / 45]) < 1.0);
+    // Pulled into the seat behind the driver.
+    let pulled = clip("içeri_çekti");
+    let hips = in_car(
+        &pulled[n],
+        m_point(&pulled[n][k("govde")], [0.2, 0.87, -1.35]),
+    );
+    assert!(
+        hips[0] < -0.4 && hips[2] < -0.1 && hips[1] < 1.05,
+        "{hips:?}"
+    );
+    let run = |lines: &str| {
+        let src = format!("{head}\nklip a\n{lines}");
+        animate(scene, &src, &Options::default())
+    };
+    let error = |lines: &str| run(lines).err().unwrap();
+    assert!(
+        error("govde: bin araba, içinde\ngovde: direksiyonu-kap, 1..").contains("wheel already")
+    );
+    assert!(error("govde2: içeri-çek govde, koltuk=arka-sol, 1..2").contains("car seat"));
+    let glb = |l: &str| run(l).unwrap().glb;
+    let seated = "govde: bin araba, içinde\ngovde2: bin araba, içinde, koltuk=yolcu\n";
+    assert_eq!(
+        glb(&format!(
+            "{seated}govde: öl, 0.5..2\ngovde2: direksiyonu-kap, 1.."
+        )),
+        glb(&format!(
+            "{seated}govde: die, 0.5..2\ngovde2: grab-wheel, 1.."
+        ))
+    );
+    let pull = "govde2: bin araba, içinde, koltuk=sürücü\ngovde: gerile 0.6, 0..1\n";
+    assert_eq!(
+        glb(&format!(
+            "{pull}govde2: içeri-çek govde, koltuk=arka-sol, 1.1..2.3"
+        )),
+        glb(&format!(
+            "{pull}govde2: pull-in govde, seat=back-left, 1.1..2.3"
+        ))
+    );
+}
