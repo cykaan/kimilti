@@ -7252,3 +7252,76 @@ fn it_gets_into_a_boat_paddles_falls_overboard_and_gets_out() {
     // Without a paddle the arms do it alone.
     glb("govde: yürü (2.6,0,0), 0..2.4\ngovde: bin tekne, 2.4..4.4, devam\ngovde: kürek 2, 5..9");
 }
+
+#[test]
+fn a_horse_draws_a_cart_that_trails_and_turns_after_it() {
+    let scene = include_bytes!("../examples/atarabasi.glb");
+    let script = include_str!("../examples/atarabasi.kimilti");
+    let script = script.split("--- hareket ---").nth(1).unwrap();
+    let n = 100;
+    let all = clips(scene, script, n);
+    let k = |p: &str| all[0].2.iter().position(|x| x == p).unwrap();
+    let clip = |name: &str| &all.iter().find(|c| c.0 == name).unwrap().3;
+    let cart = |m: &[M4]| m_point(&m[k("araba")], [-2.2, 0.75, 0.62]);
+    let ahead = |m: &[M4]| m_dir(&m[k("araba")], [1.0, 0.0, 0.0]);
+    let horse = |m: &[M4]| m_point(&m[k("at_govde")], [0.0, 1.25, 0.62]);
+    let go = clip("bin_ve_sür");
+    for m in go {
+        // Its front kept behind the animal all the way, round the bend too.
+        let d = sub(horse(m), cart(m));
+        assert!((len([d[0], 0.0, d[2]]) - 2.2).abs() < 0.05, "{d:?}");
+        assert!((cart(m)[1] - 0.75).abs() < 1e-6, "{:?}", cart(m));
+    }
+    // Turned as the road does by the end: 45 degrees to its left.
+    let way = ahead(&go[n]);
+    assert!(
+        (way[0] - 0.707).abs() < 0.05 && (way[2] + 0.707).abs() < 0.05,
+        "{way:?}"
+    );
+    // Its wheels roll as it goes.
+    let wheel = |m: &[M4]| m_dir(&m[k("tekerler")], [1.0, 0.0, 0.0]);
+    let (a, b) = (wheel(&go[40]), wheel(&go[45]));
+    assert!(dot(a, b) < 0.99, "{a:?} {b:?}");
+    let hips = |m: &[M4]| m_point(&m[k("govde")], [-1.75, 0.87, -0.45]);
+    let hand = |m: &[M4]| m_point(&m[k("sag_on_kol")], [-1.75, 0.88, -0.17]);
+    for m in &go[50..] {
+        // The reins out in front, the hands over its knees.
+        let reach = dot(sub(hand(m), hips(m)), ahead(m));
+        assert!(reach > 0.3 && reach < 0.6, "{reach}");
+    }
+    // Down off it onto its feet, by the front of it.
+    let off = &clip("in")[n];
+    let foot = m_point(&off[k("sol_baldir")], [-1.75, 0.0, -0.57]);
+    assert!(foot[1].abs() < 0.05 && hips(off)[1] > 0.8, "{foot:?}");
+    // Shot, it falls off and lies there as the cart goes on.
+    let fell = &clip("düş")[n];
+    assert!(
+        hips(fell)[1] < 0.3 && cart(fell)[0] > 2.0,
+        "{:?}",
+        hips(fell)
+    );
+    let src = |words: &str| {
+        let head: Vec<&str> = script
+            .lines()
+            .filter(|l| l.starts_with("figür") || l.starts_with("bağla"))
+            .collect();
+        format!("{}\n{words}", head.join("\n"))
+    };
+    let glb = |words: &str| animate(scene, &src(words), &Options::default());
+    assert_eq!(
+        glb("koşum araba -> at_govde\ngovde: bin araba, içinde\nat_govde: yürü (3,0,0), 0..3")
+            .unwrap()
+            .glb,
+        glb("hitch araba -> at_govde\ngovde: get-on araba, inside\nat_govde: walk (3,0,0), 0..3")
+            .unwrap()
+            .glb
+    );
+    let wrong = glb("koşum araba\nat_govde: yürü (3,0,0), 0..3")
+        .err()
+        .unwrap();
+    assert!(wrong.contains("koşum"), "{wrong}");
+    let itself = glb("koşum araba -> araba\nat_govde: yürü (3,0,0), 0..3")
+        .err()
+        .unwrap();
+    assert!(itself.contains("itself"), "{itself}");
+}

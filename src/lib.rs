@@ -652,6 +652,9 @@ for Sculta (and older Forma) files, else the file's own. Every motion is relativ
                                in a second (turn_speed, left is +), on a circle of radius metres; it goes round and
                                round (clip_sol_loop). Feet do not slide
   bağla|attach <child> -> <parent>   bone chain: the child moves and turns with the parent
+  koşum|hitch <cart> -> <animal>   the cart's front stays behind the animal; it trails after it on its
+       wheels (parts called teker/wheel roll) and turns as a trailer; got into over either side, the
+       driver holding the reins
   kemik|bone <name> (head) (tail) [-> <parent bone>]   a bone; it turns about its head
   deri|skin <part>: <bone> <bone> ...  bend one-piece <part> with these bones (weights automatic)
   fps <n>                      keyframes per second when baking (default 30)

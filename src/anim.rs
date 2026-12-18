@@ -21,6 +21,7 @@ pub(crate) mod between;
 pub(crate) mod borrow;
 mod face;
 pub(crate) mod heading;
+mod hitch;
 mod hold;
 mod loose;
 mod rise;
@@ -457,6 +458,8 @@ pub struct Plan {
     butts: Vec<(usize, V3)>,
     /// Things figures have in their hands.
     holds: Vec<Hold>,
+    /// Carts drawn by animals.
+    hitches: Vec<hitch::Hitch>,
     /// Paddles plied from a seat (`kürek kurek 3`).
     paddles: Vec<hold::Paddle>,
     shots: Vec<hold::Shot>,
@@ -1093,6 +1096,7 @@ fn plan_all(glb: &Glb, script: &Script, zup: bool) -> Result<(Plan, Vec<String>)
         links: Vec::new(),
         info: json!({"loop": script.looped, "speed": 0.0}),
         holds: Vec::new(),
+        hitches: Vec::new(),
         paddles: Vec::new(),
         hits: Vec::new(),
         throws: Vec::new(),
@@ -1106,6 +1110,7 @@ fn plan_all(glb: &Glb, script: &Script, zup: bool) -> Result<(Plan, Vec<String>)
         stances: Vec::new(),
         loose: loose::Loose::default(),
     };
+    plan.add_hitches(glb, script)?;
     plan.add_rides(glb, script, zup, &mut warnings)?;
     plan.add_holds(glb, script, zup, &mut warnings)?;
     if script.duration.is_none() {
@@ -2846,6 +2851,9 @@ impl Plan {
             return self.linked(l, t);
         }
         if let Some(at) = self.spun(ni, t) {
+            return at;
+        }
+        if let Some(at) = self.hitched(ni, t) {
             return at;
         }
         if let Some(m) = self.held_at(ni, t) {

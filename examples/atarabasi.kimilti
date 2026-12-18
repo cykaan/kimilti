@@ -1,0 +1,71 @@
+zemin = box(30, 14, 0.1) | mat("zemin", color=(0.78, 0.78, 0.74)) | move(1, 0, -0.05)
+govde = box(0.26, 0.42, 0.66) | mat("yesil", color=(0.2, 0.55, 0.35)) | move(-1.75, 0.45, 1.2)
+kafa = sphere(0.18) | mat("ten", color=(0.85, 0.68, 0.55)) | move(-1.75, 0.45, 1.74)
+sol_uyluk = box(0.17, 0.17, 0.45) | mat("koyu", color=(0.2, 0.22, 0.26)) | move(-1.75, 0.57, 0.645)
+sag_uyluk = box(0.17, 0.17, 0.45) | mat("koyu", color=(0.2, 0.22, 0.26)) | move(-1.75, 0.33, 0.645)
+sol_baldir = box(0.15, 0.15, 0.42) | mat("gri", color=(0.6, 0.62, 0.66)) | move(-1.75, 0.57, 0.21)
+sag_baldir = box(0.15, 0.15, 0.42) | mat("gri", color=(0.6, 0.62, 0.66)) | move(-1.75, 0.33, 0.21)
+sol_kol = box(0.12, 0.12, 0.33) | mat("yesil", color=(0.2, 0.55, 0.35)) | move(-1.75, 0.73, 1.365)
+sag_kol = box(0.12, 0.12, 0.33) | mat("yesil", color=(0.2, 0.55, 0.35)) | move(-1.75, 0.17, 1.365)
+sol_on_kol = box(0.1, 0.1, 0.32) | mat("ten", color=(0.85, 0.68, 0.55)) | move(-1.75, 0.73, 1.04)
+sag_on_kol = box(0.1, 0.1, 0.32) | mat("ten", color=(0.85, 0.68, 0.55)) | move(-1.75, 0.17, 1.04)
+at_govde = box(1.6, 0.5, 0.6) | mat("at", color=(0.5, 0.3, 0.17)) | move(0, -0.62, 1.25)
+at_boyun = box(0.85, 0.24, 0.34) | add(box(0.8, 0.08, 0.12), at=(0, 0, 0.22)) | rotate(0, -52, 0) | mat("at", color=(0.5, 0.3, 0.17)) | move(0.98, -0.62, 1.72)
+at_kafa = box(0.6, 0.22, 0.24) | rotate(0, 28, 0) | add(box(0.06, 0.06, 0.14), at=(-0.2, 0.07, 0.24)) | add(box(0.06, 0.06, 0.14), at=(-0.2, -0.07, 0.24)) | mat("koyu", color=(0.22, 0.14, 0.1)) | move(1.42, -0.62, 2.02)
+at_kuyruk = box(0.14, 0.12, 0.8) | mat("koyu", color=(0.22, 0.14, 0.1)) | rotate(0, 12, 0) | move(-0.92, -0.62, 1.12)
+at_sol_on_ust = box(0.2, 0.16, 0.52) | mat("at", color=(0.5, 0.3, 0.17)) | move(0.62, -0.45, 0.78)
+at_sol_on_alt = box(0.13, 0.12, 0.52) | mat("koyu", color=(0.22, 0.14, 0.1)) | move(0.62, -0.45, 0.26)
+at_sol_arka_ust = box(0.2, 0.16, 0.52) | mat("at", color=(0.5, 0.3, 0.17)) | move(-0.62, -0.45, 0.78)
+at_sol_arka_alt = box(0.13, 0.12, 0.52) | mat("koyu", color=(0.22, 0.14, 0.1)) | move(-0.62, -0.45, 0.26)
+at_sag_on_ust = box(0.2, 0.16, 0.52) | mat("at", color=(0.5, 0.3, 0.17)) | move(0.62, -0.79, 0.78)
+at_sag_on_alt = box(0.13, 0.12, 0.52) | mat("koyu", color=(0.22, 0.14, 0.1)) | move(0.62, -0.79, 0.26)
+at_sag_arka_ust = box(0.2, 0.16, 0.52) | mat("at", color=(0.5, 0.3, 0.17)) | move(-0.62, -0.79, 0.78)
+at_sag_arka_alt = box(0.13, 0.12, 0.52) | mat("koyu", color=(0.22, 0.14, 0.1)) | move(-0.62, -0.79, 0.26)
+
+
+araba = box(1.6, 1.2, 0.08) | add(box(1.6, 0.06, 0.35), at=(0, 0.57, 0.2)) | add(box(1.6, 0.06, 0.35), at=(0, -0.57, 0.2)) | add(box(0.06, 1.2, 0.35), at=(-0.77, 0, 0.2)) | add(box(0.3, 1.0, 0.06), at=(0.55, 0, 0.32)) | add(box(1.2, 0.05, 0.05), at=(1.35, 0.3, 0.0)) | add(box(1.2, 0.05, 0.05), at=(1.35, -0.3, 0.0)) | mat("ahsap", color=(0.55, 0.38, 0.22)) | move(-2.2, -0.62, 0.75)
+tekerler = box(0.7, 0.06, 0.7) | add(box(0.7, 0.06, 0.7), at=(0, 1.36, 0)) | add(box(0.1, 0.1, 0.72), at=(0, -0.05, 0)) | add(box(0.1, 0.1, 0.72), at=(0, 1.41, 0)) | add(box(0.05, 1.3, 0.05), at=(0, 0.68, 0)) | mat("teker", color=(0.25, 0.18, 0.12)) | move(-2.3, -1.3, 0.35)
+govde2 = box(0.26, 0.42, 0.66) | mat("yesil", color=(0.25, 0.35, 0.65)) | move(-2.3, 0.45, 1.2)
+kafa2 = sphere(0.18) | mat("ten", color=(0.85, 0.68, 0.55)) | move(-2.3, 0.45, 1.74)
+sol_uyluk2 = box(0.17, 0.17, 0.45) | mat("koyu", color=(0.2, 0.22, 0.26)) | move(-2.3, 0.33, 0.645)
+sag_uyluk2 = box(0.17, 0.17, 0.45) | mat("koyu", color=(0.2, 0.22, 0.26)) | move(-2.3, 0.57, 0.645)
+sol_baldir2 = box(0.15, 0.15, 0.42) | mat("gri", color=(0.6, 0.62, 0.66)) | move(-2.3, 0.33, 0.21)
+sag_baldir2 = box(0.15, 0.15, 0.42) | mat("gri", color=(0.6, 0.62, 0.66)) | move(-2.3, 0.57, 0.21)
+sol_kol2 = box(0.12, 0.12, 0.33) | mat("yesil", color=(0.25, 0.35, 0.65)) | move(-2.3, 0.17, 1.365)
+sag_kol2 = box(0.12, 0.12, 0.33) | mat("yesil", color=(0.25, 0.35, 0.65)) | move(-2.3, 0.73, 1.365)
+sol_on_kol2 = box(0.1, 0.1, 0.32) | mat("ten", color=(0.85, 0.68, 0.55)) | move(-2.3, 0.17, 1.04)
+sag_on_kol2 = box(0.1, 0.1, 0.32) | mat("ten", color=(0.85, 0.68, 0.55)) | move(-2.3, 0.73, 1.04)
+camera("yandan", at=(2.8, -10.4, 3.8), target=(2.8, 0.6, 0.4), fov=64)
+camera("yakin", at=(-0.6, -5.2, 2.2), target=(-1.4, -0.6, 0.9), fov=50)
+camera("arkadan", at=(-7.0, -3.5, 3.4), target=(-1.0, -0.6, 0.8), fov=50)
+--- hareket ---
+# At arabası: at arabayı çeker, araba arkasından tekerlekleri dönerek gelir, dönemeçte döner.
+# koşum araba -> at_govde: arabanın önü atın arkasına bağlanır. Arabacı ön koltukta dizginleri tutar.
+figür govde: bacaklar=sol_uyluk sag_uyluk, dizler=sol_baldir sag_baldir, kollar=sol_kol sag_kol, dirsekler=sol_on_kol sag_on_kol, kafa=kafa
+figür govde2: bacaklar=sol_uyluk2 sag_uyluk2, dizler=sol_baldir2 sag_baldir2, kollar=sol_kol2 sag_kol2, dirsekler=sol_on_kol2 sag_on_kol2, kafa=kafa2
+figür at_govde: ön-bacaklar=at_sol_on_ust at_sag_on_ust, ön-dizler=at_sol_on_alt at_sag_on_alt, arka-bacaklar=at_sol_arka_ust at_sag_arka_ust, arka-dizler=at_sol_arka_alt at_sag_arka_alt, boyun=at_boyun, kafa=at_kafa, kuyruk=at_kuyruk
+bağla tekerler -> araba
+koşum araba -> at_govde
+
+klip bin_ve_sür
+govde2: bin araba, içinde, koltuk=arka-sol
+at_govde: bekle, 0..2.6
+govde: bin araba, 0..2.4
+at_govde: yürü yol (0,0,0) (4,0,0) (7,3,0), 2.6..10
+
+klip dörtnala
+govde: bin araba, içinde
+govde2: bin araba, içinde, koltuk=arka-sol
+at_govde: koş yol (0,0,0) (5,0,0) (8,3,0), 0..3.4
+
+klip in
+govde2: bin araba, içinde, koltuk=arka-sol
+at_govde: bekle, 0..5
+govde: bin araba, içinde
+govde: in araba, 1..3.4
+
+klip düş
+govde2: bin araba, içinde, koltuk=arka-sol
+govde: bin araba, içinde
+at_govde: tırıs (5,0,0), 0..3
+govde: öl, dışarı, 1..2.6
