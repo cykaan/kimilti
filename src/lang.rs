@@ -1074,6 +1074,7 @@ fn parse_motion(
                 }
                 _ if covers => Some(false),
                 "surukle" | "kurtar" if !beasts_only => Some(false),
+                "timar" | "yemle" | "yedek" if !beasts_only => Some(false),
                 "sar" | "kurek" if !beasts_only => Some(true),
                 "firlat" | "tirman" | "yanla" | "asili-yanla" if !beasts_only => Some(true),
                 "ok-at" | "bicakla" if !beasts_only => Some(false),
@@ -2589,7 +2590,10 @@ fn drag_along(motions: &mut Vec<Motion>, figures: &[Figure]) -> Result<(), Strin
         };
         let names = (called(figures, &m.node), called(figures, &other));
         let names = Some((names.0.to_string(), names.1.to_string(), 0.0));
-        if ACTIONS[a.action].names[1] == "sar-baska" {
+        // Turned to the animal it looks after (the halter is held walking beside it instead).
+        if ACTIONS[a.action].names[1] == "sar-baska"
+            || ["timar", "yemle"].contains(&ACTIONS[a.action].names[0])
+        {
             if let Kind::Act(a) = &mut motions[i].kind {
                 a.names = names;
             }

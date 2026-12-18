@@ -15,6 +15,7 @@ mod paddle;
 mod ride;
 mod strike;
 mod swing;
+mod tend;
 pub(super) use bow::{Cord, Shot};
 use meet::Meet;
 pub(super) use paddle::Paddle;
@@ -118,6 +119,7 @@ enum Doing {
     Shoot,
     Drag,
     Dress,
+    Tend,
 }
 
 fn doing(a: &Act) -> Option<Doing> {
@@ -136,6 +138,7 @@ fn doing(a: &Act) -> Option<Doing> {
         "el-sik" | "cak" | "kaldir" => Some(Doing::Meet),
         "surukle" | "kurtar" => Some(Doing::Drag),
         "sar" => Some(Doing::Dress),
+        "timar" | "yemle" | "yedek" if !a.beasts_only => Some(Doing::Tend),
         "ok-at" => Some(Doing::Shoot),
         _ if ACTIONS[a.action].hits.is_some() => Some(Doing::Strike),
         _ => None,
@@ -623,6 +626,11 @@ impl Plan {
             let body = find_node(&self.nodes, &m.node)?;
             if what == Doing::Drag || what == Doing::Dress {
                 self.add_care(glb, (m, a, what == Doing::Drag), script, zup, warnings)
+                    .map_err(|e| format!("line {}: {e}", m.line % crate::lang::BELT))?;
+                continue;
+            }
+            if what == Doing::Tend {
+                self.add_tend(glb, (m, a), script, zup, warnings)
                     .map_err(|e| format!("line {}: {e}", m.line % crate::lang::BELT))?;
                 continue;
             }

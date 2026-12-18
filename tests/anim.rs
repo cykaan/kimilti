@@ -1551,7 +1551,8 @@ fn every_move_is_smooth_stays_above_the_floor_and_comes_back() {
             && !a.covers
             && ![
                 "el-sik", "cak", "kaldir", "sendele", "ok-at", "bin", "binili", "attan-in", "tut",
-                "birak", "bicakla", "surukle", "suruklen", "kurtar", "kurtaril",
+                "birak", "bicakla", "surukle", "suruklen", "kurtar", "kurtaril", "timar", "yemle",
+                "yedek",
             ]
             .contains(&a.names[0])
     }) {
@@ -2407,7 +2408,8 @@ fn skeletons_play_the_moves() {
             && !a.covers
             && ![
                 "el-sik", "cak", "kaldir", "sendele", "ok-at", "bin", "binili", "attan-in", "tut",
-                "birak", "bicakla", "surukle", "suruklen", "kurtar", "kurtaril",
+                "birak", "bicakla", "surukle", "suruklen", "kurtar", "kurtaril", "timar", "yemle",
+                "yedek",
             ]
             .contains(&a.names[0])
     }) {
@@ -7453,4 +7455,82 @@ fn wolves_draw_a_sled_its_driver_standing_on_the_back() {
     );
     let wrong = animate(scene, &free, &Options::default()).err().unwrap();
     assert!(wrong.contains("ayakta"), "{wrong}");
+}
+
+#[test]
+fn it_grooms_feeds_and_leads_a_horse() {
+    let scene = include_bytes!("../examples/bakim.glb");
+    let script = include_str!("../examples/bakim.kimilti");
+    let script = script.split("--- hareket ---").nth(1).unwrap();
+    let n = 60;
+    let all = clips(scene, script, n);
+    let k = |p: &str| all[0].2.iter().position(|x| x == p).unwrap();
+    let clip = |name: &str| &all.iter().find(|c| c.0 == name).unwrap().3;
+    let at = |name: &str, long: f64, t: f64| &clip(name)[(t / long * n as f64).round() as usize];
+    let hand = |m: &[M4], s: &str, z: f64| m_point(&m[k(s)], [0.0, 0.88, z]);
+    let hands = |m: &[M4]| [hand(m, "sag_on_kol", 0.28), hand(m, "sol_on_kol", -0.28)];
+    let near = |m: &[M4], p: V3| {
+        hands(m)
+            .iter()
+            .map(|h| len(sub(*h, p)))
+            .fold(f64::MAX, f64::min)
+    };
+    // On the flank, stroke after stroke along it.
+    let flank: Vec<V3> = (0..=20)
+        .map(|i| {
+            let h = hands(at("timar", 6.0, 1.0 + 0.2 * f64::from(i)));
+            if h[0][2] > h[1][2] {
+                h[0]
+            } else {
+                h[1]
+            }
+        })
+        .collect();
+    let (lo, hi) = flank
+        .iter()
+        .fold((f64::MAX, f64::MIN), |(a, b), h| (a.min(h[0]), b.max(h[0])));
+    assert!(hi - lo > 0.35, "{lo} {hi}");
+    for h in &flank {
+        // The horse's side is 0.37 from the figure, at the height of its belly.
+        assert!(
+            (h[2] - 0.33).abs() < 0.06 && h[1] > 1.1 && h[1] < 1.5,
+            "{h:?}"
+        );
+    }
+    // A palm under its muzzle, which is at the front of its head and lower than its middle.
+    let head = |m: &[M4]| m_point(&m[k("at_kafa")], [1.42, 2.02, 0.62]);
+    let m = at("yemle", 5.0, 3.4);
+    let palm = hands(m)
+        .into_iter()
+        .min_by(|a, b| len(sub(*a, head(m))).total_cmp(&len(sub(*b, head(m)))))
+        .unwrap();
+    let d = sub(palm, head(m));
+    assert!(len(d) < 0.4 && d[1] < -0.1 && d[0] > 0.0, "{d:?}");
+    // By the halter all the way as the two walk on.
+    let mut was = f64::NAN;
+    for t in [2.0, 3.0, 4.0, 5.0] {
+        let m = at("yedek", 6.0, t);
+        let gap = near(m, head(m));
+        if !was.is_nan() {
+            assert!((gap - was).abs() < 0.03, "{t} {gap} {was}");
+        }
+        assert!(gap < 0.35, "{t} {gap}");
+        was = gap;
+    }
+    assert!(head(at("yedek", 6.0, 5.0))[0] - head(at("yedek", 6.0, 1.5))[0] > 2.9);
+    let src = |words: &str| {
+        let head: Vec<&str> = script.lines().filter(|l| l.starts_with("figür")).collect();
+        format!(
+            "{}\nklip a\nat_govde: bekle, 0..4\n{words}",
+            head.join("\n")
+        )
+    };
+    let glb = |words: &str| animate(scene, &src(words), &Options::default());
+    assert_eq!(
+        glb("govde: tımar at_govde, 0..2\ngovde: yemle at_govde, 2..3, devam\ngovde: yedek at_govde, 3..4, devam").unwrap().glb,
+        glb("govde: groom at_govde, 0..2\ngovde: feed at_govde, 2..3, then\ngovde: lead at_govde, 3..4, then").unwrap().glb
+    );
+    // It looks after an animal, not a thing or another person.
+    let wrong = glb("govde: tımar kafa, 0..2").err().unwrap();
+    assert!(wrong.contains("four-legged"), "{wrong}");
 }

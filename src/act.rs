@@ -3191,6 +3191,39 @@ pub const ACTIONS: &[Action] = &[
         ..STILL
     },
     Action {
+        // Brushes an animal's flank, stroke after stroke along it (`tımar at`).
+        names: &["timar", "groom", "fircala", "brush"],
+        seconds: 3.0,
+        held: Some((0.15, 0.85)),
+        keys: &[
+            (0.15, &[(LEAN, 8.0), (NOD, -6.0), (TURN, 4.0)]),
+            (0.5, &[(LEAN, 10.0), (TURN, -4.0)]),
+            (0.85, &[(LEAN, 8.0), (TURN, 4.0)]),
+            (1.0, &[]),
+        ],
+        ..STILL
+    },
+    Action {
+        // Holds out its hand under an animal's muzzle, to feed it from the palm (`yemle at`).
+        names: &["yemle", "feed", "yem-ver", "besle"],
+        seconds: 2.4,
+        held: Some((0.25, 0.75)),
+        keys: &[
+            (0.25, &[(LEAN, 12.0), (NOD, 14.0), (DROP, 0.04)]),
+            (0.75, &[(LEAN, 12.0), (NOD, 14.0), (DROP, 0.04)]),
+            (1.0, &[]),
+        ],
+        ..STILL
+    },
+    Action {
+        // Has an animal by its halter, beside its head, while it walks or stands (`yedek at`).
+        names: &["yedek", "lead", "yedekle", "yulardan-tut"],
+        seconds: 2.0,
+        held: Some((0.1, 0.9)),
+        keys: &[(0.1, &[(NOD, -4.0)]), (0.9, &[(NOD, -4.0)]), (1.0, &[])],
+        ..STILL
+    },
+    Action {
         // Down onto a seat behind it, or cross-legged onto the ground, and stays there.
         names: &["otur", "sit"],
         seconds: 1.3,

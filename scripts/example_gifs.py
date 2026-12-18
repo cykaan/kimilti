@@ -149,6 +149,10 @@ MANY = {
         ("su_altı", "su-altı (sudan bakış)", "alttan"),
         ("kenara_tutun", "kenara-tutun; çık", "kenarda"),
         ("kurtarma", "boğul; kurtar", "kurtar")]),
+    "bakim": (3, 266, 0, [
+        ("timar", "tımar at_govde", "yan"),
+        ("yemle", "yemle at_govde", "bas"),
+        ("yedek", "yedek at_govde", "uzak")]),
     "kizak": (3, 266, 0, [
         ("bin_ve_kos", "bin kizak, koltuk=ayakta", "yakin"),
         ("yolcu", "kurtlar çeker, önde yolcu", "uzak"),
