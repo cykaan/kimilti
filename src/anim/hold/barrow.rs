@@ -66,8 +66,12 @@ impl Plan {
         let name = a.object.as_deref().unwrap_or_default();
         let body = find_node(&self.nodes, &m.node)?;
         let object = find_node(&self.nodes, name)?;
-        if self.is_barrow(object) {
-            return Err(format!("'{name}' is taken by the handles once in a clip"));
+        if self
+            .barrows
+            .iter()
+            .any(|b| b.object == object && b.put.is_none())
+        {
+            return Err(format!("'{name}' is in hand already; bırak it first"));
         }
         if a.limbs.arms.len() < 2 {
             return Err("a barrow takes both arms; name them with kollar= (and dirsekler=)".into());
@@ -292,7 +296,13 @@ impl Plan {
             let b = &self.barrows[k];
             let n = (duration / b.step).ceil() as usize + 2;
             let mut gone = Vec::with_capacity(n);
-            let (mut far, mut last) = (0.0, None::<M4>);
+            // Taken up again: its wheels go on from where they stopped.
+            let before = self.barrows[..k]
+                .iter()
+                .rev()
+                .find(|o| o.object == b.object);
+            let far = before.and_then(|o| o.gone.last().copied()).unwrap_or(0.0);
+            let (mut far, mut last) = (far, None::<M4>);
             for i in 0..n {
                 let m = self.barrow_place(b, i as f64 * b.step).unwrap_or(b.from);
                 if let Some(p) = last {
@@ -335,7 +345,13 @@ impl Plan {
 
     /// A barrow's place, or one of its wheels rolled, as its parent sees it.
     pub(in crate::anim) fn barrow_at(&self, ni: usize, t: f64) -> Option<(V3, Q, V3)> {
-        for b in &self.barrows {
+        // The time it is in hand then, or else the one before (or the first).
+        let mut theirs = self
+            .barrows
+            .iter()
+            .filter(|b| b.wheels.iter().any(|w| w.0 == ni));
+        let first = theirs.clone().next();
+        if let Some(b) = theirs.rfind(|b| b.grab <= t).or(first) {
             if let Some((_, mid, axis, round)) = b.wheels.iter().find(|w| w.0 == ni) {
                 let x = (t / b.step).max(0.0);
                 let i = (x.floor() as usize).min(b.gone.len().saturating_sub(1));

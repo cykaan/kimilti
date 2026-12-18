@@ -7804,6 +7804,22 @@ fn a_barrow_rolls_ahead_and_two_carry_a_stretcher() {
             .unwrap()
             .glb
     };
+    // Set down, it is taken up again and goes on from there.
+    let twice = "govde: tut elarabasi, kollarından, 0..1.4\ngovde: yürü (1,0,0), 1.4..2.6, devam\n\
+                 govde: bırak elarabasi, 2.6..4, devam\ngovde: tut elarabasi, kollarından, 4..5.4, devam\n\
+                 govde: yürü (1,0,0), 5.4..6.6, devam\ngovde: bırak elarabasi, 6.6..8, devam";
+    let again = clips(scene, &src(twice), 81);
+    let k = |p: &str| again[0].2.iter().position(|x| x == p).unwrap();
+    let frames = &again[0].3;
+    let moved = |p: V3| {
+        let rest = m_inverse(&frames[0][k("tas")]).unwrap();
+        m_point(&m_mul(&frames[80][k("tas")], &rest), p)
+    };
+    let stone = moved([2.0, 0.62, 0.0]);
+    assert!(
+        (stone[0] - 4.0).abs() < 0.25 && (stone[1] - 0.62).abs() < 0.02,
+        "{stone:?}"
+    );
     assert_eq!(
         glb("govde: tut elarabasi, kollarından, 0..1.4\ngovde: bırak elarabasi, 2..3.4"),
         glb("govde: take elarabasi, by-handles, 0..1.4\ngovde: put-down elarabasi, 2..3.4")
