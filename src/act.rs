@@ -3070,6 +3070,127 @@ pub const ACTIONS: &[Action] = &[
         ..STILL
     },
     Action {
+        // From the driving seat: the reins flicked up and down on the animal's back, to go.
+        names: &["dizgin-salla", "shake-reins", "dizgin-sallamak", "hayda"],
+        seconds: 1.2,
+        keys: &[
+            (
+                0.15,
+                &[
+                    (LEAN, 8.0),
+                    (r(SWING), 38.0),
+                    (r(ELBOW), 72.0),
+                    (l(SWING), 38.0),
+                    (l(ELBOW), 72.0),
+                ],
+            ),
+            (
+                0.3,
+                &[
+                    (LEAN, 4.0),
+                    (NOD, -6.0),
+                    (r(SWING), 64.0),
+                    (r(ELBOW), 52.0),
+                    (l(SWING), 64.0),
+                    (l(ELBOW), 52.0),
+                ],
+            ),
+            (
+                0.45,
+                &[
+                    (LEAN, 12.0),
+                    (NOD, 4.0),
+                    (r(SWING), 34.0),
+                    (r(ELBOW), 64.0),
+                    (l(SWING), 34.0),
+                    (l(ELBOW), 64.0),
+                ],
+            ),
+            (
+                0.6,
+                &[
+                    (LEAN, 4.0),
+                    (NOD, -6.0),
+                    (r(SWING), 64.0),
+                    (r(ELBOW), 52.0),
+                    (l(SWING), 64.0),
+                    (l(ELBOW), 52.0),
+                ],
+            ),
+            (
+                0.75,
+                &[
+                    (LEAN, 12.0),
+                    (NOD, 4.0),
+                    (r(SWING), 34.0),
+                    (r(ELBOW), 64.0),
+                    (l(SWING), 34.0),
+                    (l(ELBOW), 64.0),
+                ],
+            ),
+            (
+                0.9,
+                &[
+                    (LEAN, 6.0),
+                    (NOD, 0.0),
+                    (r(SWING), 38.0),
+                    (r(ELBOW), 72.0),
+                    (l(SWING), 38.0),
+                    (l(ELBOW), 72.0),
+                ],
+            ),
+            (1.0, &[]),
+        ],
+        ..STILL
+    },
+    Action {
+        // From the driving seat: leans back and draws the reins in to its chest, to stop.
+        names: &["dizgin-cek", "pull-reins", "dizgin-cekmek", "hoo"],
+        seconds: 1.4,
+        held: Some((0.4, 0.7)),
+        keys: &[
+            (
+                0.15,
+                &[
+                    (LEAN, 6.0),
+                    (r(SWING), 38.0),
+                    (r(ELBOW), 72.0),
+                    (l(SWING), 38.0),
+                    (l(ELBOW), 72.0),
+                ],
+            ),
+            (
+                0.4,
+                &[
+                    (LEAN, -16.0),
+                    (NOD, 8.0),
+                    (r(SWING), 6.0),
+                    (r(SIDE), 12.0),
+                    (r(ELBOW), 118.0),
+                    (l(SWING), 6.0),
+                    (l(SIDE), 12.0),
+                    (l(ELBOW), 118.0),
+                ],
+            ),
+            (0.7, &[(LEAN, -18.0)]),
+            (
+                0.9,
+                &[
+                    (LEAN, 6.0),
+                    (NOD, 0.0),
+                    (r(SWING), 38.0),
+                    (r(SIDE), 0.0),
+                    (r(ELBOW), 72.0),
+                    (l(SWING), 38.0),
+                    (l(SIDE), 0.0),
+                    (l(ELBOW), 72.0),
+                ],
+            ),
+            (1.0, &[]),
+        ],
+        ..STILL
+    },
+    Action {
         // Down onto a seat behind it, or cross-legged onto the ground, and stays there.
         names: &["otur", "sit"],
         seconds: 1.3,

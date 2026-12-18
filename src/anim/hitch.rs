@@ -46,11 +46,14 @@ fn flat(v: V3) -> V3 {
 impl Plan {
     /// Works out where each hitched cart goes, before anyone gets into it.
     pub(super) fn add_hitches(&mut self, glb: &Glb, script: &Script) -> Result<(), String> {
-        for (line, cart, horse) in &script.hitches {
+        for (line, cart, animals) in &script.hitches {
             let at = |e: String| format!("line {line}: {e}");
             let cart = find_node(&self.nodes, cart).map_err(at)?;
-            let horse = find_node(&self.nodes, horse).map_err(at)?;
-            if cart == horse {
+            let bodies = animals
+                .iter()
+                .map(|a| find_node(&self.nodes, a).map_err(at))
+                .collect::<Result<Vec<_>, _>>()?;
+            if bodies.contains(&cart) {
                 return Err(at("a cart cannot be hitched to itself".into()));
             }
             let rest = rest_world(&self.nodes, cart);
@@ -62,15 +65,21 @@ impl Plan {
                 .ok_or_else(|| at(format!("'{}' has no shape", self.nodes[cart].name)))?;
             // Its axle under its middle, and the front of it: the end nearer the animal.
             let axle = flat(scale(add(lo, hi), 0.5));
-            let body = horse;
-            let middle = node_bounds(glb, &self.nodes, body).map_or([0.0; 3], |b| {
-                let up = self.nodes[body]
-                    .parent
-                    .map_or(M_ID, |p| rest_world(&self.nodes, p));
-                let (lo, hi) = box_through(&up, b);
-                scale(add(lo, hi), 0.5)
-            });
-            let animal = flat(middle);
+            // Between them all, when two or more draw it side by side.
+            let middle = |body: usize| {
+                node_bounds(glb, &self.nodes, body).map_or([0.0; 3], |b| {
+                    let up = self.nodes[body]
+                        .parent
+                        .map_or(M_ID, |p| rest_world(&self.nodes, p));
+                    let (lo, hi) = box_through(&up, b);
+                    scale(add(lo, hi), 0.5)
+                })
+            };
+            let share = 1.0 / bodies.len() as f64;
+            let animal = flat(scale(
+                bodies.iter().fold([0.0; 3], |s, &b| add(s, middle(b))),
+                share,
+            ));
             let toward = norm(sub(animal, axle));
             if len(sub(animal, axle)) < 1e-6 {
                 return Err(at(
@@ -89,17 +98,25 @@ impl Plan {
                 .fold(0.0, f64::max);
             let front = add(axle, scale(toward, reach));
             let long = reach;
-            // Where its front is held, as the animal's body sees it.
-            let held = m_mul(
-                &m_inverse(&rest_world(&self.nodes, body)).unwrap_or(M_ID),
-                &m_trs(front, QI, [1.0; 3]),
-            );
+            // Where its front is held, as each animal's body sees it.
+            let held: Vec<M4> = bodies
+                .iter()
+                .map(|&b| {
+                    m_mul(
+                        &m_inverse(&rest_world(&self.nodes, b)).unwrap_or(M_ID),
+                        &m_trs(front, QI, [1.0; 3]),
+                    )
+                })
+                .collect();
+            let body = bodies[0];
             let step = 1.0 / self.fps.max(1.0);
             let n = ((self.duration + 1.0) / step).ceil() as usize + 1;
             let mut places = Vec::with_capacity(n);
             let swept = |t: f64| {
-                let w = self.world_of(body, t);
-                (flat(m_point(&m_mul(&w, &held), [0.0; 3])), w)
+                let at = bodies.iter().zip(&held).fold([0.0; 3], |s, (&b, h)| {
+                    add(s, m_point(&m_mul(&self.world_of(b, t), h), [0.0; 3]))
+                });
+                (flat(scale(at, share)), self.world_of(body, t))
             };
             // At first it is turned as the animal is.
             let (h, w) = swept(0.0);

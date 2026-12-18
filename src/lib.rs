@@ -652,7 +652,8 @@ for Sculta (and older Forma) files, else the file's own. Every motion is relativ
                                in a second (turn_speed, left is +), on a circle of radius metres; it goes round and
                                round (clip_sol_loop). Feet do not slide
   bağla|attach <child> -> <parent>   bone chain: the child moves and turns with the parent
-  koşum|hitch <cart> -> <animal>   the cart's front stays behind the animal; it trails after it
+  koşum|hitch <cart> -> <animal> [<animal2> ...]   the cart's front stays behind the animal (between
+       them, for two or more side by side); it trails after it
        and turns as a trailer. Its wheels roll: parts named teker, tekerlek(ler), tekerler or
        wheel(s), maybe with a number or _ after. Got into over either side, the driver holding the reins
   kemik|bone <name> (head) (tail) [-> <parent bone>]   a bone; it turns about its head
@@ -771,6 +772,8 @@ game character (one word each; each has its own length, a..b or a length changes
        direksiyonu-kap|grab-wheel: from beside the driver, over to the wheel, steering till its next move
        içeri-çek|pull-in OTHER, koltuk|seat=SEAT: reaches out to OTHER by that seat's door, who gets in
        bin|get-on CAR2, atla|leap: from the seat it is in, across into CAR2 or onto a motorbike alongside
+       dizgin-salla|shake-reins   dizgin-çek|pull-reins (held for longer when given longer): from
+       the driving seat of a cart, to go and to stop
        a BOAT (named tekne, kayık|kayik, sandal, kano, bot, boat, canoe, maybe with a number or _ after):
        no doors, stepped into from a jetty; in BOAT steps
        back out. kürek|paddle [PADDLE] [times]: from the seat, the paddle (bağla PADDLE -> BOAT) in both

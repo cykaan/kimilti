@@ -7325,3 +7325,64 @@ fn a_horse_draws_a_cart_that_trails_and_turns_after_it() {
         .unwrap();
     assert!(itself.contains("itself"), "{itself}");
 }
+
+#[test]
+fn the_driver_shakes_the_reins_to_go_pulls_them_to_stop_and_two_horses_draw_together() {
+    let scene = include_bytes!("../examples/arabaci.glb");
+    let script = include_str!("../examples/arabaci.kimilti");
+    let script = script.split("--- hareket ---").nth(1).unwrap();
+    let n = 80;
+    let all = clips(scene, script, n);
+    let k = |p: &str| all[0].2.iter().position(|x| x == p).unwrap();
+    let clip = |name: &str| &all.iter().find(|c| c.0 == name).unwrap().3;
+    let at = |name: &str, long: f64, t: f64| &clip(name)[(t / long * n as f64).round() as usize];
+    let cart = |m: &[M4]| m_point(&m[k("araba")], [-2.2, 0.75, 0.62]);
+    let hand = |m: &[M4]| m_point(&m[k("sag_on_kol")], [-1.75, 0.88, -0.17]);
+    let head = |m: &[M4]| m_point(&m[k("kafa")], [-1.75, 1.74, -0.45]);
+    let hips = |m: &[M4]| m_point(&m[k("govde")], [-1.75, 0.87, -0.45]);
+    // The reins go up and down before the horses set off; the cart waits for them.
+    let ups: Vec<f64> = (0..=12)
+        .map(|i| hand(at("hayda", 4.0, 0.3 + 0.1 * f64::from(i)))[1])
+        .collect();
+    let (lo, hi) = ups
+        .iter()
+        .fold((f64::MAX, f64::MIN), |(a, b), &y| (a.min(y), b.max(y)));
+    assert!(hi - lo > 0.15, "{lo} {hi}");
+    let still = sub(cart(at("hayda", 4.0, 1.2)), cart(at("hayda", 4.0, 0.0)));
+    let gone = sub(cart(at("hayda", 4.0, 4.0)), cart(at("hayda", 4.0, 1.2)));
+    assert!(
+        len(still) < 0.01 && (gone[0] - 3.0).abs() < 0.05,
+        "{still:?} {gone:?}"
+    );
+    // Drawn in, it leans back; the cart comes to a stop.
+    let lean = |t: f64| head(at("dur", 4.0, t))[0] - hips(at("dur", 4.0, t))[0];
+    assert!(lean(2.3) < lean(1.2) - 0.15, "{} {}", lean(1.2), lean(2.3));
+    let stop = sub(cart(at("dur", 4.0, 4.0)), cart(at("dur", 4.0, 3.0)));
+    assert!(len(stop) < 0.01, "{stop:?}");
+    // Two horses: the cart's front between them, its middle as far behind as ever.
+    for t in [0.0, 1.5, 3.0, 4.5, 5.0] {
+        let m = at("iki_atla_dönemeç", 5.0, t);
+        let a = m_point(&m[k("at_govde")], [0.0, 1.25, 0.26]);
+        let b = m_point(&m[k("at2_govde")], [0.0, 1.25, 0.98]);
+        let mid = scale(add(a, b), 0.5);
+        let d = sub(mid, cart(m));
+        assert!((len([d[0], 0.0, d[2]]) - 2.2).abs() < 0.15, "{t} {d:?}");
+    }
+    let src = |words: &str| {
+        let head: Vec<&str> = script
+            .lines()
+            .filter(|l| l.starts_with("figür") || l.starts_with("bağla"))
+            .collect();
+        format!("{}\n{words}", head.join("\n"))
+    };
+    let glb = |words: &str| {
+        animate(scene, &src(words), &Options::default())
+            .unwrap()
+            .glb
+    };
+    let go = "\nat_govde: yürü (3,0,0), 1..4\nat2_govde: yürü (3,0,0), 1..4";
+    assert_eq!(
+        glb(&format!("koşum araba -> at_govde at2_govde\ngovde: bin araba, içinde\ngovde: dizgin-salla, 0..1\ngovde: dizgin-çek, 3..4.5{go}")),
+        glb(&format!("hitch araba -> at_govde, at2_govde\ngovde: get-on araba, inside\ngovde: shake-reins, 0..1\ngovde: pull-reins, 3..4.5{go}"))
+    );
+}
