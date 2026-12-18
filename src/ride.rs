@@ -68,6 +68,8 @@ pub struct Ride {
     pub grab: Option<f64>,
     /// It leaps from the wheel of the other one, its hands on it.
     pub from_wheel: bool,
+    /// Drives a cart: the reins in both hands, out in front over its knees.
+    pub reins: bool,
 }
 
 /// A steering wheel as one that sits at it sees it: its middle, the way up and the way to the
@@ -427,6 +429,11 @@ impl Ride {
                 let a = side * self.side * 1.15 + self.steer_at(u).to_radians();
                 let (c, s) = (w.round * a.cos(), w.round * a.sin());
                 std::array::from_fn(|k| w.middle[k] + c * w.up[k] + s * w.left[k])
+            }
+            Seat::Car { drives: false } if self.reins => {
+                // A little give, as the animal pulls.
+                let give = 0.02 * (u * 40.0).sin();
+                [0.48 + give, 0.3, side * 0.11]
             }
             // On its knees.
             Seat::Car { drives: false } => [0.36, 0.14, side * 0.13],

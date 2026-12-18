@@ -434,7 +434,7 @@ impl Plan {
                 let wrong = match kind {
                     // A car seat is got into from its own side.
                     // A boat is got into over either side.
-                    Seat::Car { .. } if boat(&self.nodes[horse].name) => false,
+                    Seat::Car { .. } if self.open(horse) => false,
                     Seat::Car { .. } => {
                         // Both where the car is at rest.
                         let middle = m_point(&back, self.world_place(horse, start));
@@ -467,14 +467,16 @@ impl Plan {
                 ([x, at[1] / leg, z.abs()], now, left)
             }
             // Out of a boat back onto where it got in from.
-            Phase::Down if boat(&self.nodes[horse].name) && before.is_some() => {
+            Phase::Down
+                if self.open(horse) && before.as_ref().is_some_and(|b| b.phase == Phase::Up) =>
+            {
                 let b = before.as_ref().expect("just looked");
                 (b.from, 0.0, b.side)
             }
             _ => {
                 let mut left = before.as_ref().map_or(1.0, |b| b.side);
                 let by = script.motions.iter().find(|o| o.line + PARTNER == m.line);
-                if matches!(kind, Seat::Car { .. }) && boat(&self.nodes[horse].name) {
+                if matches!(kind, Seat::Car { .. }) && self.open(horse) {
                     // Over the side, away from the one it got in by.
                     left = -before.as_ref().map_or(-1.0, |b| b.side);
                 } else if let Seat::Car { .. } = kind {
@@ -522,6 +524,7 @@ impl Plan {
             feet: [aside(near), aside(1 - near)],
             wheel: None,
             grab: None,
+            reins: chair == 0 && self.hitches.iter().any(|h| h.cart == horse),
             from_wheel: phase == Phase::Leap
                 && before.is_some_and(|b| b.seat == Seat::Car { drives: true }),
         };
@@ -814,10 +817,15 @@ impl Plan {
         } else {
             // A boat is rowed, not driven: every seat in it is a passenger's.
             Seat::Car {
-                drives: which == 0 && !boat(name),
+                drives: which == 0 && !boat(name) && !self.hitches.iter().any(|h| h.cart == car),
             }
         };
         Ok((front, saddle, half, y0, kind))
+    }
+
+    /// Has no doors: a boat, or a cart drawn by an animal. Got into over either side.
+    fn open(&self, car: usize) -> bool {
+        boat(&self.nodes[car].name) || self.hitches.iter().any(|h| h.cart == car)
     }
 
     /// The steering wheel of a car: told (`direksiyon=`), or a part of it called so.
@@ -932,7 +940,7 @@ pub(crate) fn boat(name: &str) -> bool {
 
 /// The name is one of these words, or one followed by a number or a mark (`tekne2`,
 /// `kayik_mavi`), so that `sandalye` is no `sandal`.
-fn named(name: &str, words: &[&str]) -> bool {
+pub(in crate::anim) fn named(name: &str, words: &[&str]) -> bool {
     let n = name.to_lowercase();
     words.iter().any(|w| {
         n.strip_prefix(w)

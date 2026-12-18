@@ -153,6 +153,8 @@ Measured on 14 December 2026, release build, one 2.3 GHz cloud CPU core:
   (`grab-wheel`) has the passenger lean over and steer; `içeri-çek govde, koltuk=arka-sol` (`pull-in`) reaches
   out to someone by the door, who gets in. `bin araba2, atla` (`get-on ..., leap`) jumps across from the seat it
   is in into another car or onto a motorbike alongside, even as both drive.
+- **Carts.** `koşum araba -> at` (`hitch`) harnesses a cart behind a horse: wherever the horse walks or gallops the
+  cart trails after it on rolling wheels and turns as a trailer does; the driver holds the reins.
 - **Boats.** A vehicle called `tekne`, `kayık`, `sandal`, `kano`, `bot`, `boat` or `canoe` has no doors:
   `bin tekne` steps over its side from the jetty and sits, `in tekne` steps back out. `kürek kurek 3` (`paddle kurek 3`) takes the paddle in both
   hands and dips it right and left. Shot, `öl, dışarı` falls overboard; `içeri-çek` pulls a swimmer aboard.
@@ -235,6 +237,8 @@ Measured on 14 December 2026, release build, one 2.3 GHz cloud CPU core:
 ![Dives in from the edge, swims freestyle and climbs out on the far side; treads water; breaststroke](examples/yuzme.gif)
 
 ![Swims under the water; holds the edge and climbs out; tows a drowning one on its back](examples/kurtarma.gif)
+
+![A horse draws a cart round a bend; gallops with two aboard; the driver gets down; shot, falls off](examples/atarabasi.gif)
 
 ![Gets into a boat from the jetty and paddles off; pulls a swimmer aboard; shot, falls overboard; gets out onto the jetty](examples/tekne.gif)
 
