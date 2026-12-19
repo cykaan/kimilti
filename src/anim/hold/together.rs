@@ -201,7 +201,12 @@ impl Plan {
             .iter()
             .map(|b| {
                 let ground = self.ground_frame(b.body, t, (b.hips, b.front));
-                m_point(&ground, [b.hips[0], b.high, b.hips[2]])
+                // Up a stair or a slope, its hands are as much higher as the ground it walks.
+                let rise = self.ground_rise(b.body, t);
+                add(
+                    m_point(&ground, [b.hips[0], b.high, b.hips[2]]),
+                    [0.0, rise, 0.0],
+                )
             })
             .collect();
         let (_, q0, s) = m_decompose(&g.from);
@@ -212,9 +217,14 @@ impl Plan {
         let q = match points.as_slice() {
             [a, b] => {
                 let d = sub(*b, *a);
-                let d = norm([d[0], 0.0, d[2]]);
-                let d = if dot(d, was) < 0.0 { scale(d, -1.0) } else { d };
-                q_mul(turn_to(was, d), q0)
+                let d = if dot([d[0], 0.0, d[2]], was) < 0.0 {
+                    scale(d, -1.0)
+                } else {
+                    d
+                };
+                let flat = norm([d[0], 0.0, d[2]]);
+                // Turned the way from one to the other, then tipped as one stands higher.
+                q_mul(turn_to(flat, norm(d)), q_mul(turn_to(was, flat), q0))
             }
             _ => q0,
         };
@@ -224,6 +234,25 @@ impl Plan {
         );
         let m = m_trs([0.0; 3], q, s);
         m_trs(sub(at, m_dir(&m, g.mid)), q, s)
+    }
+
+    /// How high the ground a figure walks on is at `t`, over where it stood at rest: the way it
+    /// has come, not its steps' bob or a crouch.
+    fn ground_rise(&self, body: usize, t: f64) -> f64 {
+        let Some((_, tr)) = self.tracks.iter().find(|(i, _)| *i == body) else {
+            return 0.0;
+        };
+        let Some((seg, u)) = crate::anim::active(&tr.moves, t) else {
+            return 0.0;
+        };
+        let on = match (&seg.kind, &seg.curve) {
+            (Kind::Walk(_), Some(c)) => c.at(seg.travel(u)).0[1],
+            _ => 0.0,
+        };
+        let home = self.nodes[body]
+            .parent
+            .map_or(M_ID, |p| rest_world(&self.nodes, p));
+        m_dir(&home, [0.0, seg.base[1] + on, 0.0])[1]
     }
 
     /// Where a thing two carry is at `t`, in the scene.
@@ -240,8 +269,14 @@ impl Plan {
         match g.put {
             Some((from, to)) if t >= from => {
                 let up = self.together_up(g, from);
-                // Down level again as high as it was.
-                let lift = m_point(&up, g.mid)[1] - m_point(&g.from, g.mid)[1];
+                // Down again as high over the ground they stand on as it was.
+                let under = g
+                    .bearers
+                    .iter()
+                    .map(|b| self.ground_rise(b.body, from))
+                    .sum::<f64>()
+                    / g.bearers.len() as f64;
+                let lift = m_point(&up, g.mid)[1] - m_point(&g.from, g.mid)[1] - under;
                 let low = m_mul(&m_trs([0.0, -lift, 0.0], QI, [1.0; 3]), &up);
                 Some(mix(&up, &low, smooth(t, from, to), g.mid))
             }

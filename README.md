@@ -165,6 +165,8 @@ Measured on 14 December 2026, release build, one 2.3 GHz cloud CPU core:
   and pushes it on its rolling wheel wherever the figure walks; `tut sedye, birlikte` (`together`), said by two,
   has them lift a stretcher between them and carry it level as they walk; round a corner the front one walks a
   path and the one behind goes in its steps with `takip govde` (`go-after`).
+- **Loads on stairs.** A bucket, a sack or a box goes up the stairs with the figure; a stretcher rises and
+  tips with the steps its two bearers stand on, and is set down on the steps under them.
 - **Looking after a horse.** `tımar at` (`groom`) brushes its flank stroke after stroke, `yemle at` (`feed`)
   holds a palm under its muzzle, `yedek at` (`lead`) has it by the halter as the two walk on together.
 - **Carts.** `koşum araba -> at` (`hitch`) harnesses a cart behind a horse: wherever the horse walks or gallops the
@@ -264,6 +266,8 @@ Measured on 14 December 2026, release build, one 2.3 GHz cloud CPU core:
 ![Pushes a wheelbarrow with a stone in it, its wheel rolling](examples/elarabasi.gif)
 
 ![Turns round where it stands with a bucket; turns into each new way as it walks a square](examples/don.gif)
+
+![A bucket, a sack and a box carried up the stairs; a stretcher tipping as two carry it up](examples/merdiven_yuk.gif)
 
 ![Two lift a stretcher between them, carry it and set it down](examples/sedye.gif)
 

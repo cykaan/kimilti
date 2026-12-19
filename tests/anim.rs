@@ -7958,3 +7958,59 @@ fn the_one_behind_follows_the_front_one_round_a_corner() {
     assert!(run("govde: yürü (1,0,0), 0..2\ngovde2: takip govde, 1..3").is_err());
     assert!(run("govde: takip govde, 0..2").is_err());
 }
+
+#[test]
+fn loads_go_up_the_stairs_and_a_stretcher_tips_with_them() {
+    let scene = include_bytes!("../examples/merdiven_yuk.glb");
+    let script = include_str!("../examples/merdiven_yuk.kimilti");
+    let script = script.split("--- hareket ---").nth(1).unwrap();
+    let all = clips(scene, script, 265);
+    let k = |p: &str| all[0].2.iter().position(|x| x == p).unwrap();
+    let clip = |name: &str| &all.iter().find(|c| c.0 == name).unwrap().3;
+    // How high the stairs are under a point (they start at x = 2.6, 0.3 deep, 0.18 high).
+    let stair = |x: f64| {
+        if x < 2.6 {
+            0.0
+        } else {
+            (((x - 2.6) / 0.3).floor() + 1.0).min(6.0) * 0.18
+        }
+    };
+    let at = |frames: &[Vec<M4>], m: &[M4], part: &str, p: V3| {
+        let rest = m_inverse(&frames[0][k(part)]).unwrap();
+        m_point(&m_mul(&m[k(part)], &rest), p)
+    };
+    // The bucket and the box clear every step; the box is put down up on the landing.
+    for (name, thing, under) in [
+        ("kova", "kova", [0.35, 0.0, 0.3]),
+        ("kutu", "kutu", [0.7, 0.0, 0.25]),
+    ] {
+        let frames = clip(name);
+        for m in &frames[60..200] {
+            let p = at(frames, m, thing, under);
+            assert!(p[1] - stair(p[0]) > 0.1, "{name} {p:?}");
+        }
+    }
+    let boxed = clip("kutu");
+    let down = at(boxed, boxed.last().unwrap(), "kutu", [0.5, 0.0, 0.05]);
+    assert!((down[1] - 1.08).abs() < 0.01, "{down:?}");
+    // Up between the two, over the steps, the front end higher as they climb.
+    let frames = clip("sedye");
+    let mut tipped: f64 = 0.0;
+    for m in &frames[60..220] {
+        let front = at(frames, m, "sedye", [1.15, 0.25, -3.48]);
+        let back = at(frames, m, "sedye", [-1.15, 0.25, -3.48]);
+        assert!(
+            front[1] - stair(front[0]) > 0.5 && back[1] - stair(back[0]) > 0.5,
+            "{front:?} {back:?}"
+        );
+        tipped = tipped.max(front[1] - back[1]);
+    }
+    assert!(tipped > 0.5, "{tipped}");
+    // Set down just over the step under each end, not on the ground below.
+    let last = frames.last().unwrap();
+    for x in [1.15, -1.15] {
+        let end = at(frames, last, "sedye", [x, 0.25, -3.48]);
+        let over = end[1] - stair(end[0]);
+        assert!((0.15..0.45).contains(&over), "{end:?} {over}");
+    }
+}
