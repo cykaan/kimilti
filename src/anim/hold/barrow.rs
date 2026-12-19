@@ -436,7 +436,7 @@ impl Plan {
             };
             if let Some(name) = self.carried_with(body, m.start) {
                 warnings.push(format!(
-                    "line {}: two carrying '{name}' do not turn round on the spot; give the front one a bend (yürü yol ...) and the one behind takip",
+                    "line {}: two carrying '{name}' turn round only when both say the same dön at the same time; or give the front one a bend (yürü yol ...) and the one behind takip",
                     m.line % crate::lang::BELT
                 ));
             }

@@ -210,19 +210,21 @@ impl Plan {
 
     /// Up between its bearers' hands at `t`, level, its long way from one to the other.
     fn together_up(&self, g: &Together, t: f64) -> M4 {
-        let points: Vec<V3> = g
-            .bearers
-            .iter()
-            .map(|b| {
-                let ground = self.ground_frame(b.body, t, (b.hips, b.front));
-                // Up a stair or a slope, its hands are as much higher as the ground it walks.
-                let rise = self.ground_rise(b.body, t);
-                add(
-                    m_point(&ground, [b.hips[0], b.high, b.hips[2]]),
-                    [0.0, rise, 0.0],
-                )
-            })
-            .collect();
+        let hands = |t: f64| -> Vec<V3> {
+            g.bearers
+                .iter()
+                .map(|b| {
+                    let ground = self.ground_frame(b.body, t, (b.hips, b.front));
+                    // Up a stair or a slope, its hands are as much higher as the ground it walks.
+                    let rise = self.ground_rise(b.body, t);
+                    add(
+                        m_point(&ground, [b.hips[0], b.high, b.hips[2]]),
+                        [0.0, rise, 0.0],
+                    )
+                })
+                .collect()
+        };
+        let points = hands(t);
         let (_, q0, s) = m_decompose(&g.from);
         let mut e = [0.0; 3];
         e[g.long] = 1.0;
@@ -230,15 +232,24 @@ impl Plan {
         let was = norm([was[0], 0.0, was[2]]);
         let q = match points.as_slice() {
             [a, b] => {
-                let d = sub(*b, *a);
-                let d = if dot([d[0], 0.0, d[2]], was) < 0.0 {
-                    scale(d, -1.0)
-                } else {
-                    d
+                // Which end goes first is settled as they take it up, so it turns all the way
+                // round with them and never flips end for end as it goes past square.
+                let first = match hands(g.bearers.iter().map(|b| b.grab).fold(f64::MIN, f64::max))
+                    .as_slice()
+                {
+                    [p, r] if dot(sub(*r, *p), was) < 0.0 => -1.0,
+                    _ => 1.0,
                 };
+                let d = scale(sub(*b, *a), first);
                 let flat = norm([d[0], 0.0, d[2]]);
+                let yaw = dot(cross(was, flat), [0.0, 1.0, 0.0])
+                    .atan2(dot(was, flat))
+                    .to_degrees();
                 // Turned the way from one to the other, then tipped as one stands higher.
-                q_mul(turn_to(flat, norm(d)), q_mul(turn_to(was, flat), q0))
+                q_mul(
+                    turn_to(flat, norm(d)),
+                    q_mul(q_axis_angle([0.0, 1.0, 0.0], yaw), q0),
+                )
             }
             _ => q0,
         };
