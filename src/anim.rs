@@ -786,7 +786,7 @@ fn plan_all(glb: &Glb, script: &Script, zup: bool) -> Result<(Plan, Vec<String>)
     let script = faced.as_ref().unwrap_or(script);
     let armed = arm_guards(glb, &nodes, script)?;
     let script = armed.as_ref().unwrap_or(script);
-    let wheeled = turn_barrows(script, zup);
+    let wheeled = turn_barrows(glb, &nodes, script, zup)?;
     let script = wheeled.as_ref().unwrap_or(script);
     let led = follow_leaders(glb, &nodes, script, zup)?;
     let script = led.as_ref().unwrap_or(script);
@@ -1306,10 +1306,15 @@ const BARROW_BEND: f64 = 0.6;
 
 /// `dön` with a barrow in hand: a barrow does not turn on the spot, so the figure pushes it
 /// round a tight bend instead, the same way round and as far, in the same time.
-fn turn_barrows(script: &Script, zup: bool) -> Option<Script> {
+fn turn_barrows(
+    glb: &Glb,
+    nodes: &[Node],
+    script: &Script,
+    zup: bool,
+) -> Result<Option<Script>, String> {
     let spins = |m: &Motion| matches!(&m.kind, Kind::Walk(w) if w.spin != 0.0);
     if !script.motions.iter().any(spins) {
-        return None;
+        return Ok(None);
     }
     // Ground directions: across x and y with z up, across x and z with y up.
     let turn = |v: V3, deg: f64| {
@@ -1331,17 +1336,107 @@ fn turn_barrows(script: &Script, zup: bool) -> Option<Script> {
     let mut order: Vec<usize> = (0..out.motions.len()).collect();
     order.sort_by(|&a, &b| out.motions[a].start.total_cmp(&out.motions[b].start));
     let mut held: std::collections::HashMap<String, String> = Default::default();
+    // What each carries with another (`tut sedye, birlikte`), and the turns already laid out.
+    let mut shared: std::collections::HashMap<String, String> = Default::default();
+    let mut done: Vec<usize> = Vec::new();
     let mut facing: std::collections::HashMap<String, V3> = Default::default();
     let mut changed = false;
     for i in order {
+        if done.contains(&i) {
+            continue;
+        }
+        // Two turning round with a stretcher between them: the front one walks a bend wide
+        // enough for it, the one behind goes in its steps.
+        let pair = {
+            let m = &out.motions[i];
+            match (&m.kind, shared.get(&m.node)) {
+                (Kind::Walk(w), Some(thing)) if w.spin != 0.0 => out
+                    .motions
+                    .iter()
+                    .enumerate()
+                    .find(|(j, o)| {
+                        *j != i
+                            && o.node != m.node
+                            && shared.get(&o.node) == Some(thing)
+                            && (o.start - m.start).abs() < 1e-6
+                            && matches!(&o.kind, Kind::Walk(v) if v.spin == w.spin)
+                    })
+                    .map(|(j, _)| j),
+                _ => None,
+            }
+        };
+        if let Some(j) = pair {
+            let (a, b) = (out.motions[i].node.clone(), out.motions[j].node.clone());
+            let at = |n: &str| stood_at(glb, nodes, script, zup, n, out.motions[i].start);
+            let (pa, pb) = (at(&a)?, at(&b)?);
+            let was = facing.get(&a).copied().unwrap_or([1.0, 0.0, 0.0]);
+            let (front, back) = if dot(sub(pa, pb), was) >= 0.0 {
+                (i, j)
+            } else {
+                (j, i)
+            };
+            let Kind::Walk(w) = &out.motions[front].kind else {
+                continue;
+            };
+            let spin = w.spin;
+            let reach = 1.3;
+            let side = if spin > 0.0 { 90.0 } else { -90.0 };
+            let middle = scale(turn(was, side), reach);
+            let steps = ((spin.abs() / 22.5).ceil() as usize).max(4);
+            let apart = len(sub(pa, pb));
+            let mut points: Vec<V3> = (0..=steps)
+                .map(|k| {
+                    add(
+                        middle,
+                        turn(scale(middle, -1.0), spin * k as f64 / steps as f64),
+                    )
+                })
+                .collect();
+            // On past the bend as far as they stand apart, so the one behind comes round it too
+            // and the two end the other way about.
+            let out_of = *points.last().unwrap_or(&[0.0; 3]);
+            points.push(add(out_of, scale(turn(was, spin), apart)));
+            let lead = out.motions[front].node.clone();
+            if let Kind::Walk(w) = &mut out.motions[front].kind {
+                **w = Walk {
+                    path: Some(Path {
+                        points,
+                        closed: false,
+                        face: None,
+                    }),
+                    to: [0.0; 3],
+                    spin: 0.0,
+                    ..(**w).clone()
+                };
+            }
+            if let Kind::Walk(w) = &mut out.motions[back].kind {
+                **w = Walk {
+                    follow: Some(lead),
+                    spin: 0.0,
+                    ..(**w).clone()
+                };
+            }
+            for n in [a, b] {
+                facing.insert(n, turn(was, spin));
+            }
+            done.push(j);
+            changed = true;
+            continue;
+        }
         let m = &mut out.motions[i];
         let node = m.node.clone();
         match &mut m.kind {
             Kind::Act(a) if a.barrow => {
                 held.insert(node, a.object.clone().unwrap_or_default());
             }
+            Kind::Act(a) if a.together => {
+                shared.insert(node, a.object.clone().unwrap_or_default());
+            }
             Kind::Act(a) if a.verb == "birak" && a.object.as_ref() == held.get(&node) => {
                 held.remove(&node);
+            }
+            Kind::Act(a) if a.verb == "birak" && a.object.as_ref() == shared.get(&node) => {
+                shared.remove(&node);
             }
             Kind::Walk(w) => {
                 let was = *facing
@@ -1387,7 +1482,44 @@ fn turn_barrows(script: &Script, zup: bool) -> Option<Script> {
             _ => {}
         }
     }
-    changed.then_some(out)
+    Ok(changed.then_some(out))
+}
+
+/// Where a body stands across the ground at `t`, in script coordinates: where it stood at rest,
+/// and how far its walks before then have taken it.
+fn stood_at(
+    glb: &Glb,
+    nodes: &[Node],
+    script: &Script,
+    zup: bool,
+    name: &str,
+    t: f64,
+) -> Result<V3, String> {
+    let i = find_node(nodes, name)?;
+    let up = nodes[i].parent.map_or(M_ID, |p| rest_world(nodes, p));
+    let mid = node_bounds(glb, nodes, i).map_or(nodes[i].t, |(lo, hi)| scale(add(lo, hi), 0.5));
+    let p = m_point(&up, mid);
+    let mut at = if zup {
+        [p[0], -p[2], 0.0]
+    } else {
+        [p[0], 0.0, p[2]]
+    };
+    let mut off = [0.0; 3];
+    for m in script
+        .motions
+        .iter()
+        .filter(|m| m.node == name && m.start < t - 1e-9)
+    {
+        if let Kind::Walk(w) = &m.kind {
+            let gone = match &w.path {
+                Some(p) => sub(*p.points.last().unwrap_or(&[0.0; 3]), p.points[0]),
+                None => w.to,
+            };
+            off = if m.chain { add(off, gone) } else { gone };
+        }
+    }
+    at = add(at, off);
+    Ok(at)
 }
 
 /// `takip govde`: a walk in the steps of the leader's walk at the same time, from where this

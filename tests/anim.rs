@@ -8258,10 +8258,81 @@ fn what_is_carried_turns_round_with_the_one_turning() {
         out.report
             .warnings
             .iter()
-            .any(|w| w.contains("do not turn round")),
+            .any(|w| w.contains("turn round only when both")),
         "{:?}",
         out.report.warnings
     );
+}
+
+#[test]
+fn two_with_a_stretcher_turn_it_round_a_bend() {
+    let scene = include_bytes!("../examples/sedye.glb");
+    let script = include_str!("../examples/sedye.kimilti");
+    let script = script.split("--- hareket ---").nth(1).unwrap();
+    let all = clips(scene, script, 529);
+    let k = |p: &str| all[0].2.iter().position(|x| x == p).unwrap();
+    let frames = &all.iter().find(|c| c.0 == "geri_don").unwrap().3;
+    let at = |m: &[M4], part: &str, p: V3| {
+        let rest = m_inverse(&frames[0][k(part)]).unwrap();
+        m_point(&m_mul(&m[k(part)], &rest), p)
+    };
+    let across = |a: V3, b: V3| len([a[0] - b[0], 0.0, a[2] - b[2]]);
+    let long = |m: &[M4]| {
+        let d = sub(
+            at(m, "sedye", [1.15, 0.25, -0.28]),
+            at(m, "sedye", [-1.15, 0.25, -0.28]),
+        );
+        norm([d[0], 0.0, d[2]])
+    };
+    let mut was = long(&frames[90]);
+    for m in &frames[90..440] {
+        // Never closer than a stretcher allows, the hands on its poles, and it turns smoothly
+        // round: it does not flip end for end as it goes past square.
+        let apart = across(
+            at(m, "govde", [1.0, 1.2, 0.0]),
+            at(m, "govde2", [-1.0, 1.2, 0.0]),
+        );
+        assert!((1.75..2.05).contains(&apart), "{apart}");
+        let hand = at(m, "sag_on_kol2", [-1.0, 0.88, 0.28]);
+        let pole = at(m, "sedye", [-1.0, 0.25, 0.28]);
+        assert!(len(sub(hand, pole)) < 0.05, "{hand:?} {pole:?}");
+        let now = long(m);
+        assert!(dot(now, was) > 0.99, "{was:?} {now:?}");
+        was = now;
+    }
+    // The other way about at the end, the front one still in front, and round to the left.
+    let end = &frames[440];
+    assert!(long(end)[0] < -0.99, "{:?}", long(end));
+    let (front, back) = (
+        at(end, "govde", [1.0, 1.2, 0.0]),
+        at(end, "govde2", [-1.0, 1.2, 0.0]),
+    );
+    assert!(front[0] < back[0] - 1.7, "{front:?} {back:?}");
+    assert!(front[2] < -2.0, "{front:?}");
+    // In English too.
+    let head: Vec<&str> = script
+        .lines()
+        .filter(|l| l.starts_with("figür") || l.starts_with("bağla"))
+        .collect();
+    let run = |words: &str| {
+        animate(
+            scene,
+            &format!("{}\nklip a\n{words}", head.join("\n")),
+            &Options::default(),
+        )
+        .unwrap()
+    };
+    let turkish = run("govde: tut sedye, birlikte, 0..1.4\ngovde2: tut sedye, birlikte, 0..1.4\ngovde: dön 180, 1.4..4.4, devam\ngovde2: dön 180, 1.4..4.4, devam");
+    assert!(
+        turkish.report.warnings.is_empty(),
+        "{:?}",
+        turkish.report.warnings
+    );
+    let english = run("govde: hold sedye, together, 0..1.4\ngovde2: hold sedye, together, 0..1.4\ngovde: turn-round 180, 1.4..4.4, then\ngovde2: turn-round 180, 1.4..4.4, then");
+    assert_eq!(turkish.glb, english.glb);
+    // Not at the same time: still a warning.
+    let apart = run("govde: tut sedye, birlikte, 0..1.4\ngovde2: tut sedye, birlikte, 0..1.4\ngovde: dön 180, 1.4..4.4, devam\ngovde2: dön 180, 1.6..4.6, devam");
+    assert!(!apart.report.warnings.is_empty());
 }
 
 #[test]

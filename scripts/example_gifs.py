@@ -177,8 +177,8 @@ MANY = {
         ("geri_don", "dön 180: dar bir kavisle itip çevirir", "ust")]),
     "sedye": (3, 266, 0, [
         ("sedye", "tut sedye, birlikte (ikisi de)", "yan"),
-        ("sedye", "birlikte yürür, birlikte indirir", "capraz"),
-        ("kose", "öndeki yol yürür, arkadaki izler", "ust")]),
+        ("kose", "öndeki yol yürür, arkadaki izler", "ust"),
+        ("geri_don", "ikisi de dön 180: kavisle çevirir", "donus")]),
     "yuk": (3, 266, 0, [
         ("cuval_tasi", "tut cuval, omzunda", "yan"),
         ("su_dok", "tut kova, sapından; dök kova", "kovaci"),
