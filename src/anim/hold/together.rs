@@ -190,6 +190,20 @@ impl Plan {
         Ok(())
     }
 
+    /// What a figure carries with another at `t`, if anything.
+    pub(super) fn carried_with(&self, body: usize, t: f64) -> Option<&str> {
+        self.togethers
+            .iter()
+            .filter(|g| g.bearers.len() == 2)
+            .find(|g| {
+                let grab = g.bearers.iter().map(|b| b.grab).fold(f64::MIN, f64::max);
+                g.bearers.iter().any(|b| b.body == body)
+                    && grab < t + 1e-9
+                    && g.put.is_none_or(|(from, _)| from > t)
+            })
+            .map(|g| self.nodes[g.object].name.as_str())
+    }
+
     pub(super) fn is_together(&self, ni: usize) -> bool {
         self.togethers.iter().any(|g| g.object == ni)
     }

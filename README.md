@@ -268,6 +268,8 @@ Measured on 14 December 2026, release build, one 2.3 GHz cloud CPU core:
 
 ![Turns round where it stands with a bucket; turns into each new way as it walks a square](examples/don.gif)
 
+![Turns round with a bucket, a sack on the shoulder, a box in the arms](examples/donus_yuk.gif)
+
 ![A bucket, a sack and a box carried up the stairs; a stretcher tipping as two carry it up](examples/merdiven_yuk.gif)
 
 ![A wheelbarrow pushed up a slope and down again, its wheel on the ground](examples/yokus.gif)

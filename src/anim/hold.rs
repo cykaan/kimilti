@@ -715,6 +715,7 @@ impl Plan {
                 .map_err(|e| format!("line {}: {e}", m.line % crate::lang::BELT))?;
         }
         self.check_together(warnings);
+        self.check_turns(script, warnings);
         for m in &script.motions {
             if let Kind::Act(a) = &m.kind {
                 if ACTIONS[a.action].names[0] == "dok" && !a.beasts_only {

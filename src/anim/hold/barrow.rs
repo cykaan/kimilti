@@ -417,6 +417,42 @@ impl Plan {
     }
 }
 
+impl Plan {
+    /// Warns of turning round on the spot with a barrow or a stretcher in hand: either would
+    /// sweep round with the one turning, so they are turned by walking a bend instead.
+    pub(super) fn check_turns(&self, script: &Script, warnings: &mut Vec<String>) {
+        for m in &script.motions {
+            let Kind::Walk(w) = &m.kind else { continue };
+            if w.spin == 0.0 {
+                continue;
+            }
+            let Ok(body) = find_node(&self.nodes, &m.node) else {
+                continue;
+            };
+            let holds = |grab: f64, put: Option<(f64, f64)>| {
+                grab < m.start + 1e-9 && put.is_none_or(|(from, _)| from > m.start)
+            };
+            let barrow = self
+                .barrows
+                .iter()
+                .find(|b| b.body == body && holds(b.grab, b.put));
+            if let Some(b) = barrow {
+                warnings.push(format!(
+                    "line {}: a barrow does not turn round on the spot; walk it round a bend instead (yürü yol ...), or set it down first (bırak {})",
+                    m.line % crate::lang::BELT,
+                    self.nodes[b.object].name
+                ));
+            }
+            if let Some(name) = self.carried_with(body, m.start) {
+                warnings.push(format!(
+                    "line {}: two carrying '{name}' do not turn round on the spot; give the front one a bend (yürü yol ...) and the one behind takip",
+                    m.line % crate::lang::BELT
+                ));
+            }
+        }
+    }
+}
+
 impl Barrow {
     /// The wheel's point on the ground, as the barrow stood when it was taken.
     fn pivot_own(&self) -> V3 {
