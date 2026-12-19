@@ -8393,7 +8393,8 @@ fn one_hands_a_thing_over_and_the_other_takes_it_out_of_its_hands() {
             .glb
     );
     assert!(run("govde: tut kutu, 0..1.4\ngovde: ver kutu, 1.6..3.2").is_err());
-    assert!(run("govde: tut kutu, 0..1.4\\ngovde: ver kutu govde, 1.6..3.2").is_err());
+    let own = run("govde: tut kutu, 0..1.4\ngovde: ver kutu govde, 1.6..3.2");
+    assert!(own.is_err_and(|e| e.contains("to itself")));
     let far = run(
         "govde2: yürü (2,0,0), 0..1.4\ngovde: tut kutu, 0..1.4\ngovde: ver kutu govde2, 1.6..3.2",
     )
