@@ -7862,6 +7862,19 @@ fn turns_round_where_it_stands_and_into_a_new_way() {
         at(after)
     );
     assert!(most_turn(back) < 8.0, "{}", most_turn(back));
+    // It steps round: each foot comes up in turn, and the one it stands on stays put.
+    for (shin, side) in [("sol_baldir", -0.12), ("sag_baldir", 0.12)] {
+        let rest = m_inverse(&back[0][k(shin)]).unwrap();
+        let foot = |i: usize| m_point(&m_mul(&back[i][k(shin)], &rest), [0.0, 0.0, side]);
+        let high = (before..after).map(|i| foot(i)[1]).fold(0.0, f64::max);
+        assert!(high > 0.08, "{shin} {high}");
+        for i in before + 1..after - 1 {
+            let (a, b) = (foot(i), foot(i + 1));
+            if a[1] < 0.003 && b[1] < 0.003 {
+                assert!(len(sub(a, b)) < 0.012, "{shin} {i} {a:?} {b:?}");
+            }
+        }
+    }
     // Walking another way, it turns over its first steps; then a quarter round to its left.
     // Walking up to the turn and away from it, it goes at its own pace to the end.
     let step = |i: usize| len(sub(at(i + 12), at(i)));
