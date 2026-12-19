@@ -810,10 +810,9 @@ impl Plan {
                         .rev()
                         .find(|h| h.object == object && h.body == giver && h.end.is_some());
                     let e = h.and_then(|h| h.end.as_ref());
-                    Some(
-                        e.ok_or(format!("'{from}' has no '{name}' to hand over"))?
-                            .let_go,
-                    )
+                    let e = e.ok_or(format!("'{from}' has no '{name}' to hand over"))?;
+                    // Thrown: it has it as it comes to its hands.
+                    Some(e.let_go + e.flight.as_ref().map_or(0.0, |f| f.seconds))
                 }
                 _ => None,
             };
@@ -821,7 +820,7 @@ impl Plan {
                 // Before the beginning, so it is all in place.
                 [f64::NEG_INFINITY, f64::NEG_INFINITY, f64::NEG_INFINITY]
             } else if let Some(t) = given {
-                [start.min(t - 0.3), t, part(TAKE.1).max(t + 0.3)]
+                [start.min(t - 0.5), t, part(TAKE.1).max(t + 0.35)]
             } else {
                 [start, part(TAKE.0), part(TAKE.1)]
             };
@@ -857,6 +856,12 @@ impl Plan {
                 self.recast(m.line, &own);
             }
         }
+        let caught = match (&a.at, what) {
+            (Some(to), Doing::Throw) => {
+                Some(self.catch_at(k, to, part(THROWN), warnings, m.line)?)
+            }
+            _ => None,
+        };
         let onto = match a.onto.as_deref().filter(|_| what == Doing::Put) {
             Some(on) => {
                 let below = find_node(&self.nodes, on)?;
@@ -866,7 +871,7 @@ impl Plan {
                 let top = self.top_of(glb, below, part(PUT.0));
                 Some(top.ok_or(format!("'{on}' has no shape to put '{name}' on"))?)
             }
-            None => None,
+            None => caught,
         };
         let mut end = self.let_go(a, what, k, &size, (start, &part), (zup, onto));
         if let (Some(to), Doing::Put) = (&a.at, what) {
@@ -944,6 +949,49 @@ impl Plan {
             ));
         }
         Ok(around([half[0], high, half[2]], q, s, h.mid))
+    }
+
+    /// Where a thing thrown to another figure comes to its hands: in front of its chest, on the
+    /// side of the one throwing.
+    fn catch_at(
+        &self,
+        k: usize,
+        to: &str,
+        t: f64,
+        warnings: &mut Vec<String>,
+        line: usize,
+    ) -> Result<V3, String> {
+        let h = &self.holds[k];
+        let other = find_node(&self.nodes, to)?;
+        if other == h.body {
+            return Err("it cannot throw a thing to itself".into());
+        }
+        let stands = |i: usize| {
+            let at = m_point(&rest_world(&self.nodes, i), [0.0; 3]);
+            m_point(&self.swept(i, t), at)
+        };
+        let (a, b) = (stands(h.body), stands(other));
+        let home = self.nodes[h.body]
+            .parent
+            .map_or(M_ID, |p| rest_world(&self.nodes, p));
+        let leg = h.who.leg * len(m_dir(&home, [0.0, 1.0, 0.0]));
+        // Toward the one throwing; standing on the same spot, the way that one faces.
+        let way = match norm([a[0] - b[0], 0.0, a[2] - b[2]]) {
+            w if len(w) > 0.5 => w,
+            _ => m_dir(&self.swept(h.body, t), m_dir(&home, h.who.front)),
+        };
+        // A throw by hand, not a long one: about ten metres for a figure of a man's size.
+        let apart = len([a[0] - b[0], 0.0, a[2] - b[2]]);
+        if apart > 12.0 * leg {
+            warnings.push(format!(
+                "line {}: '{to}' is {apart:.2} away, too far to throw it to; have the two stand nearer",
+                line % crate::lang::BELT
+            ));
+        }
+        // As high as its own shoulder would be there, a little below.
+        let shoulder = m_point(&home, h.who.arms[h.hands[0].k].shoulder);
+        let high = shoulder[1] - 0.3 * leg;
+        Ok([b[0] + 0.4 * leg * way[0], high, b[2] + 0.4 * leg * way[2]])
     }
 
     /// The middle of the top of a thing at `t`, in the scene.
@@ -1478,7 +1526,14 @@ impl Plan {
             Some(to) => to_file(to, zup),
             None => q_rot(faces, scale(front, 4.0 * leg)),
         };
-        let to = place(add(feet, way));
+        // To another's hands, as it is let go; or ahead onto the ground.
+        let to = match onto {
+            Some(p) => {
+                let (_, q, s) = m_decompose(&from);
+                around(p, q, s, h.mid)
+            }
+            None => place(add(feet, way)),
+        };
         // Half way between flat and steep, as an arm throws.
         let pull = 9.81 * leg / 0.9;
         let (p, q) = (m_point(&from, size.mid), m_point(&to, size.mid));

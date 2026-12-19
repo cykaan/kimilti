@@ -1155,8 +1155,13 @@ fn parse_motion(
             let arrow = !beasts_only && crate::act::ACTIONS[action].names[0] == "ok-at";
             let knife = !beasts_only && crate::act::ACTIONS[action].names[0] == "bicakla";
             let gives = !beasts_only && crate::act::ACTIONS[action].names[0] == "ver";
+            let throws = !beasts_only && crate::act::ACTIONS[action].names[0] == "firlat";
             let (at, args) = match args {
-                [name] if (arrow || knife || gives) && !is_vec(name) => {
+                [name]
+                    if (arrow || knife || gives || throws)
+                        && !is_vec(name)
+                        && num(name).is_err() =>
+                {
                     (Some(name.trim_matches('"').to_string()), &args[1..])
                 }
                 _ if gives => return Err(format!("{verb} needs who takes it: {verb} kova govde2")),
@@ -2799,9 +2804,19 @@ fn bring_partners(
     for m in motions.iter() {
         let Kind::Act(a) = &m.kind else { continue };
         let name = crate::act::ACTIONS[a.action].names[0];
+        // Catching and taking out of a hand come of the other one's fırlat and ver.
+        let own = crate::act::ACTIONS[a.action].names[1];
+        if ["yakala", "tut-elden"].contains(&own) && !a.beasts_only && m.line < PARTNER {
+            return Err(format!(
+                "line {}: {own} is not written on its own; the other one writes fırlat THING {} or ver THING {}",
+                m.line % BELT,
+                m.node,
+                m.node
+            ));
+        }
         let other = match (&a.object, name) {
             (Some(o), "el-sik" | "cak" | "kaldir") if !a.beasts_only && m.line < PARTNER => o,
-            (Some(_), "ver") if !a.beasts_only && m.line < PARTNER => match &a.at {
+            (Some(_), "ver" | "firlat") if !a.beasts_only && m.line < PARTNER => match &a.at {
                 Some(o) => o,
                 None => continue,
             },
@@ -2851,12 +2866,21 @@ fn bring_partners(
             b.action = crate::act::find(up).expect("in the table");
             b.verb = up.into();
         }
+        if name == "firlat" {
+            // It catches it where it comes to: in both hands if it is big, else in one.
+            b.object = a.object.clone();
+            b.at = Some(m.node.clone());
+            b.action = crate::act::find("yakala").expect("in the table");
+            (b.verb, b.both, b.toss, b.belt, b.left) = ("tut".into(), None, None, false, false);
+        }
         let natural = crate::act::ACTIONS[a.action].lasts(1);
+        // Long enough to see it come and to have it.
+        let flies = if name == "firlat" { 1.2 } else { 0.0 };
         more.push(Motion {
             line: m.line + PARTNER,
             node: other.clone(),
             kind: Kind::Act(b),
-            end: Some(m.end.unwrap_or(m.start + natural)),
+            end: Some(m.end.unwrap_or(m.start + natural) + flies),
             chain: before.is_some(),
             ..m.clone()
         });
@@ -3240,7 +3264,10 @@ fn from_the_belt(motions: &mut Vec<Motion>) -> Result<(), String> {
             if part == "sapla" {
                 (b.object, b.both) = (b.at.take(), None);
             } else {
-                (b.at, b.answer, b.blow) = (None, None, (None, None));
+                (b.answer, b.blow) = (None, (None, None));
+                if part != "firlat" {
+                    b.at = None;
+                }
             }
             one.kind = Kind::Act(b);
             one.line = m.line + n * BELT;

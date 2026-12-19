@@ -4395,6 +4395,13 @@ pub const ACTIONS: &[Action] = &[
         ..STILL
     },
     Action {
+        // Catches what another throws to it (`fırlat top govde2`).
+        names: &["tut", "yakala"],
+        seconds: 1.0,
+        keys: &[(0.5, &[(LEAN, 6.0), (NOD, 8.0)]), (1.0, &[])],
+        ..STILL
+    },
+    Action {
         // And the other one takes it out of that hand.
         names: &["tut", "tut-elden"],
         seconds: 1.6,
