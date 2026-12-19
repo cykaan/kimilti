@@ -238,7 +238,12 @@ impl Plan {
 
     /// How high the ground a figure walks on is at `t`, over where it stood at rest: the way it
     /// has come, not its steps' bob or a crouch.
-    fn ground_rise(&self, body: usize, t: f64) -> f64 {
+    pub(super) fn ground_rise(&self, body: usize, t: f64) -> f64 {
+        self.ground_ahead(body, t, 0.0)
+    }
+
+    /// The same, `ahead` further on along the way it walks (as far as that way goes).
+    pub(super) fn ground_ahead(&self, body: usize, t: f64, ahead: f64) -> f64 {
         let Some((_, tr)) = self.tracks.iter().find(|(i, _)| *i == body) else {
             return 0.0;
         };
@@ -246,7 +251,10 @@ impl Plan {
             return 0.0;
         };
         let on = match (&seg.kind, &seg.curve) {
-            (Kind::Walk(_), Some(c)) => c.at(seg.travel(u)).0[1],
+            (Kind::Walk(_), Some(c)) => {
+                let total = c.total().max(1e-9);
+                c.at((seg.travel(u) + ahead / total).clamp(0.0, 1.0)).0[1]
+            }
             _ => 0.0,
         };
         let home = self.nodes[body]
