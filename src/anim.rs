@@ -2218,8 +2218,13 @@ fn beast_show(
         BeastDoing::Go(pace, w) => Doing::Going(Going::new(
             &build,
             *pace,
-            w.cycles,
+            // Round on the spot: a step for each eighth of a turn or so.
+            match w.spin {
+                0.0 => w.cycles,
+                spin => w.cycles.max((spin.abs() / 45.0).ceil() as u32),
+            },
             curve.map(|c| (c, pivot)),
+            w.spin,
         )),
         BeastDoing::Act(a) => Doing::Act {
             action: a.action,

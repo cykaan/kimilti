@@ -491,6 +491,10 @@ pub(crate) struct Going {
     strides: f64,
     /// `None`: in place, as on a treadmill.
     path: Option<(Arc<Curve>, V3)>,
+    /// In place but stepping on the spot, standing at the start and the end, as it turns round
+    /// (`dön`) rather than walking a treadmill: how far round it turns, in degrees.
+    spot: bool,
+    spin: f64,
     holds: Vec<Vec<Hold>>,
     /// Heights of shoulders and hips, `FINE` to a stride (one stride only when in place).
     fore: Vec<f64>,
@@ -542,18 +546,32 @@ impl Going {
 
     /// How fast it goes (0..1 of full speed) after `c` strides.
     fn speed(&self, c: f64) -> f64 {
-        match self.path {
-            Some(_) => c.min(self.strides - c).clamp(0.0, 1.0),
-            None => 1.0,
+        match self.ends() {
+            true => c.min(self.strides - c).clamp(0.0, 1.0),
+            false => 1.0,
         }
     }
 
-    pub fn new(b: &Build, pace: Pace, strides: u32, path: Option<(Arc<Curve>, V3)>) -> Going {
+    /// It starts and ends standing: on a way, or stepping on the spot.
+    fn ends(&self) -> bool {
+        self.path.is_some() || self.spot
+    }
+
+    pub fn new(
+        b: &Build,
+        pace: Pace,
+        strides: u32,
+        path: Option<(Arc<Curve>, V3)>,
+        spin: f64,
+    ) -> Going {
+        let spot = spin != 0.0;
         let g = pace.gait();
         let n = strides as f64;
         let mut go = Going {
             pace,
             strides: n,
+            spot: spot && path.is_none(),
+            spin: if path.is_none() { spin } else { 0.0 },
             path,
             holds: Vec::new(),
             fore: Vec::new(),
@@ -594,7 +612,7 @@ impl Going {
             };
             let mids = (-1..=strides as i64 + 1).map(|j| phase + j as f64);
             let steps = mids.map(|m| hold(m, m - g.half, m + g.half));
-            let list = if go.path.is_some() {
+            let list = if go.ends() {
                 let first = wait(phase);
                 let last = n - wait((1.0 - phase).fract());
                 let mut l = vec![hold(0.0, 0.0, first)];
@@ -620,15 +638,37 @@ impl Going {
         let holds = &self.holds[k];
         let i = holds.partition_point(|h| h.land <= c).max(1) - 1;
         // In place the ground runs back under the body.
-        let at = |h: &Hold, c: f64| match self.path {
-            Some(_) => h.at,
-            None => add(h.at, scale(b.front, (h.mid - c) * g.stride * b.leg)),
+        // Turning round on the spot, a planted foot stays where it is on the ground: as the body
+        // sees it, it goes round the other way.
+        let round = |c: f64| {
+            let x = (c / self.strides).clamp(0.0, 1.0);
+            self.spin * x * x * (3.0 - 2.0 * x)
+        };
+        let middle = scale(add(b.fore, b.hind), 0.5);
+        let at = |h: &Hold, c: f64| match self.ends() {
+            true if self.spot => {
+                let q = q_axis_angle(
+                    [0.0, 1.0, 0.0],
+                    round(h.mid.clamp(0.0, self.strides)) - round(c),
+                );
+                add(middle, q_rot(q, sub(h.at, middle)))
+            }
+            true => h.at,
+            false => add(h.at, scale(b.front, (h.mid - c) * g.stride * b.leg)),
         };
         let a = &holds[i];
         let p = match holds.get(i + 1).filter(|_| c > a.lift) {
             Some(n) => {
                 let v = (c - a.lift) / (n.land - a.lift);
-                swing(at(a, c), at(n, c), v, leg.length(), g.clear)
+                let (from, to) = (at(a, c), at(n, c));
+                let mut p = swing(from, to, v, leg.length(), g.clear);
+                if self.spot {
+                    // A short step round still lifts the foot as high as a long one.
+                    let far = len([to[0] - from[0], 0.0, to[2] - from[2]]);
+                    let short = 1.0 - (far / (0.3 * leg.length())).min(1.0);
+                    p[1] += leg.length() * g.clear * short * 4.0 * v * (1.0 - v);
+                }
+                p
             }
             None => at(a, c),
         };
@@ -645,7 +685,7 @@ impl Going {
     /// How far through its swing leg `k` is at `u`: 0 while it stands, 1 at the height of it.
     pub fn raised(&self, k: usize, u: f64) -> f64 {
         let c = u.clamp(0.0, 1.0) * self.strides;
-        let c = if self.path.is_some() { c } else { c.fract() };
+        let c = if self.ends() { c } else { c.fract() };
         let holds = &self.holds[k];
         let i = holds.partition_point(|h| h.land <= c).max(1) - 1;
         match holds.get(i + 1).filter(|_| c > holds[i].lift) {
@@ -660,7 +700,7 @@ impl Going {
     /// Heights of a pair of legs' joints over the way, and whether the legs are too short.
     fn heights(&self, b: &Build, pair: usize, g: &Gait) -> (Vec<f64>, bool) {
         let mut stretched = false;
-        let looped = self.path.is_none();
+        let looped = !self.ends();
         let total = if looped {
             FINE
         } else {
@@ -738,7 +778,7 @@ impl Going {
     fn pose(&self, b: &Build, u: f64) -> Pose {
         let g = self.pace.gait();
         let mut c = u.clamp(0.0, 1.0) * self.strides;
-        if self.path.is_none() {
+        if !self.ends() {
             // Every stride the same, and the last moment the same as the first.
             c = c.fract();
         }
