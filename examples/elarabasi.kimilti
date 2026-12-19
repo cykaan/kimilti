@@ -13,9 +13,11 @@ elarabasi = box(0.7, 0.5, 0.25) | add(box(0.9, 0.04, 0.04), at=(-0.55, 0.24, -0.
 teker = box(0.36, 0.06, 0.36) | add(box(0.1, 0.07, 0.1), at=(0.1, 0, 0.1)) | mat("teker", color=(0.15, 0.15, 0.15)) | move(2.45, 0, 0.18)
 tas = box(0.3, 0.3, 0.18) | mat("tas", color=(0.62, 0.6, 0.56)) | move(2.0, 0, 0.62)
 camera("yan", at=(2.8, -5.0, 1.6), target=(2.8, 0, 0.6), fov=50)
+camera("ust", at=(2.8, -1.6, 4.6), target=(2.6, 0.7, 0.4), fov=62)
 camera("onden", at=(6.2, -2.8, 1.9), target=(3, 0, 0.6), fov=45)
 --- hareket ---
 # El arabası: kollarından kaldırıp iter, tekerleği döner, içindeki taş da gider; sonra indirir.
+# dön 180 ile araba yerinde dönmez: figür onu dar bir kavisle itip geri çevirir.
 figür govde: bacaklar=sol_uyluk sag_uyluk, dizler=sol_baldir sag_baldir, kollar=sol_kol sag_kol, dirsekler=sol_on_kol sag_on_kol, kafa=kafa
 bağla teker -> elarabasi
 bağla tas -> elarabasi
@@ -24,3 +26,10 @@ klip el_arabasi
 govde: tut elarabasi, kollarından, 0..1.4
 govde: yürü (2.4,0,0), 1.4..4, devam
 govde: bırak elarabasi, 4..5.4, devam
+
+klip geri_don
+govde: tut elarabasi, kollarından, 0..1.4
+govde: yürü (1.6,0,0), 1.4..3.2, devam
+govde: dön 180, 3.2..5.2, devam
+govde: yürü (-1.2,0,0), 5.2..6.8, devam
+govde: bırak elarabasi, 6.8..8.2, devam

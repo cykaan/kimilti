@@ -286,7 +286,11 @@ impl Plan {
         let s = self.swept(body, t);
         let at = flat(m_point(&s, hips));
         let faces = norm(flat(m_dir(&s, front)));
-        let q = turn_to(front, faces);
+        // About the upright, whichever way round: right round, `turn_to` could tip it over.
+        let deg = dot(cross(front, faces), [0.0, 1.0, 0.0])
+            .atan2(dot(front, faces))
+            .to_degrees();
+        let q = q_axis_angle([0.0, 1.0, 0.0], deg);
         m_mul(
             &m_trs(at, q, [1.0; 3]),
             &m_trs(scale(flat(hips), -1.0), QI, [1.0; 3]),
@@ -418,8 +422,9 @@ impl Plan {
 }
 
 impl Plan {
-    /// Warns of turning round on the spot with a barrow or a stretcher in hand: either would
-    /// sweep round with the one turning, so they are turned by walking a bend instead.
+    /// Warns of turning round on the spot with a stretcher in hand: the two would twist their
+    /// arms round it, so they turn it by walking a bend instead. (A barrow is pushed round a
+    /// bend of its own; see `turn_barrows`.)
     pub(super) fn check_turns(&self, script: &Script, warnings: &mut Vec<String>) {
         for m in &script.motions {
             let Kind::Walk(w) = &m.kind else { continue };
@@ -429,20 +434,6 @@ impl Plan {
             let Ok(body) = find_node(&self.nodes, &m.node) else {
                 continue;
             };
-            let holds = |grab: f64, put: Option<(f64, f64)>| {
-                grab < m.start + 1e-9 && put.is_none_or(|(from, _)| from > m.start)
-            };
-            let barrow = self
-                .barrows
-                .iter()
-                .find(|b| b.body == body && holds(b.grab, b.put));
-            if let Some(b) = barrow {
-                warnings.push(format!(
-                    "line {}: a barrow does not turn round on the spot; walk it round a bend instead (yürü yol ...), or set it down first (bırak {})",
-                    m.line % crate::lang::BELT,
-                    self.nodes[b.object].name
-                ));
-            }
             if let Some(name) = self.carried_with(body, m.start) {
                 warnings.push(format!(
                     "line {}: two carrying '{name}' do not turn round on the spot; give the front one a bend (yürü yol ...) and the one behind takip",

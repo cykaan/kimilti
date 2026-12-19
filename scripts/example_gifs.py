@@ -174,7 +174,7 @@ MANY = {
         ("kose", "yön değiştirince adımlarla döner", "ust")]),
     "elarabasi": (2, 340, 0, [
         ("el_arabasi", "tut elarabasi, kollarından", "yan"),
-        ("el_arabasi", "tekerlek döner, taş içinde gider", "onden")]),
+        ("geri_don", "dön 180: dar bir kavisle itip çevirir", "ust")]),
     "sedye": (3, 266, 0, [
         ("sedye", "tut sedye, birlikte (ikisi de)", "yan"),
         ("sedye", "birlikte yürür, birlikte indirir", "capraz"),
