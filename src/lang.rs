@@ -547,6 +547,9 @@ pub struct Walk {
     pub spin: f64,
     /// `takip govde`: goes in the steps of that figure's walk, a little behind it.
     pub follow: Option<String>,
+    /// Where the two feet stand at rest (file coordinates, as the body's parent sees them), for
+    /// turning round on them in turn; filled in when the walk is laid out.
+    pub feet: Vec<V3>,
 }
 
 #[derive(Debug, Clone, PartialEq)]
@@ -1547,6 +1550,7 @@ impl Walk {
             cycles: 1,
             spin: 0.0,
             follow: None,
+            feet: Vec::new(),
         }
     }
 

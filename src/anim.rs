@@ -118,6 +118,11 @@ impl Seg {
             (Kind::Move(a, b), _) => lerp(*a, *b, self.ease.apply(1.0)),
             (Kind::Path(_) | Kind::Act(_) | Kind::Beast(_), Some(c)) => self.own_way(c.at(1.0).0),
             (Kind::Walk(w), Some(c)) => add(c.at(1.0).0, self.walk_shift(w, 1.0)),
+            // Turned round on its feet in turn, the middle of it has moved a little.
+            (Kind::Walk(w), None) if w.spin != 0.0 => add(
+                walk_offset(w, 1.0),
+                sub(m_point(&self.stepped_round(w, 1.0), self.pivot), self.pivot),
+            ),
             (Kind::Walk(w), None) => walk_offset(w, 1.0),
             _ => [0.0; 3],
         };
@@ -188,6 +193,43 @@ impl Seg {
         let x = x * x * (3.0 - 2.0 * x);
         let back = q_mul(r, [-to[0], -to[1], -to[2], to[3]]);
         q_mul(back, q_lerp(was, to, x))
+    }
+
+    /// `dön`: turned round as far as it has got at `u`, each bit of the turn about the foot it
+    /// stands on then, so that foot stays where it is (about the middle when its feet are not
+    /// known).
+    fn stepped_round(&self, w: &Walk, u: f64) -> M4 {
+        let round = |u: f64| w.spin * u * u * (3.0 - 2.0 * u);
+        let turn = |c: V3, deg: f64| {
+            about(
+                c,
+                &m_trs([0.0; 3], q_axis_angle([0.0, 1.0, 0.0], deg), [1.0; 3]),
+            )
+        };
+        // Where the feet are as the turn it came with has them.
+        let faced = |f: V3| match self.turn {
+            Some((q, p)) => add(p, q_rot(q, sub(f, p))),
+            None => f,
+        };
+        let [left, right] = match w.feet.as_slice() {
+            [a, b] => [faced(*a), faced(*b)],
+            _ => return turn(self.pivot, round(u)),
+        };
+        // The first leg comes up about each whole cycle, the other about each half: one stands
+        // while the other is up.
+        let n = f64::from(w.cycles.max(1));
+        let mut m = M_ID;
+        let (mut from, mut k) = (0.0, 0);
+        loop {
+            let to = ((k as f64 * 0.5 + 0.25) / n).min(1.0);
+            let stands = if k % 2 == 0 { right } else { left };
+            let end = to.min(u);
+            m = m_mul(&m, &turn(stands, round(end) - round(from)));
+            if to >= u || to >= 1.0 {
+                return m;
+            }
+            (from, k) = (to, k + 1);
+        }
     }
 
     /// How far a four-legged one turns round on the spot (`dön`), in degrees.
@@ -268,12 +310,9 @@ impl Seg {
                 ),
                 self.own_facing(u).map(|r| self.turned_from(r, t)),
             ),
-            (Kind::Walk(w), None) if w.spin != 0.0 => face(
-                m_trs(walk_offset(w, u), QI, [1.0; 3]),
-                Some(q_axis_angle(
-                    [0.0, 1.0, 0.0],
-                    w.spin * u * u * (3.0 - 2.0 * u),
-                )),
+            (Kind::Walk(w), None) if w.spin != 0.0 => m_mul(
+                &m_trs(walk_offset(w, u), QI, [1.0; 3]),
+                &self.stepped_round(w, u),
             ),
             (Kind::Walk(w), None) => m_trs(walk_offset(w, u), QI, [1.0; 3]),
             (Kind::Path(_), Some(c)) => face(m_trs(c.at(u).0, QI, [1.0; 3]), self.own_facing(u)),
@@ -2738,7 +2777,11 @@ fn expand_walk(
             m.start
         )));
     }
-    let cycles = (span / w.stride).round().clamp(1.0, 100_000.0);
+    let cycles = match w.spin {
+        // Round on the spot (`dön`): a step for each eighth of a turn, two to a cycle.
+        0.0 => (span / w.stride).round().clamp(1.0, 100_000.0),
+        spin => (spin.abs() / 90.0).ceil().max(1.0),
+    };
     let stride = span / cycles;
     let up = if zup {
         [0.0, 0.0, 1.0]
@@ -2783,7 +2826,17 @@ fn expand_walk(
     };
     let mut out = vec![Motion {
         kind: Kind::Walk(Box::new(Walk {
-            sink: scale(up, if w.run { bob } else { -bob }),
+            // Stepping on the spot it does not dip as a stride does.
+            sink: scale(
+                up,
+                if w.spin != 0.0 {
+                    0.0
+                } else if w.run {
+                    bob
+                } else {
+                    -bob
+                },
+            ),
             cycles: cycles as u32,
             ..w.clone()
         })),
@@ -2807,6 +2860,57 @@ fn expand_walk(
         on_hits: false,
         energy: false,
     };
+    if w.spin != 0.0 {
+        // The feet, to turn round on whichever one stands.
+        let feet: Vec<V3> = w
+            .knees
+            .iter()
+            .chain(&w.legs)
+            .take(2)
+            .filter_map(|n| {
+                let i = find_node(nodes, n).ok()?;
+                let (lo, hi) = node_bounds(glb, nodes, i)?;
+                let up = nodes[i].parent.map_or(M_ID, |p| rest_world(nodes, p));
+                let home = nodes[body].parent.map_or(M_ID, |p| rest_world(nodes, p));
+                let at = m_point(&up, scale(add(lo, hi), 0.5));
+                Some(m_point(&m_inverse(&home).unwrap_or(M_ID), at))
+            })
+            .collect();
+        if let Kind::Walk(walk) = &mut out[0].kind {
+            if feet.len() == 2 && !w.knees.is_empty() {
+                walk.feet = feet;
+            }
+        }
+        // Stepping round on the spot: each foot comes up in turn, thigh forward and knee bent,
+        // and down again where it was; the arms hang.
+        for (names, angle) in [(&w.legs, 30.0), (&w.knees, -60.0)] {
+            for (k, node) in names.iter().enumerate() {
+                out.push(Motion {
+                    line: m.line,
+                    node: node.clone(),
+                    kind: Kind::Bend(Bend {
+                        axis: side,
+                        angle,
+                        cycles: cycles as u32,
+                        phase: if k == 0 { 0.0 } else { 0.5 },
+                        elbow: false,
+                        round: false,
+                        hip: None,
+                    }),
+                    start: m.start,
+                    end: Some(end),
+                    ease: Ease::Linear,
+                    pivot: Pivot::Top,
+                    repeat: None,
+                    pingpong: false,
+                    chain: false,
+                    on_hits: false,
+                    energy: false,
+                });
+            }
+        }
+        return Ok(out);
+    }
     let arm = w.arm_angle.unwrap_or(w.angle);
     // Over uneven ground the legs reach for their footholds instead of just swinging.
     let reach = is_climb(w, zup)
