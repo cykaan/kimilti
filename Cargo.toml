@@ -1,10 +1,26 @@
 [package]
 name = "kimilti"
-version = "0.2.0"
+version = "1.0.0"
 edition = "2021"
 description = "kımıltı: tiny headless animation tool for AI agents: adds keyframe motion to .glb scenes (made for Sculta-TR) from a short text script"
 license = "MIT OR Apache-2.0"
 readme = "README.md"
+repository = "https://github.com/cykaan/kimilti"
+homepage = "https://github.com/cykaan/kimilti"
+documentation = "https://github.com/cykaan/kimilti/blob/main/docs/REHBER.md"
+keywords = ["animation", "gltf", "glb", "gamedev", "cli"]
+categories = ["command-line-utilities", "graphics", "game-development"]
+# The crate itself: the example scenes, GIFs and the code graph stay on GitHub.
+include = [
+    "src/**",
+    "Cargo.toml",
+    "Cargo.lock",
+    "README.md",
+    "LICENSE-MIT",
+    "LICENSE-APACHE",
+    "COPYRIGHT",
+    "TRADEMARKS.md",
+]
 
 [lib]
 name = "kimilti"
@@ -13,11 +29,6 @@ path = "src/lib.rs"
 [[bin]]
 name = "kimilti"
 path = "src/main.rs"
-
-# The old name, kept for one release; prints a rename notice.
-[[bin]]
-name = "kipir"
-path = "src/kipir_legacy.rs"
 
 [dependencies]
 serde_json = "1"

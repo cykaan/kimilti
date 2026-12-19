@@ -345,8 +345,8 @@ cargo install --git https://github.com/cykaan/kimilti
 ```
 
 `kimilti build` also needs the `sculta` program from [Sculta-TR](https://github.com/cykaan/sculta-tr)
-on your PATH (or `--sculta <path>`); `kimilti anim` needs nothing else. Formerly called *kipir*:
-the old command still works in this release, with a notice.
+on your PATH (or `--sculta <path>`); `kimilti anim` needs nothing else. Formerly called *kipir*;
+the old `kipir` command was removed in 1.0.
 
 ## Standing on
 
