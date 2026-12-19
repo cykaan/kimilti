@@ -8092,6 +8092,36 @@ fn a_four_legged_one_turns_round_where_it_stands_and_into_a_new_way() {
         at(after)
     );
     assert!(most_turn(round) < 8.0, "{}", most_turn(round));
+    // It steps round: a hoof comes up and goes down again, and while it is down it stays put,
+    // and the legs go on into the next walk without a jump.
+    let hoof = |i: usize| {
+        let rest = m_inverse(&round[0][k("at_sag_arka_alt")]).unwrap();
+        m_point(
+            &m_mul(&round[i][k("at_sag_arka_alt")], &rest),
+            [-0.6, 0.0, 0.85],
+        )
+    };
+    let high = (before..after).map(|i| hoof(i)[1]).fold(0.0, f64::max);
+    assert!(high > 0.08, "{high}");
+    for i in before..after {
+        let (a, b) = (hoof(i), hoof(i + 1));
+        if a[1] < 0.005 && b[1] < 0.005 {
+            assert!(len(sub(a, b)) < 0.01, "{i} {a:?} {b:?}");
+        }
+    }
+    for leg in [
+        "at_sag_arka_ust",
+        "at_sag_arka_alt",
+        "at_sol_on_ust",
+        "at_sol_on_alt",
+    ] {
+        for w in round[before - 12..after + 12].windows(2) {
+            let (a, b) = (w[0][k(leg)], w[1][k(leg)]);
+            let turn = |m: &M4| norm(m_dir(m, [0.0, -1.0, 0.0]));
+            let angle = dot(turn(&a), turn(&b)).clamp(-1.0, 1.0).acos().to_degrees();
+            assert!(angle < 12.0, "{leg} {angle}");
+        }
+    }
     // A quarter round to the right at the end: facing +y in the scene, -z here.
     assert!(
         ahead(round.last().unwrap())[2] < -0.99,

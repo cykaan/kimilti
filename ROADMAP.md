@@ -50,6 +50,7 @@
 - [x] Merdivende yük; sedye basamaklarla eğilir
 - [x] El arabası yokuşta: tekerlek yerde, araba eğimle eğilir
 - [x] Dört ayaklılar yerinde döner (`dön`) ve yön değiştirirken adımlarla döner
+- [x] Dört ayaklının `dön`'ü: basan ayak kaymaz, dönüş sonunda bacak sıçramaz
 - [x] At bakımı: `tımar`, `yemle`, `yedek` (yularından tutup yürütme)
 - [x] Kızak: kurtların çektiği kızak, arkada ayakta sürücü (`koltuk=ayakta`), giden kızaktan inme
 - [x] Arabacı: `dizgin-salla`, `dizgin-çek`; iki atlı araba (`koşum araba -> at_govde at2_govde`)
