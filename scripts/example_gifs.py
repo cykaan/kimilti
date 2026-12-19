@@ -160,9 +160,10 @@ MANY = {
     "elarabasi": (2, 340, 0, [
         ("el_arabasi", "tut elarabasi, kollarından", "yan"),
         ("el_arabasi", "tekerlek döner, taş içinde gider", "onden")]),
-    "sedye": (2, 340, 0, [
+    "sedye": (3, 266, 0, [
         ("sedye", "tut sedye, birlikte (ikisi de)", "yan"),
-        ("sedye", "birlikte yürür, birlikte indirir", "capraz")]),
+        ("sedye", "birlikte yürür, birlikte indirir", "capraz"),
+        ("kose", "öndeki yol yürür, arkadaki izler", "ust")]),
     "yuk": (3, 266, 0, [
         ("cuval_tasi", "tut cuval, omzunda", "yan"),
         ("su_dok", "tut kova, sapından; dök kova", "kovaci"),

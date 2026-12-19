@@ -163,7 +163,8 @@ Measured on 14 December 2026, release build, one 2.3 GHz cloud CPU core:
   that carries on (`devam`) another way turns into it over its first steps instead of all at once.
 - **Barrows and stretchers.** `tut elarabasi, kollarından` (`by-handles`) lifts a wheelbarrow by its handles
   and pushes it on its rolling wheel wherever the figure walks; `tut sedye, birlikte` (`together`), said by two,
-  has them lift a stretcher between them and carry it level as they walk.
+  has them lift a stretcher between them and carry it level as they walk; round a corner the front one walks a
+  path and the one behind goes in its steps with `takip govde` (`go-after`).
 - **Looking after a horse.** `tımar at` (`groom`) brushes its flank stroke after stroke, `yemle at` (`feed`)
   holds a palm under its muzzle, `yedek at` (`lead`) has it by the halter as the two walk on together.
 - **Carts.** `koşum araba -> at` (`hitch`) harnesses a cart behind a horse: wherever the horse walks or gallops the

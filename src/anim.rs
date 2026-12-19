@@ -715,6 +715,8 @@ fn plan_all(glb: &Glb, script: &Script, zup: bool) -> Result<(Plan, Vec<String>)
     let script = faced.as_ref().unwrap_or(script);
     let armed = arm_guards(glb, &nodes, script)?;
     let script = armed.as_ref().unwrap_or(script);
+    let led = follow_leaders(glb, &nodes, script, zup)?;
+    let script = led.as_ref().unwrap_or(script);
     let paced = pace_climbs(glb, &nodes, script, zup)?;
     let script = paced.as_ref().unwrap_or(script);
     let paced = pace_beasts(glb, &nodes, script, zup)?;
@@ -1221,6 +1223,126 @@ fn leg_length(glb: &Glb, nodes: &[Node], w: &Walk) -> f64 {
         .enumerate()
         .map(|(k, l)| height(l) + w.knees.get(k).map(|s| height(s)).unwrap_or(0.0))
         .fold(0.0, f64::max)
+}
+
+/// `takip govde`: a walk in the steps of the leader's walk at the same time, from where this
+/// figure stands behind it, as far as the leader goes.
+fn follow_leaders(
+    glb: &Glb,
+    nodes: &[Node],
+    script: &Script,
+    zup: bool,
+) -> Result<Option<Script>, String> {
+    let follows = |m: &Motion| matches!(&m.kind, Kind::Walk(w) if w.follow.is_some());
+    if !script.motions.iter().any(follows) {
+        return Ok(None);
+    }
+    let from_file = |v: V3| if zup { [v[0], -v[2], v[1]] } else { v };
+    // Where a body stands across the ground at rest, in script coordinates.
+    let stands = |name: &str| -> Result<V3, String> {
+        let i = find_node(nodes, name)?;
+        let up = nodes[i].parent.map_or(M_ID, |p| rest_world(nodes, p));
+        let mid = node_bounds(glb, nodes, i).map_or(nodes[i].t, |(lo, hi)| scale(add(lo, hi), 0.5));
+        let p = from_file(m_point(&up, mid));
+        Ok(if zup {
+            [p[0], p[1], 0.0]
+        } else {
+            [p[0], 0.0, p[2]]
+        })
+    };
+    // How far a walk takes it, and the whole of its way from its start.
+    let way = |w: &Walk| -> Vec<V3> {
+        match &w.path {
+            Some(p) => p.points.iter().map(|q| sub(*q, p.points[0])).collect(),
+            None => vec![[0.0; 3], w.to],
+        }
+    };
+    // Where a figure has got to by `t` through its walks before then.
+    let by = |node: &str, t: f64| {
+        let mut off = [0.0; 3];
+        for m in script
+            .motions
+            .iter()
+            .filter(|m| m.node == node && m.start < t - 1e-9)
+        {
+            if let Kind::Walk(w) = &m.kind {
+                if w.follow.is_none() {
+                    let gone = *way(w).last().unwrap_or(&[0.0; 3]);
+                    off = if m.chain { add(off, gone) } else { gone };
+                }
+            }
+        }
+        off
+    };
+    let mut out = script.clone();
+    for m in out.motions.iter_mut() {
+        let Kind::Walk(w) = &m.kind else { continue };
+        let Some(who) = w.follow.clone() else {
+            continue;
+        };
+        let at = |e: String| format!("line {}: {e}", m.line);
+        if who == m.node {
+            return Err(at("a figure cannot follow itself".into()));
+        }
+        let lead = script.motions.iter().filter(|o| o.node == who).find(|o| {
+            matches!(&o.kind, Kind::Walk(l) if l.follow.is_none() && goes(l))
+                && (o.start - m.start).abs() < 1e-6
+        });
+        let Some(lead) = lead else {
+            return Err(at(format!(
+                "'{who}' has no walk starting then to follow; give both the same time: {who}: yürü yol ..., 2..6 and {}: takip {who}, 2..6",
+                m.node
+            )));
+        };
+        let Kind::Walk(l) = &lead.kind else { continue };
+        let ahead = sub(
+            add(stands(&who).map_err(at)?, by(&who, m.start)),
+            add(stands(&m.node).map_err(at)?, by(&m.node, m.start)),
+        );
+        let ahead = if zup {
+            [ahead[0], ahead[1], 0.0]
+        } else {
+            [ahead[0], 0.0, ahead[2]]
+        };
+        let theirs = way(l);
+        let mut points = vec![[0.0; 3]];
+        points.extend(theirs.iter().map(|p| add(ahead, *p)));
+        // In the leader's steps, as far as the leader goes and no further.
+        let mut left: f64 = theirs.windows(2).map(|w| len(sub(w[1], w[0]))).sum();
+        let mut cut = vec![points[0]];
+        for w in points.windows(2) {
+            let d = len(sub(w[1], w[0]));
+            if d >= left {
+                if d > 1e-9 {
+                    cut.push(add(w[0], scale(sub(w[1], w[0]), left / d)));
+                }
+                break;
+            }
+            left -= d;
+            cut.push(w[1]);
+        }
+        let mine = (**w).clone();
+        let path = Path {
+            points: cut,
+            closed: false,
+            face: None,
+        };
+        m.kind = Kind::Walk(Box::new(Walk {
+            path: Some(path),
+            to: [0.0; 3],
+            follow: None,
+            run: l.run,
+            stride: l.stride,
+            stride_set: l.stride_set,
+            angle: l.angle,
+            knee_angle: l.knee_angle,
+            elbow_angle: l.elbow_angle,
+            arm_angle: l.arm_angle,
+            ..mine
+        }));
+        m.end = lead.end;
+    }
+    Ok(Some(out))
 }
 
 /// Whether a walk goes up or down anywhere (script coordinates).
