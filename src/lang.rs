@@ -1132,7 +1132,7 @@ fn parse_motion(
                     Some(true)
                 }
                 "firlat" | "tirman" | "yanla" | "asili-yanla" if !beasts_only => Some(true),
-                "ok-at" | "bicakla" if !beasts_only => Some(false),
+                "ok-at" | "bicakla" | "ver" if !beasts_only => Some(false),
                 _ if hits => Some(true),
                 _ => None,
             };
@@ -1154,10 +1154,12 @@ fn parse_motion(
             };
             let arrow = !beasts_only && crate::act::ACTIONS[action].names[0] == "ok-at";
             let knife = !beasts_only && crate::act::ACTIONS[action].names[0] == "bicakla";
+            let gives = !beasts_only && crate::act::ACTIONS[action].names[0] == "ver";
             let (at, args) = match args {
-                [name] if (arrow || knife) && !is_vec(name) => {
+                [name] if (arrow || knife || gives) && !is_vec(name) => {
                     (Some(name.trim_matches('"').to_string()), &args[1..])
                 }
+                _ if gives => return Err(format!("{verb} needs who takes it: {verb} kova govde2")),
                 _ => (None, args),
             };
             let hits = hits && !arrow;
@@ -2799,6 +2801,10 @@ fn bring_partners(
         let name = crate::act::ACTIONS[a.action].names[0];
         let other = match (&a.object, name) {
             (Some(o), "el-sik" | "cak" | "kaldir") if !a.beasts_only && m.line < PARTNER => o,
+            (Some(_), "ver") if !a.beasts_only && m.line < PARTNER => match &a.at {
+                Some(o) => o,
+                None => continue,
+            },
             _ => continue,
         };
         if motions.iter().any(|o| o.line == m.line + PARTNER) {
@@ -2812,6 +2818,25 @@ fn bring_partners(
             .max_by(|a, b| a.start.total_cmp(&b.start));
         let mut b = a.clone();
         (b.object, b.limbs, b.dir) = (None, Limbs::default(), None);
+        if name == "ver" {
+            // It takes the thing out of the other's hand, the way that one had taken it.
+            let took = motions
+                .iter()
+                .filter(|o| o.node == m.node && o.start < m.start)
+                .filter_map(|o| match &o.kind {
+                    Kind::Act(t) if t.verb == "tut" && t.object == a.object => Some((o.start, t)),
+                    _ => None,
+                })
+                .max_by(|x, y| x.0.total_cmp(&y.0))
+                .map(|(_, t)| t);
+            b.object = a.object.clone();
+            b.at = Some(m.node.clone());
+            b.action = crate::act::find("tut-elden").expect("in the table");
+            b.verb = "tut".into();
+            if let Some(t) = took {
+                (b.upright, b.hangs, b.both, b.grip) = (t.upright, t.hangs, t.both, t.grip);
+            }
+        }
         if let Some(Kind::Act(o)) = before.map(|o| &o.kind) {
             b.dir = o.dir;
         }

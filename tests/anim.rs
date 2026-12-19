@@ -1552,7 +1552,7 @@ fn every_move_is_smooth_stays_above_the_floor_and_comes_back() {
             && ![
                 "el-sik", "cak", "kaldir", "sendele", "ok-at", "bin", "binili", "attan-in", "tut",
                 "birak", "bicakla", "surukle", "suruklen", "kurtar", "kurtaril", "timar", "yemle",
-                "yedek",
+                "yedek", "ver",
             ]
             .contains(&a.names[0])
     }) {
@@ -2409,7 +2409,7 @@ fn skeletons_play_the_moves() {
             && ![
                 "el-sik", "cak", "kaldir", "sendele", "ok-at", "bin", "binili", "attan-in", "tut",
                 "birak", "bicakla", "surukle", "suruklen", "kurtar", "kurtaril", "timar", "yemle",
-                "yedek",
+                "yedek", "ver",
             ]
             .contains(&a.names[0])
     }) {
@@ -8333,6 +8333,76 @@ fn two_with_a_stretcher_turn_it_round_a_bend() {
     // Not at the same time: still a warning.
     let apart = run("govde: tut sedye, birlikte, 0..1.4\ngovde2: tut sedye, birlikte, 0..1.4\ngovde: dön 180, 1.4..4.4, devam\ngovde2: dön 180, 1.6..4.6, devam");
     assert!(!apart.report.warnings.is_empty());
+}
+
+#[test]
+fn one_hands_a_thing_over_and_the_other_takes_it_out_of_its_hands() {
+    let scene = include_bytes!("../examples/ver.glb");
+    let script = include_str!("../examples/ver.kimilti");
+    let script = script.split("--- hareket ---").nth(1).unwrap();
+    let all = clips(scene, script, 300);
+    let k = |p: &str| all[0].2.iter().position(|x| x == p).unwrap();
+    let frames = &all.iter().find(|c| c.0 == "kutu_ver").unwrap().3;
+    let at = |m: &[M4], part: &str, p: V3| {
+        let rest = m_inverse(&frames[0][k(part)]).unwrap();
+        m_point(&m_mul(&m[k(part)], &rest), p)
+    };
+    // Its middle and where each figure's hands are, as the scene was made (z up there).
+    let file = |p: V3| [p[0], p[2], -p[1]];
+    let box_at = |m: &[M4]| at(m, "kutu", file([-0.45, 0.0, 0.13]));
+    let hand = |m: &[M4], part: &str, x: f64, y: f64| at(m, part, file([x, y, 0.88]));
+    // Half way between the two as it changes hands, all four hands on it.
+    let over = &frames[144];
+    let b = box_at(over);
+    assert!((b[0] - 0.45).abs() < 0.05 && b[1] > 1.0, "{b:?}");
+    for (part, x, y) in [
+        ("sag_on_kol", 0.0, -0.28),
+        ("sol_on_kol", 0.0, 0.28),
+        ("sag_on_kol2", 0.9, -0.28),
+        ("sol_on_kol2", 0.9, 0.28),
+    ] {
+        let h = hand(over, part, x, y);
+        let gap = len([h[0] - b[0], h[1] - b[1], 0.0]);
+        assert!(gap < 0.15, "{part} {h:?} {b:?}");
+    }
+    // Then it goes with the other one, the giver's hands down again; no jump on the way.
+    let later = &frames[200];
+    let r = hand(later, "sag_on_kol2", 0.9, -0.28);
+    assert!(len(sub(r, box_at(later))) < 0.25, "{r:?}");
+    let g = hand(later, "sag_on_kol", 0.0, -0.28);
+    assert!(g[1] < 0.95, "{g:?}");
+    for w in frames[96..216].windows(2) {
+        let step = len(sub(box_at(&w[0]), box_at(&w[1])));
+        assert!(step < 0.05, "{step} {:?}", box_at(&w[1]));
+    }
+    // In English too; and none to take it, itself to take it, or too far apart: it says so.
+    let head: Vec<&str> = script.lines().filter(|l| l.starts_with("figür")).collect();
+    let run = |words: &str| {
+        animate(
+            scene,
+            &format!("{}\nklip a\n{words}", head.join("\n")),
+            &Options::default(),
+        )
+    };
+    assert_eq!(
+        run("govde: tut kutu, 0..1.4\ngovde: ver kutu govde2, 1.6..3.2")
+            .unwrap()
+            .glb,
+        run("govde: hold kutu, 0..1.4\ngovde: give kutu govde2, 1.6..3.2")
+            .unwrap()
+            .glb
+    );
+    assert!(run("govde: tut kutu, 0..1.4\ngovde: ver kutu, 1.6..3.2").is_err());
+    assert!(run("govde: tut kutu, 0..1.4\\ngovde: ver kutu govde, 1.6..3.2").is_err());
+    let far = run(
+        "govde2: yürü (2,0,0), 0..1.4\ngovde: tut kutu, 0..1.4\ngovde: ver kutu govde2, 1.6..3.2",
+    )
+    .unwrap();
+    assert!(
+        far.report.warnings.iter().any(|w| w.contains("too far")),
+        "{:?}",
+        far.report.warnings
+    );
 }
 
 #[test]

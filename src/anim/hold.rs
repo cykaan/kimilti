@@ -139,7 +139,7 @@ fn doing(a: &Act) -> Option<Doing> {
         .filter(|_| !ACTIONS[a.action].walls && !ACTIONS[a.action].covers)?;
     match ACTIONS[a.action].names[0] {
         "tut" => Some(Doing::Take),
-        "birak" => Some(Doing::Put),
+        "birak" | "ver" => Some(Doing::Put),
         "ac" => Some(Doing::Open),
         "kapat" => Some(Doing::Close),
         "firlat" => Some(Doing::Throw),
@@ -250,6 +250,10 @@ pub(super) fn bend(
     home: &M4,
     who: &mut Performer,
 ) -> Result<(), String> {
+    if a.at.is_some() {
+        // Handed over standing: it is where the hands are, not low down.
+        return Ok(());
+    }
     let (take, at) = match doing(a) {
         Some(Doing::Take) => (true, TAKE.0),
         Some(Doing::Put) => (false, PUT.0),
@@ -646,11 +650,13 @@ impl Plan {
                 }
             }
         }
-        // What is in hand from the beginning comes first.
+        // What is in hand from the beginning comes first; what is handed over, before it is
+        // taken.
         all.sort_by(|a, b| {
             a.0.start
                 .total_cmp(&b.0.start)
                 .then(b.1.held.cmp(&a.1.held))
+                .then((a.0.line >= PARTNER).cmp(&(b.0.line >= PARTNER)))
         });
         for (m, a, what) in all {
             let body = find_node(&self.nodes, &m.node)?;
@@ -794,9 +800,28 @@ impl Plan {
                 ));
             }
             let held = a.held || what != Doing::Take;
+            // Out of another's hand: it has it as that one lets go.
+            let given = match (&a.at, what) {
+                (Some(from), Doing::Take) => {
+                    let giver = find_node(&self.nodes, from)?;
+                    let h = self
+                        .holds
+                        .iter()
+                        .rev()
+                        .find(|h| h.object == object && h.body == giver && h.end.is_some());
+                    let e = h.and_then(|h| h.end.as_ref());
+                    Some(
+                        e.ok_or(format!("'{from}' has no '{name}' to hand over"))?
+                            .let_go,
+                    )
+                }
+                _ => None,
+            };
             let when = if held {
                 // Before the beginning, so it is all in place.
                 [f64::NEG_INFINITY, f64::NEG_INFINITY, f64::NEG_INFINITY]
+            } else if let Some(t) = given {
+                [start.min(t - 0.3), t, part(TAKE.1).max(t + 0.3)]
             } else {
                 [start, part(TAKE.0), part(TAKE.1)]
             };
@@ -844,6 +869,9 @@ impl Plan {
             None => None,
         };
         let mut end = self.let_go(a, what, k, &size, (start, &part), (zup, onto));
+        if let (Some(to), Doing::Put) = (&a.at, what) {
+            end.to = self.hand_over(k, to, &end, warnings, m.line)?;
+        }
         if a.belt && what == Doing::Put {
             let h = &self.holds[k];
             let home = self.nodes[body]
@@ -867,6 +895,55 @@ impl Plan {
             self.check_reach(name, warnings, m.line);
         }
         Ok(())
+    }
+
+    /// Where a thing is held out to another figure: half way between the two, as high as it is
+    /// carried and turned as it is.
+    fn hand_over(
+        &self,
+        k: usize,
+        to: &str,
+        end: &End,
+        warnings: &mut Vec<String>,
+        line: usize,
+    ) -> Result<M4, String> {
+        let h = &self.holds[k];
+        let other = find_node(&self.nodes, to)?;
+        if other == h.body {
+            return Err("it cannot hand a thing to itself".into());
+        }
+        let t = end.let_go;
+        let stands = |i: usize| {
+            let at = m_point(&rest_world(&self.nodes, i), [0.0; 3]);
+            m_point(&self.swept(i, t), at)
+        };
+        let (a, b) = (stands(h.body), stands(other));
+        let carried = self.held_by_hand(h.object, end.start).unwrap_or(end.to);
+        let (_, q, s) = m_decompose(&carried);
+        let half = lerp(a, b, 0.5);
+        let home = self.nodes[h.body]
+            .parent
+            .map_or(M_ID, |p| rest_world(&self.nodes, p));
+        let unit = len(m_dir(&home, [0.0, 1.0, 0.0]));
+        let leg = h.who.leg * unit;
+        // Held up as high as the arm reaches out that far, by the grip of the hand that has it.
+        let hand = &h.hands[0];
+        let arm = &h.who.arms[hand.k];
+        let joint = arm.elbow.unwrap_or(arm.hand);
+        let reach = 0.9 * unit * (len(sub(joint, arm.shoulder)) + len(sub(arm.hand, joint)));
+        let shoulder = m_point(&self.swept(h.body, t), m_point(&home, arm.shoulder));
+        let grip = if h.both { h.mid } else { hand.grip };
+        let lift = m_point(&carried, grip)[1] - m_point(&carried, h.mid)[1];
+        let out = len([half[0] - shoulder[0], 0.0, half[2] - shoulder[2]]).min(reach);
+        let high = shoulder[1] - (reach * reach - out * out).sqrt() - lift;
+        let apart = len([b[0] - a[0], 0.0, b[2] - a[2]]);
+        if apart > 1.6 * leg {
+            warnings.push(format!(
+                "line {}: '{to}' is {apart:.2} away, too far to hand it over; have the two stand about an arm's length apart, facing each other",
+                line % crate::lang::BELT
+            ));
+        }
+        Ok(around([half[0], high, half[2]], q, s, h.mid))
     }
 
     /// The middle of the top of a thing at `t`, in the scene.
@@ -1023,8 +1100,13 @@ impl Plan {
                 .map(|k| size.real[k] / across[k].abs())
                 .fold(f64::MAX, f64::min)
                 + 0.04 * leg;
+            // Out of another's hands: by the half of its sides nearer to itself, clear of theirs.
+            let near = match a.at {
+                Some(_) => scale(q_rot(back, front), -0.5 * size.along(turned, front)),
+                None => [0.0; 3],
+            };
             for (k, arm) in who.arms.iter().enumerate() {
-                let d = scale(across, out * arm.out);
+                let d = add(scale(across, out * arm.out), near);
                 let own: V3 = std::array::from_fn(|i| size.mid[i] + d[i] / s[i]);
                 grips.push((k, own));
             }
