@@ -1,0 +1,72 @@
+zemin = box(14, 10, 0.1) | mat("zemin", color=(0.78, 0.78, 0.74)) | move(3, 1.6, -0.05)
+govde = box(0.26, 0.42, 0.66) | mat("yesil", color=(0.2, 0.55, 0.35)) | move(0, 0, 1.2)
+kafa = sphere(0.18) | mat("ten", color=(0.85, 0.68, 0.55)) | move(0, 0, 1.74)
+sol_uyluk = box(0.17, 0.17, 0.45) | mat("koyu", color=(0.2, 0.22, 0.26)) | move(0, 0.12, 0.645)
+sag_uyluk = box(0.17, 0.17, 0.45) | mat("koyu", color=(0.2, 0.22, 0.26)) | move(0, -0.12, 0.645)
+sol_baldir = box(0.15, 0.15, 0.42) | mat("gri", color=(0.6, 0.62, 0.66)) | move(0, 0.12, 0.21)
+sag_baldir = box(0.15, 0.15, 0.42) | mat("gri", color=(0.6, 0.62, 0.66)) | move(0, -0.12, 0.21)
+sol_kol = box(0.12, 0.12, 0.33) | mat("yesil", color=(0.2, 0.55, 0.35)) | move(0, 0.28, 1.365)
+sag_kol = box(0.12, 0.12, 0.33) | mat("yesil", color=(0.2, 0.55, 0.35)) | move(0, -0.28, 1.365)
+sol_on_kol = box(0.1, 0.1, 0.32) | mat("ten", color=(0.85, 0.68, 0.55)) | move(0, 0.28, 1.04)
+sag_on_kol = box(0.1, 0.1, 0.32) | mat("ten", color=(0.85, 0.68, 0.55)) | move(0, -0.28, 1.04)
+govde2 = box(0.26, 0.42, 0.66) | mat("yesil", color=(0.2, 0.55, 0.35)) | move(1, 3.2, 1.2)
+kafa2 = sphere(0.18) | mat("ten", color=(0.85, 0.68, 0.55)) | move(1, 3.2, 1.74)
+sol_uyluk2 = box(0.17, 0.17, 0.45) | mat("koyu", color=(0.2, 0.22, 0.26)) | move(1, 3.32, 0.645)
+sag_uyluk2 = box(0.17, 0.17, 0.45) | mat("koyu", color=(0.2, 0.22, 0.26)) | move(1, 3.08, 0.645)
+sol_baldir2 = box(0.15, 0.15, 0.42) | mat("gri", color=(0.6, 0.62, 0.66)) | move(1, 3.32, 0.21)
+sag_baldir2 = box(0.15, 0.15, 0.42) | mat("gri", color=(0.6, 0.62, 0.66)) | move(1, 3.08, 0.21)
+sol_kol2 = box(0.12, 0.12, 0.33) | mat("yesil", color=(0.2, 0.55, 0.35)) | move(1, 3.48, 1.365)
+sag_kol2 = box(0.12, 0.12, 0.33) | mat("yesil", color=(0.2, 0.55, 0.35)) | move(1, 2.92, 1.365)
+sol_on_kol2 = box(0.1, 0.1, 0.32) | mat("ten", color=(0.85, 0.68, 0.55)) | move(1, 3.48, 1.04)
+sag_on_kol2 = box(0.1, 0.1, 0.32) | mat("ten", color=(0.85, 0.68, 0.55)) | move(1, 2.92, 1.04)
+govde3 = box(0.26, 0.42, 0.66) | mat("yesil", color=(0.2, 0.55, 0.35)) | move(-1, 3.2, 1.2)
+kafa3 = sphere(0.18) | mat("ten", color=(0.85, 0.68, 0.55)) | move(-1, 3.2, 1.74)
+sol_uyluk3 = box(0.17, 0.17, 0.45) | mat("koyu", color=(0.2, 0.22, 0.26)) | move(-1, 3.32, 0.645)
+sag_uyluk3 = box(0.17, 0.17, 0.45) | mat("koyu", color=(0.2, 0.22, 0.26)) | move(-1, 3.08, 0.645)
+sol_baldir3 = box(0.15, 0.15, 0.42) | mat("gri", color=(0.6, 0.62, 0.66)) | move(-1, 3.32, 0.21)
+sag_baldir3 = box(0.15, 0.15, 0.42) | mat("gri", color=(0.6, 0.62, 0.66)) | move(-1, 3.08, 0.21)
+sol_kol3 = box(0.12, 0.12, 0.33) | mat("yesil", color=(0.2, 0.55, 0.35)) | move(-1, 3.48, 1.365)
+sag_kol3 = box(0.12, 0.12, 0.33) | mat("yesil", color=(0.2, 0.55, 0.35)) | move(-1, 2.92, 1.365)
+sol_on_kol3 = box(0.1, 0.1, 0.32) | mat("ten", color=(0.85, 0.68, 0.55)) | move(-1, 3.48, 1.04)
+sag_on_kol3 = box(0.1, 0.1, 0.32) | mat("ten", color=(0.85, 0.68, 0.55)) | move(-1, 2.92, 1.04)
+basamak1 = box(4.40, 6, 0.18) | mat("b0", color=(0.45, 0.6, 0.75)) | move(4.80, 1.6, 0.09)
+basamak2 = box(4.10, 6, 0.18) | mat("b1", color=(0.55, 0.6, 0.75)) | move(4.95, 1.6, 0.27)
+basamak3 = box(3.80, 6, 0.18) | mat("b0", color=(0.45, 0.6, 0.75)) | move(5.10, 1.6, 0.45)
+basamak4 = box(3.50, 6, 0.18) | mat("b1", color=(0.55, 0.6, 0.75)) | move(5.25, 1.6, 0.63)
+basamak5 = box(3.20, 6, 0.18) | mat("b0", color=(0.45, 0.6, 0.75)) | move(5.40, 1.6, 0.81)
+basamak6 = box(2.90, 6, 0.18) | mat("b1", color=(0.55, 0.6, 0.75)) | move(5.55, 1.6, 0.99)
+kova = box(0.28, 0.28, 0.3) | add(box(0.02, 0.3, 0.02), at=(0, 0, 0.22)) | mat("kova", color=(0.5, 0.55, 0.6)) | move(0.35, -0.3, 0.15)
+cuval = box(0.62, 0.36, 0.26) | mat("cuval", color=(0.8, 0.7, 0.45)) | move(0.45, 0.45, 0.13)
+kutu = box(0.4, 0.4, 0.3) | mat("kutu", color=(0.7, 0.5, 0.3)) | move(0.5, -0.05, 0.15)
+sedye = box(2.3, 0.04, 0.04) | add(box(2.3, 0.04, 0.04), at=(0, -0.56, 0)) | add(box(1.6, 0.56, 0.02), at=(0, -0.28, 0)) | mat("sedye", color=(0.75, 0.3, 0.25)) | move(0, 3.48, 0.25)
+yuk = box(1.0, 0.4, 0.2) | mat("yuk", color=(0.4, 0.5, 0.7)) | move(0, 3.2, 0.37)
+camera("yan", at=(3.4, -6.0, 2.6), target=(3.4, 0, 1.0), fov=50)
+camera("ikili", at=(3.4, -3.0, 2.8), target=(3.4, 3.2, 1.0), fov=55)
+--- hareket ---
+# Merdivende yük: kova sapından, çuval omzunda, kutu iki elde merdiven çıkılır;
+# iki kişi sedyeyle çıkar, sedye basamaklarla eğilir. Öndeki yolu yürür, arkadaki takip eder.
+figür govde: bacaklar=sol_uyluk sag_uyluk, dizler=sol_baldir sag_baldir, kollar=sol_kol sag_kol, dirsekler=sol_on_kol sag_on_kol, kafa=kafa
+figür govde2: bacaklar=sol_uyluk2 sag_uyluk2, dizler=sol_baldir2 sag_baldir2, kollar=sol_kol2 sag_kol2, dirsekler=sol_on_kol2 sag_on_kol2, kafa=kafa2
+figür govde3: bacaklar=sol_uyluk3 sag_uyluk3, dizler=sol_baldir3 sag_baldir3, kollar=sol_kol3 sag_kol3, dirsekler=sol_on_kol3 sag_on_kol3, kafa=kafa3
+bağla yuk -> sedye
+
+klip kova
+govde: tut kova, sapından, 0..1.2
+govde: yürü yol (0,0,0) (2.6,0,0) (4.4,0,1.08) (5.6,0,1.08), 1.2..6.6, basamak=0.18, devam
+
+klip cuval
+govde: tut cuval, omzunda, 0..1.6
+govde: yürü yol (0,0,0) (2.6,0,0) (4.4,0,1.08) (5.6,0,1.08), 1.6..7, basamak=0.18, devam
+
+klip kutu
+govde: tut kutu, 0..1.4
+govde: yürü yol (0,0,0) (2.6,0,0) (4.4,0,1.08) (5.6,0,1.08), 1.4..6.8, basamak=0.18, devam
+govde: bırak kutu, 6.8..8.2, devam
+
+klip sedye
+govde2: tut sedye, birlikte, 0..1.4
+govde3: tut sedye, birlikte, 0..1.4
+govde2: yürü yol (0,0,0) (1.6,0,0) (3.4,0,1.08) (4.6,0,1.08), 1.4..7.4, basamak=0.18, devam
+govde3: takip govde2, 1.4..7.4, devam
+govde2: bırak sedye, 7.4..8.8, devam
+govde3: bırak sedye, 7.4..8.8, devam

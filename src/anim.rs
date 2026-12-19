@@ -2859,7 +2859,7 @@ fn cut_short(segs: &[Seg], t: f64) -> Option<(&Seg, f64, f64)> {
     Some((prev, prev.ease.apply(u), x * x * (3.0 - 2.0 * x)))
 }
 
-fn active(segs: &[Seg], t: f64) -> Option<(&Seg, f64)> {
+pub(in crate::anim) fn active(segs: &[Seg], t: f64) -> Option<(&Seg, f64)> {
     let first = segs.first()?;
     if t < first.start {
         return Some((first, 0.0));
