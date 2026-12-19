@@ -10,8 +10,8 @@ Forma ile yalnızca `.glb` dosyaları üzerinden konuşur, onun kodunu içermez.
 
 ![kımıltı ile hareketlendirilmiş bir sahne / a scene animated with kımıltı](../examples/kos_tur.gif)
 
-> Bu projenin eski adı **kipir**'di. Eski `kipir` komutu bu sürümde hâlâ çalışır (bir uyarıyla); bir sonraki sürümde kalkacak.
-> *Formerly called kipir. The old `kipir` command still works in this release, with a notice.*
+> Bu projenin eski adı **kipir**'di. Eski `kipir` komutu 1.0 sürümünde kaldırıldı; `kimilti` yazın.
+> *Formerly called kipir. The old `kipir` command was removed in 1.0; use `kimilti`.*
 
 **Kurulum / Install:** `cargo install --git https://github.com/cykaan/kimilti` · Katkıya açık /
 contributions welcome: [CONTRIBUTING.md](../CONTRIBUTING.md).
