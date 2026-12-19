@@ -179,6 +179,9 @@ MANY = {
         ("sedye", "tut sedye, birlikte (ikisi de)", "yan"),
         ("kose", "öndeki yol yürür, arkadaki izler", "ust"),
         ("geri_don", "ikisi de dön 180: kavisle çevirir", "donus")]),
+    "pas": (2, 340, 0, [
+        ("pas", "tekme top govde2: yerde yuvarlanır", "yan"),
+        ("pas", "öbürü ayağıyla durdurur, geri verir", "arka")]),
     "yakala": (2, 340, 0, [
         ("at_yakala", "fırlat top govde2: öbürü yakalar", "yan"),
         ("at_yakala", "yakalayan geri atar", "arka")]),

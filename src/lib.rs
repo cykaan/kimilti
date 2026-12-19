@@ -788,6 +788,7 @@ game character (one word each; each has its own length, a..b or a length changes
        takip|go-after LEADER: walks in the steps of LEADER's walk that starts at the same time, behind it
        ver|give THING OTHER: holds it out half way; OTHER takes it out of its hands (face each other)
        fırlat|throw THING OTHER: throws it to OTHER, who catches it in front of its chest
+       tekme|kick BALL OTHER: kicks it along the ground; it stops at OTHER's right foot, under it
        tımar|groom ANIMAL (brushes its flank)   yemle|feed ANIMAL (a palm under its muzzle)
        yedek|lead ANIMAL (by the halter, also as both walk): with a four-legged figure in the clip
        dizgin-salla|shake-reins   dizgin-çek|pull-reins (held for longer when given longer): from

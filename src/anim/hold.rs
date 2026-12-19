@@ -112,6 +112,8 @@ struct Flight {
     from: M4,
     /// Tumbles about this as it goes.
     axis: V3,
+    /// Rolls along the ground instead, slowing down: how big round it is.
+    roll: Option<f64>,
 }
 
 /// What a move with a thing in it does.
@@ -128,6 +130,7 @@ enum Doing {
     Drag,
     Dress,
     Tend,
+    Kick,
 }
 
 fn doing(a: &Act) -> Option<Doing> {
@@ -140,6 +143,7 @@ fn doing(a: &Act) -> Option<Doing> {
     match ACTIONS[a.action].names[0] {
         "tut" => Some(Doing::Take),
         "birak" | "ver" => Some(Doing::Put),
+        "pas" => Some(Doing::Kick),
         "ac" => Some(Doing::Open),
         "kapat" => Some(Doing::Close),
         "firlat" => Some(Doing::Throw),
@@ -496,6 +500,16 @@ impl Plan {
                 return Some(self.after(h, e, t));
             };
             let x = ((t - e.let_go) / f.seconds).clamp(0.0, 1.0);
+            if let Some(r) = f.roll {
+                // Fast off the foot, slower and slower till it stops.
+                let x = 1.0 - (1.0 - x) * (1.0 - x);
+                let m = mix(&f.from, &e.to, x, h.mid);
+                let (p, q) = (m_point(&f.from, h.mid), m_point(&e.to, h.mid));
+                let gone = len(sub(q, p)) * x / r.max(1e-6);
+                let (_, turned, s) = m_decompose(&m);
+                let q = q_mul(q_axis_angle(f.axis, gone.to_degrees()), turned);
+                return Some(around(m_point(&m, h.mid), q, s, h.mid));
+            }
             let mut m = mix(&f.from, &e.to, x, h.mid);
             m[13] += 0.5 * f.pull * f.seconds * f.seconds * x * (1.0 - x);
             let (_, q, s) = m_decompose(&m);
@@ -662,6 +676,11 @@ impl Plan {
             let body = find_node(&self.nodes, &m.node)?;
             if what == Doing::Drag || what == Doing::Dress {
                 self.add_care(glb, (m, a, what == Doing::Drag), script, zup, warnings)
+                    .map_err(|e| format!("line {}: {e}", m.line % crate::lang::BELT))?;
+                continue;
+            }
+            if what == Doing::Kick {
+                self.add_kick(glb, (m, a), script, zup, warnings)
                     .map_err(|e| format!("line {}: {e}", m.line % crate::lang::BELT))?;
                 continue;
             }
@@ -992,6 +1011,152 @@ impl Plan {
         let shoulder = m_point(&home, h.who.arms[h.hands[0].k].shoulder);
         let high = shoulder[1] - 0.3 * leg;
         Ok([b[0] + 0.4 * leg * way[0], high, b[2] + 0.4 * leg * way[2]])
+    }
+
+    /// A ball kicked along the ground to another figure: it rolls to stop at that one's foot just
+    /// as the foot comes onto it (`tekme top govde2`).
+    fn add_kick(
+        &mut self,
+        glb: &Glb,
+        (m, a): (&Motion, &Act),
+        script: &Script,
+        zup: bool,
+        warnings: &mut Vec<String>,
+    ) -> Result<(), String> {
+        let name = a.object.as_deref().unwrap_or_default();
+        let (object, size) = thing(glb, &self.nodes, a)?;
+        let body = find_node(&self.nodes, &m.node)?;
+        let to = a.at.as_deref().ok_or("no one to kick it to")?;
+        let other = find_node(&self.nodes, to)?;
+        if other == body {
+            return Err("it cannot kick a thing to itself".into());
+        }
+        // When each move of the two takes place, as their tracks have it.
+        let span = |line: usize| {
+            let mut all = self
+                .tracks
+                .iter()
+                .flat_map(|(_, tr)| tr.moves.iter().chain(&tr.over));
+            all.find(|s| s.line == line).map(|s| (s.start, s.end))
+        };
+        let (start, end) = span(m.line).unwrap_or((m.start, m.start + 0.8));
+        let (from_t, to_t) = span(m.line + PARTNER).unwrap_or((end, end + 1.2));
+        let hit = start + KICKED * (end - start);
+        let stop = from_t + STOPPED * (to_t - from_t);
+        if self.holds.iter().any(|h| {
+            h.object == object && h.grab <= hit && h.end.as_ref().is_none_or(|e| e.let_go > hit)
+        }) {
+            return Err(format!("'{name}' is in someone's hands; bırak it first"));
+        }
+        let from = self
+            .held_at(object, hit)
+            .unwrap_or_else(|| self.world_of(object, hit));
+        let who = performer(glb, &self.nodes, body, a, zup)?;
+        let home = self.nodes[body]
+            .parent
+            .map_or(M_ID, |p| rest_world(&self.nodes, p));
+        let unit = len(m_dir(&home, [0.0, 1.0, 0.0]));
+        let leg = who.leg * unit;
+        // Its right foot (the one that kicks and the one that stops it) at `t`, and which way the
+        // body faces then, in the scene.
+        let foot = |i: usize, who: &Performer, t: f64| {
+            let home = self.nodes[i]
+                .parent
+                .map_or(M_ID, |p| rest_world(&self.nodes, p));
+            let leg = who
+                .legs
+                .get(1)
+                .or(who.legs.first())
+                .map_or(who.hips, |l| l.foot);
+            let now = self.swept(i, t);
+            let front = m_dir(&now, m_dir(&home, who.front));
+            (
+                m_point(&now, m_point(&home, leg)),
+                norm([front[0], 0.0, front[2]]),
+            )
+        };
+        let ball = m_point(&from, size.mid);
+        let (feet, _) = foot(body, &who, hit);
+        if len([ball[0] - feet[0], 0.0, ball[2] - feet[2]]) > 0.8 * leg {
+            warnings.push(format!(
+                "line {}: '{name}' is out of reach of its foot; have the figure stand right behind it",
+                m.line % crate::lang::BELT
+            ));
+        }
+        // Just in front of the other one's right foot, where the foot comes down onto it.
+        let stops = script
+            .motions
+            .iter()
+            .find(|o| o.line == m.line + PARTNER)
+            .and_then(|o| match &o.kind {
+                Kind::Act(b) => Some(b),
+                _ => None,
+            })
+            .ok_or("no one to stop it")?;
+        let them = performer(glb, &self.nodes, other, stops, zup)?;
+        let (sole, faces) = foot(other, &them, stop);
+        let ahead = 0.3
+            * them.leg
+            * len(m_dir(
+                &self.nodes[other]
+                    .parent
+                    .map_or(M_ID, |p| rest_world(&self.nodes, p)),
+                [0.0, 1.0, 0.0],
+            ));
+        let at = add(sole, scale(faces, ahead));
+        let (_, q, s) = m_decompose(&from);
+        let to_m = around([at[0], ball[1], at[2]], q, s, size.mid);
+        let rolled = sub(m_point(&to_m, size.mid), ball);
+        let apart = len(rolled);
+        if apart > 10.0 * leg {
+            warnings.push(format!(
+                "line {}: '{to}' is {apart:.2} away, too far to kick it to; have the two stand nearer",
+                m.line % crate::lang::BELT
+            ));
+        }
+        let (_, turned, _) = m_decompose(&from);
+        let r = size.along(turned, [0.0, 1.0, 0.0]);
+        let seconds = (stop - hit).max(0.2);
+        let axis = norm(cross([0.0, 1.0, 0.0], norm([rolled[0], 1e-9, rolled[2]])));
+        self.holds.push(Hold {
+            body,
+            object,
+            who,
+            both: true,
+            mid: size.mid,
+            real: size.real,
+            unit,
+            hands: Vec::new(),
+            start: hit,
+            grab: hit,
+            ready: hit,
+            from,
+            carry: from,
+            taken: from,
+            end: Some(End {
+                start: hit,
+                let_go: hit,
+                done: hit,
+                to: to_m,
+                given: M_ID,
+                flight: Some(Flight {
+                    seconds,
+                    pull: 0.0,
+                    from,
+                    axis,
+                    roll: Some(r),
+                }),
+            }),
+            hung: None,
+            back: None,
+            swing: None,
+            meet: None,
+            upright: false,
+            shield: false,
+            shoulder: false,
+            wrists: Vec::new(),
+        });
+        Ok(())
     }
 
     /// The middle of the top of a thing at `t`, in the scene.
@@ -1550,6 +1715,7 @@ impl Plan {
                 pull,
                 from,
                 axis: norm(cross(norm([way[0], 1e-9, way[2]]), up)),
+                roll: None,
             }),
         }
     }
@@ -1566,14 +1732,24 @@ impl Plan {
     pub(super) fn keep_up(&self, ni: usize, ts: Vec<f64>) -> Vec<f64> {
         let mut own = self.holds.iter();
         let carried = own.any(|h| h.object == ni && !h.both && h.meet.is_none());
-        if !carried && !self.bow_nodes().contains(&ni) {
+        // A ball rolling fast turns a good way from one frame to the next.
+        let rolls = self.holds.iter().any(|h| {
+            h.object == ni
+                && h.end
+                    .as_ref()
+                    .and_then(|e| e.flight.as_ref())
+                    .is_some_and(|f| f.roll.is_some())
+        });
+        if !carried && !rolls && !self.bow_nodes().contains(&ni) {
             return ts;
         }
         let turn = |t: f64| self.local_at(ni, t).1;
         let mut out = vec![ts[0]];
         for w in ts.windows(2) {
             let far = q_angle(turn(w[0]), turn(w[1]));
-            let n = (far / 9.0).ceil().clamp(1.0, 5.0);
+            let n = (far / 9.0)
+                .ceil()
+                .clamp(1.0, if rolls { 12.0 } else { 5.0 });
             out.extend((1..n as u32).map(|k| w[0] + (w[1] - w[0]) * f64::from(k) / n));
             out.push(w[1]);
         }
@@ -1601,6 +1777,9 @@ impl Plan {
 const TAKE: (f64, f64) = (0.44, 0.95);
 const PUT: (f64, f64) = (0.54, 0.9);
 const THROWN: f64 = 0.5;
+/// Of `pas`, when the foot meets the ball; of `durdur`, when the foot is on it.
+const KICKED: f64 = 0.45;
+const STOPPED: f64 = 0.5;
 
 /// Which way a body faces now, as a turn about the upright.
 fn heading(m: &M4, front: V3) -> Q {

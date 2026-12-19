@@ -140,6 +140,7 @@ masa: ölçekle 1 1.15, 3..4, sek, menteşe=alt
   | `sıyrıl` | `evade` | geriye yaslanıp vuruştan kaçar | 0.8 s |
   | `fırlat top (4,0,0)` | `throw top (4,0,0)` | elindekini fırlatır, nesne oraya düşer | 0.9 s + uçuş |
   | `fırlat top govde2` | `throw top govde2` | elindekini `govde2`'ye atar, o havada yakalar | 0.9 s + uçuş |
+  | `tekme top govde2` | `kick top govde2` | yerdeki topu ayağıyla `govde2`'ye yuvarlar, o ayağıyla durdurur | 0.8 s |
   | `it` | `push` | ağır bir şeye yaslanıp ite ite yürür | adımı 1.1 s, döngü |
   | `çek` | `pull` | ağır bir şeyi geri geri çeker | adımı 1.2 s, döngü |
   | `sinsi` | `sneak` | eğilip sessizce yürür | adımı 1.4 s, döngü |
@@ -335,6 +336,8 @@ masa: ölçekle 1 1.15, 3..4, sek, menteşe=alt
   Elden ele verme: `ver kova govde2` (`give`) elindekini öbür figüre verir. İkisi yüz yüze, aşağı yukarı bir kol boyu aralıkla dursun. Veren eşyayı ikisinin ortasına, kolunun uzandığı yüksekliğe uzatır; alan aynı anda elini uzatır ve veren bıraktığı anda tutar. Tek elle tutulan (kova, `sapından`) tek elle, iki elle tutulan (kutu) iki elle alınır; alan, verenin ellerine değmesin diye eşyayı kendine yakın yarısından tutar. Sonra eşya alanda kalır, `bırak kova` ile indirir ya da `ver` ile başkasına verir. İkisi çok uzaksa program uyarır. Örnek: `examples/ver.kimilti`, `examples/ver.gif`.
 
   Fırlatıp yakalama: `fırlat top govde2` topu öbür figüre atar. Top yakalayanın göğsünün önüne, atanın tarafına doğru uçar; yakalayan elini o yere uzatır ve top geldiği anda tutar. Küçük şeyi tek elle, büyüğünü iki elle yakalar. Yakalayan için ayrı satır yazılmaz. Yakaladıktan sonra `fırlat top govde` ile geri atabilir, `bırak top` ile indirebilir. İki figür yüz yüze dursun. Örnek: `examples/yakala.kimilti`, `examples/yakala.gif`.
+
+  Ayakla pas: `tekme top govde2` yerdeki topa sağ ayakla vurur; top yerde yuvarlanarak, giderek yavaşlayıp öbür figürün sağ ayağının önünde durur, o da ayağını üstüne koyar. Durduran için ayrı satır yazılmaz. Top vuranın sağ ayağının hemen önünde dursun; uzaktaysa ya da birinin elindeyse program söyler. Durduran topu `tekme top govde` ile geri verebilir. Başka bir figüre `tekme govde2` yazmak eskisi gibi vuruştur. Örnek: `examples/pas.kimilti`, `examples/pas.gif`.
 
   Merdivende yük: elde, omuzda ya da kucakta taşınan şey `yürü yol ..., basamak=0.18` ile merdivenden figürle birlikte çıkar; üst sahanlıkta `bırak` onu sahanlığın üstüne koyar. Sedye taşıyanların bastığı yerin yüksekliğine göre kalkar: öndeki merdivende yükseldikçe sedye o yana eğilir, ikisi de çıkınca yine düzleşir; bırakılınca bastıkları basamağın üstüne iner. Öndekine merdivenli yolu yaz, arkadakine `takip`. Örnek: `examples/merdiven_yuk.kimilti`, `examples/merdiven_yuk.gif`.
 
