@@ -8336,6 +8336,66 @@ fn two_with_a_stretcher_turn_it_round_a_bend() {
 }
 
 #[test]
+fn a_ball_thrown_to_another_is_caught_and_thrown_back() {
+    let scene = include_bytes!("../examples/yakala.glb");
+    let script = include_str!("../examples/yakala.kimilti");
+    let script = script.split("--- hareket ---").nth(1).unwrap();
+    let all = clips(scene, script, 372);
+    let k = |p: &str| all[0].2.iter().position(|x| x == p).unwrap();
+    let frames = &all.iter().find(|c| c.0 == "at_yakala").unwrap().3;
+    let at = |m: &[M4], part: &str, p: V3| {
+        let rest = m_inverse(&frames[0][k(part)]).unwrap();
+        m_point(&m_mul(&m[k(part)], &rest), p)
+    };
+    // As the scene was made (z up there): the ball, and the right hand of each.
+    let file = |p: V3| [p[0], p[2], -p[1]];
+    let ball = |i: usize| at(&frames[i], "top", file([0.35, -0.32, 0.11]));
+    let hand = |i: usize, part: &str, x: f64| at(&frames[i], part, file([x, -0.28, 0.88]));
+    // Up in the air between them on the way, then in the other's hand, and back again.
+    let mid = ball(120);
+    assert!((0.6..2.6).contains(&mid[0]) && mid[1] > 1.3, "{mid:?}");
+    let caught = ball(156);
+    assert!(caught[0] > 2.6, "{caught:?}");
+    assert!(
+        len(sub(caught, hand(156, "sag_on_kol2", 3.2))) < 0.15,
+        "{caught:?}"
+    );
+    let back = ball(330);
+    assert!(back[0] < 0.6, "{back:?}");
+    assert!(
+        len(sub(back, hand(330, "sag_on_kol", 0.0))) < 0.2,
+        "{back:?}"
+    );
+    // No jump in the other's hands from the catch on.
+    for i in 160..228 {
+        assert!(
+            len(sub(ball(i), ball(i + 1))) < 0.06,
+            "{i} {:?} {:?}",
+            ball(i),
+            ball(i + 1)
+        );
+    }
+    let head: Vec<&str> = script.lines().filter(|l| l.starts_with("figür")).collect();
+    let run = |words: &str| {
+        animate(
+            scene,
+            &format!("{}\nklip a\n{words}", head.join("\n")),
+            &Options::default(),
+        )
+    };
+    assert_eq!(
+        run("govde: tut top, 0..1.2\ngovde: fırlat top govde2, 1.4..2.3")
+            .unwrap()
+            .glb,
+        run("govde: hold top, 0..1.2\ngovde: throw top govde2, 1.4..2.3")
+            .unwrap()
+            .glb
+    );
+    let own = run("govde: tut top, 0..1.2\ngovde: fırlat top govde, 1.4..2.3");
+    assert!(own.is_err_and(|e| e.contains("to itself")));
+}
+
+#[test]
 fn one_hands_a_thing_over_and_the_other_takes_it_out_of_its_hands() {
     let scene = include_bytes!("../examples/ver.glb");
     let script = include_str!("../examples/ver.kimilti");

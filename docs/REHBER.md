@@ -139,6 +139,7 @@ masa: ölçekle 1 1.15, 3..4, sek, menteşe=alt
   | `sendele` | `stagger` | dengesini kaybedip geri geri adımlar | adım adım |
   | `sıyrıl` | `evade` | geriye yaslanıp vuruştan kaçar | 0.8 s |
   | `fırlat top (4,0,0)` | `throw top (4,0,0)` | elindekini fırlatır, nesne oraya düşer | 0.9 s + uçuş |
+  | `fırlat top govde2` | `throw top govde2` | elindekini `govde2`'ye atar, o havada yakalar | 0.9 s + uçuş |
   | `it` | `push` | ağır bir şeye yaslanıp ite ite yürür | adımı 1.1 s, döngü |
   | `çek` | `pull` | ağır bir şeyi geri geri çeker | adımı 1.2 s, döngü |
   | `sinsi` | `sneak` | eğilip sessizce yürür | adımı 1.4 s, döngü |
@@ -332,6 +333,8 @@ masa: ölçekle 1 1.15, 3..4, sek, menteşe=alt
   Birlikte taşıma: `tut sedye, birlikte` (`together`) iki figürün ikisine de yazılır; her biri sedyenin bir ucunda, aynı yöne bakarak dursun, sedyenin sopaları iki yanlarında kalsın. İkisi de eğilir, sopaları tutar; sedye ellerinin arasında, düz kalkar ve uzun yanı birinden ötekine gelecek biçimde ikisiyle birlikte gider. İkisine aynı `yürü` satırını yaz. `bırak sedye` ikisine de yazılır, sedye olduğu yere düz iner. Yalnız biri `birlikte` derse program uyarır ve sedye yerinden kalkmaz. Köşeli yolda öndekine yolu yaz, arkadakine `takip`: `govde: yürü yol (0,0,0) (1.5,0,0) (3,2,0), 1.4..6, devam` ve `govde2: takip govde, 1.4..6, devam`. Arkadaki öndekinin geçtiği yerlerden, aynı hızla ve aynı uzaklıkta arkasında gelir; köşede sedyeyle birlikte döner. İki satırın zamanı aynı olsun; değilse program söyler. `takip` sedyesiz de olur: biri ötekinin peşinden yürür. Örnek: `examples/sedye.kimilti`, `examples/sedye.gif`.
 
   Elden ele verme: `ver kova govde2` (`give`) elindekini öbür figüre verir. İkisi yüz yüze, aşağı yukarı bir kol boyu aralıkla dursun. Veren eşyayı ikisinin ortasına, kolunun uzandığı yüksekliğe uzatır; alan aynı anda elini uzatır ve veren bıraktığı anda tutar. Tek elle tutulan (kova, `sapından`) tek elle, iki elle tutulan (kutu) iki elle alınır; alan, verenin ellerine değmesin diye eşyayı kendine yakın yarısından tutar. Sonra eşya alanda kalır, `bırak kova` ile indirir ya da `ver` ile başkasına verir. İkisi çok uzaksa program uyarır. Örnek: `examples/ver.kimilti`, `examples/ver.gif`.
+
+  Fırlatıp yakalama: `fırlat top govde2` topu öbür figüre atar. Top yakalayanın göğsünün önüne, atanın tarafına doğru uçar; yakalayan elini o yere uzatır ve top geldiği anda tutar. Küçük şeyi tek elle, büyüğünü iki elle yakalar. Yakalayan için ayrı satır yazılmaz. Yakaladıktan sonra `fırlat top govde` ile geri atabilir, `bırak top` ile indirebilir. İki figür yüz yüze dursun. Örnek: `examples/yakala.kimilti`, `examples/yakala.gif`.
 
   Merdivende yük: elde, omuzda ya da kucakta taşınan şey `yürü yol ..., basamak=0.18` ile merdivenden figürle birlikte çıkar; üst sahanlıkta `bırak` onu sahanlığın üstüne koyar. Sedye taşıyanların bastığı yerin yüksekliğine göre kalkar: öndeki merdivende yükseldikçe sedye o yana eğilir, ikisi de çıkınca yine düzleşir; bırakılınca bastıkları basamağın üstüne iner. Öndekine merdivenli yolu yaz, arkadakine `takip`. Örnek: `examples/merdiven_yuk.kimilti`, `examples/merdiven_yuk.gif`.
 

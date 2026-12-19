@@ -56,6 +56,7 @@
 - [x] El arabasıyla `dön`: dar bir kavisle itip çevirir
 - [x] Sedyeyle `dön`: öndeki kavisle döner, arkadaki izler; sedye ters yöne bakar
 - [x] Elden ele verme: `ver kova govde2` (tek elle ya da iki elle)
+- [x] Fırlatıp yakalama: `fırlat top govde2`, geri atma
 - [x] At bakımı: `tımar`, `yemle`, `yedek` (yularından tutup yürütme)
 - [x] Kızak: kurtların çektiği kızak, arkada ayakta sürücü (`koltuk=ayakta`), giden kızaktan inme
 - [x] Arabacı: `dizgin-salla`, `dizgin-çek`; iki atlı araba (`koşum araba -> at_govde at2_govde`)
