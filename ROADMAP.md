@@ -48,6 +48,7 @@
 - [x] Yerinde dönme (`dön 180`) ve `devam` ile yön değiştirirken adımlarla dönüş
 - [x] İz sürme: `takip govde`; sedyeyle köşe dönme
 - [x] Merdivende yük; sedye basamaklarla eğilir
+- [x] El arabası yokuşta: tekerlek yerde, araba eğimle eğilir
 - [x] At bakımı: `tımar`, `yemle`, `yedek` (yularından tutup yürütme)
 - [x] Kızak: kurtların çektiği kızak, arkada ayakta sürücü (`koltuk=ayakta`), giden kızaktan inme
 - [x] Arabacı: `dizgin-salla`, `dizgin-çek`; iki atlı araba (`koşum araba -> at_govde at2_govde`)

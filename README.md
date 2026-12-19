@@ -162,7 +162,7 @@ Measured on 14 December 2026, release build, one 2.3 GHz cloud CPU core:
 - **Turning round.** `dön 180` (`turn-round 180`, `dön sağ 90`) steps round where the figure stands; a walk
   that carries on (`devam`) another way turns into it over its first steps instead of all at once.
 - **Barrows and stretchers.** `tut elarabasi, kollarından` (`by-handles`) lifts a wheelbarrow by its handles
-  and pushes it on its rolling wheel wherever the figure walks; `tut sedye, birlikte` (`together`), said by two,
+  and pushes it on its rolling wheel wherever the figure walks, up a slope and down it too; `tut sedye, birlikte` (`together`), said by two,
   has them lift a stretcher between them and carry it level as they walk; round a corner the front one walks a
   path and the one behind goes in its steps with `takip govde` (`go-after`).
 - **Loads on stairs.** A bucket, a sack or a box goes up the stairs with the figure; a stretcher rises and
@@ -268,6 +268,8 @@ Measured on 14 December 2026, release build, one 2.3 GHz cloud CPU core:
 ![Turns round where it stands with a bucket; turns into each new way as it walks a square](examples/don.gif)
 
 ![A bucket, a sack and a box carried up the stairs; a stretcher tipping as two carry it up](examples/merdiven_yuk.gif)
+
+![A wheelbarrow pushed up a slope and down again, its wheel on the ground](examples/yokus.gif)
 
 ![Two lift a stretcher between them, carry it and set it down](examples/sedye.gif)
 

@@ -1,0 +1,29 @@
+zemin = box(14, 14, 0.1) | mat("zemin", color=(0.78, 0.78, 0.74)) | move(5, 0, -0.05)
+govde = box(0.26, 0.42, 0.66) | mat("yesil", color=(0.2, 0.55, 0.35)) | move(1.0, 0.0, 1.2)
+kafa = sphere(0.18) | mat("ten", color=(0.85, 0.68, 0.55)) | move(1.0, 0.0, 1.74)
+sol_uyluk = box(0.17, 0.17, 0.45) | mat("koyu", color=(0.2, 0.22, 0.26)) | move(1.0, 0.12, 0.645)
+sag_uyluk = box(0.17, 0.17, 0.45) | mat("koyu", color=(0.2, 0.22, 0.26)) | move(1.0, -0.12, 0.645)
+sol_baldir = box(0.15, 0.15, 0.42) | mat("gri", color=(0.6, 0.62, 0.66)) | move(1.0, 0.12, 0.21)
+sag_baldir = box(0.15, 0.15, 0.42) | mat("gri", color=(0.6, 0.62, 0.66)) | move(1.0, -0.12, 0.21)
+sol_kol = box(0.12, 0.12, 0.33) | mat("yesil", color=(0.2, 0.55, 0.35)) | move(1.0, 0.28, 1.365)
+sag_kol = box(0.12, 0.12, 0.33) | mat("yesil", color=(0.2, 0.55, 0.35)) | move(1.0, -0.28, 1.365)
+sol_on_kol = box(0.1, 0.1, 0.32) | mat("ten", color=(0.85, 0.68, 0.55)) | move(1.0, 0.28, 1.04)
+sag_on_kol = box(0.1, 0.1, 0.32) | mat("ten", color=(0.85, 0.68, 0.55)) | move(1.0, -0.28, 1.04)
+elarabasi = box(0.7, 0.5, 0.25) | add(box(0.9, 0.04, 0.04), at=(-0.55, 0.24, -0.06)) | add(box(0.9, 0.04, 0.04), at=(-0.55, -0.24, -0.06)) | add(box(0.04, 0.04, 0.3), at=(-0.25, 0.2, -0.275)) | add(box(0.04, 0.04, 0.3), at=(-0.25, -0.2, -0.275)) | mat("demir", color=(0.3, 0.45, 0.6)) | move(2.05, 0, 0.42)
+teker = box(0.36, 0.06, 0.36) | add(box(0.1, 0.07, 0.1), at=(0.1, 0, 0.1)) | mat("teker", color=(0.15, 0.15, 0.15)) | move(2.45, 0, 0.18)
+tas = box(0.3, 0.3, 0.18) | mat("tas", color=(0.62, 0.6, 0.56)) | move(2.0, 0, 0.62)
+rampa1 = box(2.1081, 1.8, 0.1) | mat("rampa", color=(0.82, 0.66, 0.45)) | rotate(0, -16.6992, 0) | move(3.4, 0, 0.25)
+tepe = box(1.2, 1.8, 0.6) | mat("tepe", color=(0.74, 0.58, 0.4)) | move(5.0, 0, 0.3)
+rampa2 = box(2.1081, 1.8, 0.1) | mat("rampa", color=(0.82, 0.66, 0.45)) | rotate(0, 16.6992, 0) | move(6.6, 0, 0.25)
+camera("yan", at=(4.6, -7.4, 2.0), target=(4.6, 0, 0.7), fov=55)
+camera("arka", at=(-1.4, -2.6, 2.4), target=(4, 0, 0.6), fov=45)
+--- hareket ---
+# El arabası yokuşta: yukarı çıkarken ve inerken tekerlek yerde kalır, araba yolun eğimine göre eğilir.
+figür govde: bacaklar=sol_uyluk sag_uyluk, dizler=sol_baldir sag_baldir, kollar=sol_kol sag_kol, dirsekler=sol_on_kol sag_on_kol, kafa=kafa
+bağla teker -> elarabasi
+bağla tas -> elarabasi
+
+klip tepe
+govde: tut elarabasi, kollarından, 0..1.4
+govde: yürü yol (0,0,0) (1.4,0,0) (3.4,0,0.6) (4.6,0,0.6) (6.6,0,0) (8,0,0), 1.4..10, devam
+govde: bırak elarabasi, 10..11.4, devam

@@ -8014,3 +8014,44 @@ fn loads_go_up_the_stairs_and_a_stretcher_tips_with_them() {
         assert!((0.15..0.45).contains(&over), "{end:?} {over}");
     }
 }
+
+#[test]
+fn a_barrow_goes_up_a_slope_and_down_with_its_wheel_on_the_ground() {
+    let scene = include_bytes!("../examples/yokus.glb");
+    let script = include_str!("../examples/yokus.kimilti");
+    let script = script.split("--- hareket ---").nth(1).unwrap();
+    let all = clips(scene, script, 229);
+    let k = |p: &str| all[0].2.iter().position(|x| x == p).unwrap();
+    let frames = &all[0].3;
+    let at = |m: &[M4], part: &str, p: V3| {
+        let rest = m_inverse(&frames[0][k(part)]).unwrap();
+        m_point(&m_mul(&m[k(part)], &rest), p)
+    };
+    // The hill: up from x = 2.4 to 4.4 by 0.6, flat to 5.6, down again to 7.6.
+    let hill = |x: f64| match x {
+        x if x < 2.4 => 0.0,
+        x if x < 4.4 => (x - 2.4) * 0.3,
+        x if x < 5.6 => 0.6,
+        x if x < 7.6 => 0.6 - (x - 5.6) * 0.3,
+        _ => 0.0,
+    };
+    let mut tipped: (f64, f64) = (0.0, 0.0);
+    for m in &frames[30..200] {
+        let axle = at(m, "teker", [2.45, 0.18, 0.0]);
+        let over = axle[1] - 0.18 - hill(axle[0]);
+        assert!(over.abs() < 0.05, "{axle:?} {over}");
+        let handle = at(m, "elarabasi", [1.05, 0.36, 0.24]);
+        let hand = at(m, "sag_on_kol", [1.0, 0.88, 0.28]);
+        assert!(len(sub(handle, hand)) < 0.05, "{handle:?} {hand:?}");
+        // How much higher the wheel is than the handles, up the hill and down it.
+        let lift = axle[1] - handle[1];
+        tipped = (tipped.0.max(lift), tipped.1.min(lift));
+    }
+    assert!(tipped.0 > -0.35 && tipped.1 < -0.9, "{tipped:?}");
+    let last = frames.last().unwrap();
+    let stone = at(last, "tas", [2.0, 0.62, 0.0]);
+    assert!(
+        stone[0] > 9.0 && (stone[1] - 0.62).abs() < 0.03,
+        "{stone:?}"
+    );
+}

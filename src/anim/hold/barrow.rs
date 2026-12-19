@@ -21,6 +21,8 @@ pub(in crate::anim) struct Barrow {
     axis: V3,
     /// How far it tips up, in degrees, and how far it goes on its wheel to the hands.
     tip: f64,
+    /// The middle of its handles, as it stood when it was taken.
+    handle: V3,
     shift: V3,
     /// Where the figure's hips were on the ground, and the way it faced, at rest.
     hips: V3,
@@ -224,6 +226,7 @@ impl Plan {
             pivot,
             axis,
             tip,
+            handle,
             shift,
             hips,
             front: norm(flat(m_dir(&home, who.front))),
@@ -329,18 +332,51 @@ impl Plan {
             let by = m_trs(scale(b.shift, x), QI, [1.0; 3]);
             return Some(m_mul(&by, &tipped(&b.from, b.pivot, b.axis, b.tip * x)));
         }
-        let ground = |t: f64| self.ground_frame(b.body, t, (b.hips, b.front));
         match b.put {
             Some((from, to)) if t >= from => {
-                let at = m_mul(&ground(from), &b.carry);
-                let moved = m_mul(&ground(from), &m_inverse(&ground(b.ready)).unwrap_or(M_ID));
-                let pivot = m_point(&moved, add(b.pivot, b.shift));
-                let axis = norm(m_dir(&moved, b.axis));
+                let at = self.barrow_carried(b, from);
+                let pivot = m_point(&at, b.pivot_own());
+                let axis = norm(m_dir(
+                    &at,
+                    m_dir(&m_inverse(&b.from).unwrap_or(M_ID), b.axis),
+                ));
                 let x = smooth(t, from, to);
                 Some(tipped(&at, pivot, axis, -b.tip * x))
             }
-            _ => Some(m_mul(&ground(t), &b.carry)),
+            _ => Some(self.barrow_carried(b, t)),
         }
+    }
+
+    /// Up in the hands at `t`: as high as the ground the figure walks on, and tipped about the
+    /// handles so the wheel is on the ground ahead, up a slope or down it.
+    fn barrow_carried(&self, b: &Barrow, t: f64) -> M4 {
+        let ground = |t: f64| self.ground_frame(b.body, t, (b.hips, b.front));
+        let rise = self.ground_rise(b.body, t) - self.ground_rise(b.body, b.ready);
+        let m = m_mul(
+            &m_trs([0.0, rise, 0.0], QI, [1.0; 3]),
+            &m_mul(&ground(t), &b.carry),
+        );
+        let own = m_inverse(&b.from).unwrap_or(M_ID);
+        let (hands, wheel) = (
+            m_point(&m, m_point(&own, b.handle)),
+            m_point(&m, b.pivot_own()),
+        );
+        let reach = len(flat(sub(wheel, hands)));
+        if reach < 1e-6 {
+            return m;
+        }
+        let hips = flat(m_point(&self.swept(b.body, t), b.hips));
+        let ahead = norm(flat(sub(wheel, hands)));
+        let out = dot(sub(flat(wheel), hips), ahead);
+        let slope = self.ground_ahead(b.body, t, out) - self.ground_rise(b.body, t);
+        if slope.abs() < 1e-6 {
+            return m;
+        }
+        let deg = (slope / reach).clamp(-1.0, 1.0).asin().to_degrees();
+        let axis = norm(cross(ahead, [0.0, 1.0, 0.0]));
+        // Whichever way about the axis lifts the front for a slope up.
+        let lifts = q_rot(q_axis_angle(axis, 1.0), ahead)[1] > 0.0;
+        tipped(&m, hands, axis, if lifts { deg } else { -deg })
     }
 
     /// A barrow's place, or one of its wheels rolled, as its parent sees it.
