@@ -1586,11 +1586,6 @@ impl Walk {
 fn as_beast(kind: &Kind, parts: &Limbs) -> Result<Option<Kind>, String> {
     use crate::beast::{find, Pace, ACTIONS};
     let (doing, dir) = match kind {
-        Kind::Walk(w) if w.spin != 0.0 => {
-            return Err(
-                "dön is for two-legged figures; turn a four-legged one with yürü yol".into(),
-            )
-        }
         Kind::Walk(w) => {
             let pace = match (w.trot, w.run) {
                 (true, _) => Pace::Trot,

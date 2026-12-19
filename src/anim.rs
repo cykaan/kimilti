@@ -190,7 +190,27 @@ impl Seg {
         q_mul(back, q_lerp(was, to, x))
     }
 
+    /// How far a four-legged one turns round on the spot (`dön`), in degrees.
+    fn beast_spin(&self) -> Option<f64> {
+        match &self.kind {
+            Kind::Beast(b) => match &b.doing {
+                BeastDoing::Go(_, w) if self.curve.is_none() && w.spin != 0.0 => Some(w.spin),
+                _ => None,
+            },
+            _ => None,
+        }
+    }
+
     fn end_facing(&self) -> Option<(Q, V3)> {
+        if let Some(spin) = self.beast_spin() {
+            let spun = q_axis_angle([0.0, 1.0, 0.0], spin);
+            return Some(
+                match self.own_facing(1.0).map(|r| (r, self.pivot)).or(self.turn) {
+                    Some((q, p)) => (q_mul(q, spun), p),
+                    None => (spun, self.pivot),
+                },
+            );
+        }
         if let Kind::Walk(w) = &self.kind {
             if self.curve.is_none() && w.spin != 0.0 {
                 let spun = q_axis_angle([0.0, 1.0, 0.0], w.spin);
@@ -263,7 +283,19 @@ impl Seg {
                 };
                 // The figure bends and leans in its own frame, so facing comes first.
                 let at = m_trs(self.act_travel(u), QI, [1.0; 3]);
-                let faced = match self.own_facing(u).map(|r| (r, self.pivot)).or(self.turn) {
+                let mut facing = self
+                    .own_facing(u)
+                    .map(|r| (self.turned_from(r, t), self.pivot))
+                    .or(self.turn);
+                // `dön`: a four-legged one steps round where it stands.
+                if let Some(spin) = self.beast_spin() {
+                    let r = q_axis_angle([0.0, 1.0, 0.0], spin * u * u * (3.0 - 2.0 * u));
+                    facing = Some(match facing {
+                        Some((q, c)) => (q_mul(q, r), c),
+                        None => (r, self.pivot),
+                    });
+                }
+                let faced = match facing {
                     Some((r, c)) => m_mul(&at, &about(c, &m_trs([0.0; 3], r, [1.0; 3]))),
                     None => at,
                 };
@@ -1079,7 +1111,9 @@ fn plan_all(glb: &Glb, script: &Script, zup: bool) -> Result<(Plan, Vec<String>)
                 seg.base = last;
                 if seg.own_facing(0.0).is_none() {
                     seg.turn = facing;
-                } else if matches!(seg.kind, Kind::Walk(_)) {
+                } else if matches!(&seg.kind, Kind::Walk(_))
+                    || matches!(&seg.kind, Kind::Beast(b) if matches!(b.doing, BeastDoing::Go(..)))
+                {
                     seg.came = facing.map(|f| f.0);
                 }
             }

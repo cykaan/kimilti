@@ -782,7 +782,8 @@ game character (one word each; each has its own length, a..b or a length changes
        tut BARROW, kollarından|by-handles: up by the two handles at its back, the wheel on the ground;
        it goes on in front as the figure walks, its `teker` parts rolling, till bırak BARROW
        tut THING, birlikte|together (said by two): up between them, level, as long as both carry it
-       dön|turn-round [sol|sağ|left|right] [DEGREES|geri|back]: steps round where it stands (90, left)
+       dön|turn-round [sol|sağ|left|right] [DEGREES|geri|back]: steps round where it stands (90, left);
+       two legs or four
        takip|go-after LEADER: walks in the steps of LEADER's walk that starts at the same time, behind it
        tımar|groom ANIMAL (brushes its flank)   yemle|feed ANIMAL (a palm under its muzzle)
        yedek|lead ANIMAL (by the halter, also as both walk): with a four-legged figure in the clip

@@ -8055,3 +8055,62 @@ fn a_barrow_goes_up_a_slope_and_down_with_its_wheel_on_the_ground() {
         "{stone:?}"
     );
 }
+
+#[test]
+fn a_four_legged_one_turns_round_where_it_stands_and_into_a_new_way() {
+    let scene = include_bytes!("../examples/at_don.glb");
+    let script = include_str!("../examples/at_don.kimilti");
+    let script = script.split("--- hareket ---").nth(1).unwrap();
+    let all = clips(scene, script, 457);
+    let k = |p: &str| all[0].2.iter().position(|x| x == p).unwrap();
+    let clip = |name: &str| &all.iter().find(|c| c.0 == name).unwrap().3;
+    let ahead = |m: &[M4]| {
+        let f = m_dir(&m[k("at_govde")], [1.0, 0.0, 0.0]);
+        norm([f[0], 0.0, f[2]])
+    };
+    let most_turn = |frames: &[Vec<M4>]| {
+        frames
+            .windows(2)
+            .map(|w| {
+                dot(ahead(&w[0]), ahead(&w[1]))
+                    .clamp(-1.0, 1.0)
+                    .acos()
+                    .to_degrees()
+            })
+            .fold(0.0, f64::max)
+    };
+    let round = clip("don");
+    let rest = m_inverse(&round[0][k("at_govde")]).unwrap();
+    let at = |i: usize| m_point(&m_mul(&round[i][k("at_govde")], &rest), [0.0, 1.25, 0.62]);
+    // From 2.4 s to 4 s: half way round, on the same spot.
+    let (before, after) = (144, 240);
+    assert!(dot(ahead(&round[before]), ahead(&round[after])) < -0.99);
+    assert!(
+        len(sub(at(before), at(after))) < 0.05,
+        "{:?} {:?}",
+        at(before),
+        at(after)
+    );
+    assert!(most_turn(round) < 8.0, "{}", most_turn(round));
+    // A quarter round to the right at the end: facing +y in the scene, -z here.
+    assert!(
+        ahead(round.last().unwrap())[2] < -0.99,
+        "{:?}",
+        ahead(round.last().unwrap())
+    );
+    let corner = clip("kose");
+    assert!(most_turn(corner) < 10.0, "{}", most_turn(corner));
+    let src = |words: &str| {
+        let head: Vec<&str> = script.lines().filter(|l| l.starts_with("figür")).collect();
+        format!("{}\nklip a\n{words}", head.join("\n"))
+    };
+    let glb = |words: &str| {
+        animate(scene, &src(words), &Options::default())
+            .unwrap()
+            .glb
+    };
+    assert_eq!(
+        glb("at_govde: dön 180, 0..1.4\nat_govde: dön sağ 90, 1.4..2.6, devam"),
+        glb("at_govde: turn-round 180, 0..1.4\nat_govde: turn-round right 90, 1.4..2.6, devam")
+    );
+}
