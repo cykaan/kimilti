@@ -786,6 +786,8 @@ fn plan_all(glb: &Glb, script: &Script, zup: bool) -> Result<(Plan, Vec<String>)
     let script = faced.as_ref().unwrap_or(script);
     let armed = arm_guards(glb, &nodes, script)?;
     let script = armed.as_ref().unwrap_or(script);
+    let wheeled = turn_barrows(script, zup);
+    let script = wheeled.as_ref().unwrap_or(script);
     let led = follow_leaders(glb, &nodes, script, zup)?;
     let script = led.as_ref().unwrap_or(script);
     let paced = pace_climbs(glb, &nodes, script, zup)?;
@@ -1296,6 +1298,96 @@ fn leg_length(glb: &Glb, nodes: &[Node], w: &Walk) -> f64 {
         .enumerate()
         .map(|(k, l)| height(l) + w.knees.get(k).map(|s| height(s)).unwrap_or(0.0))
         .fold(0.0, f64::max)
+}
+
+/// How far out a figure with a barrow swings when it turns round: the middle of the bend it
+/// walks.
+const BARROW_BEND: f64 = 0.6;
+
+/// `dön` with a barrow in hand: a barrow does not turn on the spot, so the figure pushes it
+/// round a tight bend instead, the same way round and as far, in the same time.
+fn turn_barrows(script: &Script, zup: bool) -> Option<Script> {
+    let spins = |m: &Motion| matches!(&m.kind, Kind::Walk(w) if w.spin != 0.0);
+    if !script.motions.iter().any(spins) {
+        return None;
+    }
+    // Ground directions: across x and y with z up, across x and z with y up.
+    let turn = |v: V3, deg: f64| {
+        let (s, c) = deg.to_radians().sin_cos();
+        if zup {
+            [v[0] * c - v[1] * s, v[0] * s + v[1] * c, 0.0]
+        } else {
+            [v[0] * c + v[2] * s, 0.0, -v[0] * s + v[2] * c]
+        }
+    };
+    let flat = |v: V3| {
+        norm(if zup {
+            [v[0], v[1], 0.0]
+        } else {
+            [v[0], 0.0, v[2]]
+        })
+    };
+    let mut out = script.clone();
+    let mut order: Vec<usize> = (0..out.motions.len()).collect();
+    order.sort_by(|&a, &b| out.motions[a].start.total_cmp(&out.motions[b].start));
+    let mut held: std::collections::HashMap<String, String> = Default::default();
+    let mut facing: std::collections::HashMap<String, V3> = Default::default();
+    let mut changed = false;
+    for i in order {
+        let m = &mut out.motions[i];
+        let node = m.node.clone();
+        match &mut m.kind {
+            Kind::Act(a) if a.barrow => {
+                held.insert(node, a.object.clone().unwrap_or_default());
+            }
+            Kind::Act(a) if a.verb == "birak" && a.object.as_ref() == held.get(&node) => {
+                held.remove(&node);
+            }
+            Kind::Walk(w) => {
+                let was = *facing
+                    .entry(node.clone())
+                    .or_insert_with(|| flat(w.dir.unwrap_or([1.0, 0.0, 0.0])));
+                if w.spin != 0.0 && held.contains_key(&node) {
+                    // Round a bend about a point to the side it turns to.
+                    let side = if w.spin > 0.0 { 90.0 } else { -90.0 };
+                    let middle = scale(turn(was, side), BARROW_BEND);
+                    let steps = ((w.spin.abs() / 22.5).ceil() as usize).max(4);
+                    let points = (0..=steps)
+                        .map(|k| {
+                            let deg = w.spin * k as f64 / steps as f64;
+                            add(middle, turn(scale(middle, -1.0), deg))
+                        })
+                        .collect();
+                    let spin = w.spin;
+                    **w = Walk {
+                        path: Some(Path {
+                            points,
+                            closed: false,
+                            face: None,
+                        }),
+                        to: [0.0; 3],
+                        spin: 0.0,
+                        ..(**w).clone()
+                    };
+                    facing.insert(node, turn(was, spin));
+                    changed = true;
+                    continue;
+                }
+                let now = match (&w.path, w.spin) {
+                    (_, spin) if spin != 0.0 => turn(was, spin),
+                    (Some(p), _) => match p.points.as_slice() {
+                        [.., a, b] => flat(sub(*b, *a)),
+                        _ => was,
+                    },
+                    (None, _) if len(w.to) > 1e-9 => flat(w.to),
+                    _ => was,
+                };
+                facing.insert(node, now);
+            }
+            _ => {}
+        }
+    }
+    changed.then_some(out)
 }
 
 /// `takip govde`: a walk in the steps of the leader's walk at the same time, from where this

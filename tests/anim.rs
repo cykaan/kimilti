@@ -8212,14 +8212,8 @@ fn what_is_carried_turns_round_with_the_one_turning() {
         &Options::default(),
     )
     .unwrap();
-    assert!(
-        out.report
-            .warnings
-            .iter()
-            .any(|w| w.contains("barrow does not turn")),
-        "{:?}",
-        out.report.warnings
-    );
+    // Pushed round a bend of its own: nothing to warn of.
+    assert!(out.report.warnings.is_empty(), "{:?}", out.report.warnings);
     // Walked round a bend it goes with its hands on the handles and its wheel on the ground.
     let round = format!(
         "{}\nklip a\ngovde: tut elarabasi, kollarından, 0..1.4\ngovde: yürü yol (0,0,0) (1.6,0,0) (2.6,0.9,0) (1.6,1.8,0) (0,1.8,0), 1.4..7, devam",
@@ -8268,4 +8262,48 @@ fn what_is_carried_turns_round_with_the_one_turning() {
         "{:?}",
         out.report.warnings
     );
+}
+
+#[test]
+fn a_barrow_turned_round_is_pushed_round_a_tight_bend() {
+    let scene = include_bytes!("../examples/elarabasi.glb");
+    let script = include_str!("../examples/elarabasi.kimilti");
+    let script = script.split("--- hareket ---").nth(1).unwrap();
+    let all = clips(scene, script, 247);
+    let k = |p: &str| all[0].2.iter().position(|x| x == p).unwrap();
+    let frames = &all.iter().find(|c| c.0 == "geri_don").unwrap().3;
+    let at = |i: usize, part: &str, p: V3| {
+        let rest = m_inverse(&frames[0][k(part)]).unwrap();
+        m_point(&m_mul(&frames[i][k(part)], &rest), p)
+    };
+    let n = frames.len() - 1;
+    let i = |t: f64| (t / 8.2 * n as f64).round() as usize;
+    for f in i(1.6)..i(6.6) {
+        let axle = at(f, "teker", [2.45, 0.18, 0.0]);
+        assert!((axle[1] - 0.18).abs() < 0.015, "{f} {axle:?}");
+        let gap = len(sub(
+            at(f, "elarabasi", [1.05, 0.36, 0.24]),
+            at(f, "sag_on_kol", [1.0, 0.88, 0.28]),
+        ));
+        assert!(gap < 0.06, "{f} {gap}");
+        // Never a jump of the barrow from one moment to the next.
+        let turn = |m: &M4| norm(m_dir(m, [1.0, 0.0, 0.0]));
+        let (a, b) = (
+            turn(&frames[f][k("elarabasi")]),
+            turn(&frames[f + 1][k("elarabasi")]),
+        );
+        assert!(dot(a, b) > 0.99, "{f} {a:?} {b:?}");
+    }
+    // Round the bend it faces back the way it came, and goes on that way; the bend is to the
+    // left (+y in the scene, -z here).
+    let hips = |f: usize| at(f, "govde", [1.0, 1.2, 0.0]);
+    let front = |f: usize| sub(at(f, "teker", [2.45, 0.18, 0.0]), hips(f));
+    assert!(
+        front(i(3.2))[0] > 0.8 && front(i(5.2))[0] < -0.8,
+        "{:?} {:?}",
+        front(i(3.2)),
+        front(i(5.2))
+    );
+    assert!(sub(hips(i(6.8)), hips(i(5.2)))[0] < -1.0);
+    assert!(hips(i(5.2))[2] < -0.8, "{:?}", hips(i(5.2)));
 }
