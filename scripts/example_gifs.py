@@ -154,6 +154,10 @@ MANY = {
         ("kaz", "kaz kurek 3", "onden"),
         ("tirmikla", "tırmıkla tirmik 3", "karsi"),
         ("kova_tasi", "tut kova, sapından", "onden")]),
+    "donus_yuk": (3, 266, 0, [
+        ("kova", "tut kova, sapından; dön 180", "ust"),
+        ("cuval", "tut cuval, omzunda; dön 180", "ust"),
+        ("kutu", "tut kutu; dön 180; bırak", "ust")]),
     "at_don": (2, 340, 0, [
         ("don", "at: dön 180, dön sağ 90", "ust"),
         ("kose", "at: yön değiştirirken adımlarla döner", "ust")]),

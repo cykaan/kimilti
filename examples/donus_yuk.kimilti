@@ -1,0 +1,32 @@
+zemin = box(6, 6, 0.1) | mat("zemin", color=(0.78, 0.78, 0.74)) | move(0, 0, -0.05)
+govde = box(0.26, 0.42, 0.66) | mat("yesil", color=(0.2, 0.55, 0.35)) | move(0, 0, 1.2)
+kafa = sphere(0.18) | mat("ten", color=(0.85, 0.68, 0.55)) | move(0, 0, 1.74)
+sol_uyluk = box(0.17, 0.17, 0.45) | mat("koyu", color=(0.2, 0.22, 0.26)) | move(0, 0.12, 0.645)
+sag_uyluk = box(0.17, 0.17, 0.45) | mat("koyu", color=(0.2, 0.22, 0.26)) | move(0, -0.12, 0.645)
+sol_baldir = box(0.15, 0.15, 0.42) | mat("gri", color=(0.6, 0.62, 0.66)) | move(0, 0.12, 0.21)
+sag_baldir = box(0.15, 0.15, 0.42) | mat("gri", color=(0.6, 0.62, 0.66)) | move(0, -0.12, 0.21)
+sol_kol = box(0.12, 0.12, 0.33) | mat("yesil", color=(0.2, 0.55, 0.35)) | move(0, 0.28, 1.365)
+sag_kol = box(0.12, 0.12, 0.33) | mat("yesil", color=(0.2, 0.55, 0.35)) | move(0, -0.28, 1.365)
+sol_on_kol = box(0.1, 0.1, 0.32) | mat("ten", color=(0.85, 0.68, 0.55)) | move(0, 0.28, 1.04)
+sag_on_kol = box(0.1, 0.1, 0.32) | mat("ten", color=(0.85, 0.68, 0.55)) | move(0, -0.28, 1.04)
+kova = box(0.28, 0.28, 0.3) | add(box(0.02, 0.3, 0.02), at=(0, 0, 0.22)) | mat("kova", color=(0.5, 0.55, 0.6)) | move(0.35, -0.3, 0.15)
+cuval = box(0.62, 0.36, 0.26) | mat("cuval", color=(0.8, 0.7, 0.45)) | move(0.4, 0, 0.13)
+kutu = box(0.4, 0.4, 0.3) | mat("kutu", color=(0.7, 0.5, 0.3)) | move(0.5, 0, 0.15)
+camera("ust", at=(1.2, -2.4, 3.8), target=(0.1, 0, 0.6), fov=55)
+--- hareket ---
+# Elde yükle dönme: kova sapından, çuval omzunda, kutu kucakta; figür yerinde adım adım
+# döner, yük de onunla döner. Kutuyu döndükten sonra yeni önüne bırakır.
+figür govde: bacaklar=sol_uyluk sag_uyluk, dizler=sol_baldir sag_baldir, kollar=sol_kol sag_kol, dirsekler=sol_on_kol sag_on_kol, kafa=kafa
+
+klip kova
+govde: tut kova, sapından, 0..1.2
+govde: dön 180, 1.2..2.6, devam
+
+klip cuval
+govde: tut cuval, omzunda, 0..1.6
+govde: dön 180, 1.6..3, devam
+
+klip kutu
+govde: tut kutu, 0..1.4
+govde: dön 180, 1.4..2.8, devam
+govde: bırak kutu, 2.8..4.2, devam

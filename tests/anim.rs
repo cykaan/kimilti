@@ -8157,3 +8157,115 @@ fn a_four_legged_one_turns_round_where_it_stands_and_into_a_new_way() {
         glb("at_govde: turn-round 180, 0..1.4\nat_govde: turn-round right 90, 1.4..2.6, devam")
     );
 }
+
+#[test]
+fn what_is_carried_turns_round_with_the_one_turning() {
+    let scene = include_bytes!("../examples/donus_yuk.glb");
+    let script = include_str!("../examples/donus_yuk.kimilti");
+    let script = script.split("--- hareket ---").nth(1).unwrap();
+    let all = clips(scene, script, 253);
+    let k = |p: &str| all[0].2.iter().position(|x| x == p).unwrap();
+    let clip = |name: &str| &all.iter().find(|c| c.0 == name).unwrap().3;
+    let at = |frames: &[Vec<M4>], i: usize, part: &str, p: V3| {
+        let rest = m_inverse(&frames[0][k(part)]).unwrap();
+        m_point(&m_mul(&frames[i][k(part)], &rest), p)
+    };
+    // The bucket and the sack were on the right; turned round, they are still on its right, the
+    // other side of the scene now, off the ground.
+    for (name, thing, p) in [
+        ("kova", "kova", [0.35, 0.15, 0.3]),
+        ("cuval", "cuval", [0.4, 0.13, 0.0]),
+    ] {
+        let frames = clip(name);
+        let last = frames.len() - 1;
+        let body = &frames[last][k("govde")];
+        let ahead = norm(m_dir(body, [1.0, 0.0, 0.0]));
+        let right = norm(m_dir(body, [0.0, 0.0, 1.0]));
+        assert!(ahead[0] < -0.99, "{name} {ahead:?}");
+        let hips = at(frames, last, "govde", [0.0, 1.0, 0.0]);
+        let item = at(frames, last, thing, p);
+        assert!(
+            dot(sub(item, hips), right) > 0.05 && item[1] > 0.3,
+            "{name} {item:?} {hips:?}"
+        );
+    }
+    // The box goes down on the ground in front of it, the way it faces now.
+    let boxed = clip("kutu");
+    let down = at(boxed, boxed.len() - 1, "kutu", [0.5, 0.15, 0.05]);
+    assert!(down[0] < -0.2 && (down[1] - 0.15).abs() < 0.02, "{down:?}");
+    // A barrow or a stretcher is not turned on the spot: it says so.
+    let barrow = include_str!("../examples/elarabasi.kimilti")
+        .split("--- hareket ---")
+        .nth(1)
+        .unwrap();
+    let head: Vec<&str> = barrow
+        .lines()
+        .filter(|l| l.starts_with("figür") || l.starts_with("bağla"))
+        .collect();
+    let turned = format!(
+        "{}\nklip a\ngovde: tut elarabasi, kollarından, 0..1.4\ngovde: dön 180, 1.4..3, devam",
+        head.join("\n")
+    );
+    let out = animate(
+        include_bytes!("../examples/elarabasi.glb"),
+        &turned,
+        &Options::default(),
+    )
+    .unwrap();
+    assert!(
+        out.report
+            .warnings
+            .iter()
+            .any(|w| w.contains("barrow does not turn")),
+        "{:?}",
+        out.report.warnings
+    );
+    // Walked round a bend it goes with its hands on the handles and its wheel on the ground.
+    let round = format!(
+        "{}\nklip a\ngovde: tut elarabasi, kollarından, 0..1.4\ngovde: yürü yol (0,0,0) (1.6,0,0) (2.6,0.9,0) (1.6,1.8,0) (0,1.8,0), 1.4..7, devam",
+        head.join("\n")
+    );
+    let bend = clips(include_bytes!("../examples/elarabasi.glb"), &round, 211);
+    let kb = |p: &str| bend[0].2.iter().position(|x| x == p).unwrap();
+    let frames = &bend.iter().find(|c| c.0 == "a").unwrap().3;
+    let mut worst: f64 = 0.0;
+    for i in 60..200 {
+        let rest = |p: &str| m_inverse(&frames[0][kb(p)]).unwrap();
+        let w = |p: &str, q: V3| m_point(&m_mul(&frames[i][kb(p)], &rest(p)), q);
+        let axle = w("teker", [2.45, 0.18, 0.0]);
+        assert!((axle[1] - 0.18).abs() < 0.015, "{i} {axle:?}");
+        let gap = len(sub(
+            w("elarabasi", [1.05, 0.36, 0.24]),
+            w("sag_on_kol", [1.0, 0.88, 0.28]),
+        ));
+        worst = worst.max(gap);
+    }
+    // (The hand is measured at the end of the forearm as it was made; it twists a little.)
+    assert!(worst < 0.05, "{worst}");
+    let stretcher = include_str!("../examples/sedye.kimilti")
+        .split("--- hareket ---")
+        .nth(1)
+        .unwrap();
+    let head: Vec<&str> = stretcher
+        .lines()
+        .filter(|l| l.starts_with("figür") || l.starts_with("bağla"))
+        .collect();
+    let turned = format!(
+        "{}\nklip a\ngovde: tut sedye, birlikte, 0..1.4\ngovde2: tut sedye, birlikte, 0..1.4\ngovde: dön 180, 1.4..3, devam",
+        head.join("\n")
+    );
+    let out = animate(
+        include_bytes!("../examples/sedye.glb"),
+        &turned,
+        &Options::default(),
+    )
+    .unwrap();
+    assert!(
+        out.report
+            .warnings
+            .iter()
+            .any(|w| w.contains("do not turn round")),
+        "{:?}",
+        out.report.warnings
+    );
+}

@@ -52,6 +52,7 @@
 - [x] Dört ayaklılar yerinde döner (`dön`) ve yön değiştirirken adımlarla döner
 - [x] Dört ayaklının `dön`'ü: basan ayak kaymaz, dönüş sonunda bacak sıçramaz
 - [x] İki ayaklının `dön`'ü: yerinde adımlar, basan ayağın üstünde döner, ayak kaymaz
+- [x] Yükle dönme: elde/omuzda/kucakta döner; el arabası ve sedye için uyarı, kavisli yol
 - [x] At bakımı: `tımar`, `yemle`, `yedek` (yularından tutup yürütme)
 - [x] Kızak: kurtların çektiği kızak, arkada ayakta sürücü (`koltuk=ayakta`), giden kızaktan inme
 - [x] Arabacı: `dizgin-salla`, `dizgin-çek`; iki atlı araba (`koşum araba -> at_govde at2_govde`)
