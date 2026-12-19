@@ -8393,6 +8393,18 @@ fn a_ball_thrown_to_another_is_caught_and_thrown_back() {
     );
     let own = run("govde: tut top, 0..1.2\ngovde: fırlat top govde, 1.4..2.3");
     assert!(own.is_err_and(|e| e.contains("to itself")));
+    let far = run(
+        "govde2: yürü (14,0,0), 0..1.2\ngovde: tut top, 0..1.2\ngovde: fırlat top govde2, 1.4..2.3",
+    )
+    .unwrap();
+    assert!(
+        far.report
+            .warnings
+            .iter()
+            .any(|w| w.contains("too far to throw")),
+        "{:?}",
+        far.report.warnings
+    );
 }
 
 #[test]

@@ -857,7 +857,9 @@ impl Plan {
             }
         }
         let caught = match (&a.at, what) {
-            (Some(to), Doing::Throw) => Some(self.catch_at(k, to, part(THROWN))?),
+            (Some(to), Doing::Throw) => {
+                Some(self.catch_at(k, to, part(THROWN), warnings, m.line)?)
+            }
             _ => None,
         };
         let onto = match a.onto.as_deref().filter(|_| what == Doing::Put) {
@@ -951,7 +953,14 @@ impl Plan {
 
     /// Where a thing thrown to another figure comes to its hands: in front of its chest, on the
     /// side of the one throwing.
-    fn catch_at(&self, k: usize, to: &str, t: f64) -> Result<V3, String> {
+    fn catch_at(
+        &self,
+        k: usize,
+        to: &str,
+        t: f64,
+        warnings: &mut Vec<String>,
+        line: usize,
+    ) -> Result<V3, String> {
         let h = &self.holds[k];
         let other = find_node(&self.nodes, to)?;
         if other == h.body {
@@ -967,6 +976,14 @@ impl Plan {
             .map_or(M_ID, |p| rest_world(&self.nodes, p));
         let leg = h.who.leg * len(m_dir(&home, [0.0, 1.0, 0.0]));
         let way = norm([a[0] - b[0], 0.0, a[2] - b[2]]);
+        // A throw by hand, not a long one: about ten metres for a figure of a man's size.
+        let apart = len([a[0] - b[0], 0.0, a[2] - b[2]]);
+        if apart > 12.0 * leg {
+            warnings.push(format!(
+                "line {}: '{to}' is {apart:.2} away, too far to throw it to; have the two stand nearer",
+                line % crate::lang::BELT
+            ));
+        }
         // As high as its own shoulder would be there, a little below.
         let shoulder = m_point(&home, h.who.arms[h.hands[0].k].shoulder);
         let high = shoulder[1] - 0.3 * leg;
