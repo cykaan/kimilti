@@ -975,7 +975,11 @@ impl Plan {
             .parent
             .map_or(M_ID, |p| rest_world(&self.nodes, p));
         let leg = h.who.leg * len(m_dir(&home, [0.0, 1.0, 0.0]));
-        let way = norm([a[0] - b[0], 0.0, a[2] - b[2]]);
+        // Toward the one throwing; standing on the same spot, the way that one faces.
+        let way = match norm([a[0] - b[0], 0.0, a[2] - b[2]]) {
+            w if len(w) > 0.5 => w,
+            _ => m_dir(&self.swept(h.body, t), m_dir(&home, h.who.front)),
+        };
         // A throw by hand, not a long one: about ten metres for a figure of a man's size.
         let apart = len([a[0] - b[0], 0.0, a[2] - b[2]]);
         if apart > 12.0 * leg {

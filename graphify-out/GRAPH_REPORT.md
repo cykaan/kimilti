@@ -1,7 +1,7 @@
 # Graph Report - kimilti  (2026-12-19)
 
 ## Corpus Check
-- 69 files · ~244,712 words
+- 69 files · ~244,743 words
 - Verdict: corpus is large enough that graph structure adds value.
 - Unclassified: 151 file(s) not represented in the graph (top: .glb 69, .kimilti 63, .kpr 7)
 - WARNING: 151 of 320 files seen (47%) have no supported extractor and are missing from this graph entirely. It may look complete while representing only part of the codebase.
@@ -12,7 +12,7 @@
 - Token cost: 0 input · 0 output
 
 ## Graph Freshness
-- Built from commit: `7d9bfa06`
+- Built from commit: `8b2908dc`
 - Run `git rev-parse HEAD` and compare to check if the graph is stale.
 - Run `graphify update .` after code changes (no API cost).
 
@@ -119,13 +119,13 @@
 ## Surprising Connections (you probably didn't know these)
 - `kımıltı — rehber / full guide` --references--> `kick()`  [INFERRED]
   docs/REHBER.md → tools/make_songs.py
-- `cubes()` --references--> `V3`  [INFERRED]
-  tests/anim.rs → src/math.rs
-- `local_at()` --references--> `Q`  [INFERRED]
-  tests/anim.rs → src/math.rs
-- `local_at()` --references--> `V3`  [INFERRED]
+- `bones()` --references--> `V3`  [INFERRED]
   tests/anim.rs → src/math.rs
 - `close()` --references--> `V3`  [INFERRED]
+  tests/anim.rs → src/math.rs
+- `close_to()` --references--> `V3`  [INFERRED]
+  tests/anim.rs → src/math.rs
+- `cubes()` --references--> `V3`  [INFERRED]
   tests/anim.rs → src/math.rs
 
 ## Import Cycles
@@ -461,7 +461,7 @@ Nodes (9): Plan, Foot, Cord, Paddle, Plan, Pour, Spin, Plan (+1 more)
 _Questions this graph is uniquely positioned to answer:_
 
 - **Why does `V3` connect `V3` to `anim/face.rs`, `render.rs`, `src/beat.rs`, `borrow.rs`, `src/beast.rs`, `parse_motion`, `tests/anim.rs`, `Glb`, `gear.rs`, `src/face.rs`, `Performer`, `.crouched`, `dot`, `sub`, `act.rs`, `.keep_clear`, `Kind`, `rig.rs`, `.at`, `about`, `bow.rs`, `parse`, `build.rs`, `close`, `Curve`, `Going`, `Pivot`, `stance.rs`, `smooth`, `hold.rs`, `FaceNode`, `Hold`, `.mesh`, `Node`, `.strike`, `M4`, `Q`, `Meet`, `BeastDoing`, `strike.rs`, `Plan`?**
-  _High betweenness centrality (0.198) - this node is a cross-community bridge._
+  _High betweenness centrality (0.222) - this node is a cross-community bridge._
 - **Are the 245 inferred relationships involving `V3` (e.g. with `Arm` and `Aside`) actually correct?**
   _`V3` has 245 INFERRED edges - model-reasoned connections that need verification._
 - **What connects `Take`, `Put`, `Throw` to the rest of the system?**
@@ -469,7 +469,7 @@ _Questions this graph is uniquely positioned to answer:_
 - **Should `replay` be split into smaller, more focused modules?**
   _Cohesion score 0.1341991341991342 - nodes in this community are weakly interconnected._
 - **Why does `Glb` connect `Glb` to `render.rs`, `unpack.rs`, `src/beat.rs`, `borrow.rs`, `tests/anim.rs`, `gear.rs`, `V3`, `dot`, `.keep_clear`, `rig.rs`, `fbx.rs`, `about`, `close`, `stance.rs`, `.mesh`, `Node`, `.add_faces`, `.strike`, `M4`, `Q`?**
-  _High betweenness centrality (0.124) - this node is a cross-community bridge._
+  _High betweenness centrality (0.125) - this node is a cross-community bridge._
 - **Are the 46 inferred relationships involving `sub()` (e.g. with `.crouched()` and `.reaches()`) actually correct?**
   _`sub()` has 46 INFERRED edges - model-reasoned connections that need verification._
 - **Should `anim/face.rs` be split into smaller, more focused modules?**
