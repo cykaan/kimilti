@@ -179,6 +179,9 @@ MANY = {
         ("sedye", "tut sedye, birlikte (ikisi de)", "yan"),
         ("kose", "öndeki yol yürür, arkadaki izler", "ust"),
         ("geri_don", "ikisi de dön 180: kavisle çevirir", "donus")]),
+    "ver": (2, 340, 0, [
+        ("kova_ver", "ver kova govde2: uzatır, öbürü alır", "yan"),
+        ("kutu_ver", "iki elle tutulan kutu da elden ele", "capraz")]),
     "yuk": (3, 266, 0, [
         ("cuval_tasi", "tut cuval, omzunda", "yan"),
         ("su_dok", "tut kova, sapından; dök kova", "kovaci"),

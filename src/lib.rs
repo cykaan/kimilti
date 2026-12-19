@@ -786,6 +786,7 @@ game character (one word each; each has its own length, a..b or a length changes
        two legs or four; with a barrow in hand it pushes it round a tight bend instead,
        and two carrying together who both turn take it round a bend, the one behind following
        takip|go-after LEADER: walks in the steps of LEADER's walk that starts at the same time, behind it
+       ver|give THING OTHER: holds it out half way; OTHER takes it out of its hands (face each other)
        tımar|groom ANIMAL (brushes its flank)   yemle|feed ANIMAL (a palm under its muzzle)
        yedek|lead ANIMAL (by the halter, also as both walk): with a four-legged figure in the clip
        dizgin-salla|shake-reins   dizgin-çek|pull-reins (held for longer when given longer): from

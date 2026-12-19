@@ -4388,6 +4388,20 @@ pub const ACTIONS: &[Action] = &[
         ..STILL
     },
     Action {
+        // Holds a thing out to another figure, who takes it from the hand (`anim::hold`).
+        names: &["ver", "give", "hand-over"],
+        seconds: 1.6,
+        keys: &[(0.54, &[(LEAN, 8.0), (NOD, 6.0)]), (1.0, &[])],
+        ..STILL
+    },
+    Action {
+        // And the other one takes it out of that hand.
+        names: &["tut", "tut-elden"],
+        seconds: 1.6,
+        keys: &[(0.54, &[(LEAN, 8.0), (NOD, 6.0)]), (1.0, &[])],
+        ..STILL
+    },
+    Action {
         // With the stock of the rifle: round from the side, both hands on it.
         names: &["dipcik", "butt", "butt-strike", "gun-butt"],
         seconds: 0.75,
