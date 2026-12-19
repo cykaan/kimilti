@@ -1552,7 +1552,7 @@ fn every_move_is_smooth_stays_above_the_floor_and_comes_back() {
             && ![
                 "el-sik", "cak", "kaldir", "sendele", "ok-at", "bin", "binili", "attan-in", "tut",
                 "birak", "bicakla", "surukle", "suruklen", "kurtar", "kurtaril", "timar", "yemle",
-                "yedek", "ver",
+                "yedek", "ver", "pas", "durdur",
             ]
             .contains(&a.names[0])
     }) {
@@ -2409,7 +2409,7 @@ fn skeletons_play_the_moves() {
             && ![
                 "el-sik", "cak", "kaldir", "sendele", "ok-at", "bin", "binili", "attan-in", "tut",
                 "birak", "bicakla", "surukle", "suruklen", "kurtar", "kurtaril", "timar", "yemle",
-                "yedek", "ver",
+                "yedek", "ver", "pas", "durdur",
             ]
             .contains(&a.names[0])
     }) {
@@ -8333,6 +8333,63 @@ fn two_with_a_stretcher_turn_it_round_a_bend() {
     // Not at the same time: still a warning.
     let apart = run("govde: tut sedye, birlikte, 0..1.4\ngovde2: tut sedye, birlikte, 0..1.4\ngovde: dön 180, 1.4..4.4, devam\ngovde2: dön 180, 1.6..4.6, devam");
     assert!(!apart.report.warnings.is_empty());
+}
+
+#[test]
+fn a_ball_kicked_along_the_ground_is_stopped_underfoot_and_passed_back() {
+    let scene = include_bytes!("../examples/pas.glb");
+    let script = include_str!("../examples/pas.kimilti");
+    let script = script.split("--- hareket ---").nth(1).unwrap();
+    let all = clips(scene, script, 300);
+    let k = |p: &str| all[0].2.iter().position(|x| x == p).unwrap();
+    let frames = &all.iter().find(|c| c.0 == "pas").unwrap().3;
+    let at = |i: usize, part: &str, p: V3| {
+        let rest = m_inverse(&frames[0][k(part)]).unwrap();
+        m_point(&m_mul(&frames[i][k(part)], &rest), p)
+    };
+    // As the scene was made (z up there): the ball's middle and its top.
+    let file = |p: V3| [p[0], p[2], -p[1]];
+    let ball = |i: usize| at(i, "top", file([0.32, -0.12, 0.11]));
+    let top = |i: usize| at(i, "top", file([0.32, -0.12, 0.22]));
+    // On the ground all the way, rolling: its top goes round, not along with it.
+    for i in 0..300 {
+        assert!((ball(i)[1] - 0.11).abs() < 0.005, "{i} {:?}", ball(i));
+    }
+    let (a, b) = (ball(60), top(60));
+    assert!(a[0] > 1.0 && a[0] < 2.8, "{a:?}");
+    assert!(len(sub(sub(b, a), [0.0, 0.11, 0.0])) > 0.02, "{a:?} {b:?}");
+    // It stops at the other's right foot just as the foot comes onto it; it does not go on.
+    let stop = ball(100);
+    assert!((stop[0] - 3.0).abs() < 0.08, "{stop:?}");
+    assert!(len(sub(ball(130), stop)) < 1e-6);
+    let sole = at(100, "sag_baldir2", file([3.2, -0.12, 0.0]));
+    assert!(
+        len([sole[0] - stop[0], 0.0, sole[2] - stop[2]]) < 0.12,
+        "{sole:?}"
+    );
+    assert!(sole[1] > 0.2, "{sole:?}");
+    // Then back to the first one's foot.
+    assert!(ball(300)[0] < 0.4, "{:?}", ball(300));
+    let head: Vec<&str> = script.lines().filter(|l| l.starts_with("figür")).collect();
+    let run = |words: &str| {
+        animate(
+            scene,
+            &format!("{}\nklip a\n{words}", head.join("\n")),
+            &Options::default(),
+        )
+    };
+    assert_eq!(
+        run("govde: tekme top govde2, 0.4..1.2").unwrap().glb,
+        run("govde: kick top govde2, 0.4..1.2").unwrap().glb
+    );
+    let own = run("govde: tekme top govde, 0.4..1.2");
+    assert!(own.is_err_and(|e| e.contains("to itself")));
+    let alone = run("govde2: durdur, 0..1");
+    assert!(alone.is_err_and(|e| e.contains("not written on its own")));
+    let held = run("govde: tut top, 0..1.2\ngovde: tekme top govde2, 1.4..2.2");
+    assert!(held.is_err_and(|e| e.contains("in someone's hands")));
+    // A kick at another figure is still a blow.
+    assert!(run("govde: tekme govde2, 0.4..1.2").is_ok());
 }
 
 #[test]

@@ -4395,6 +4395,54 @@ pub const ACTIONS: &[Action] = &[
         ..STILL
     },
     Action {
+        // Kicks a ball along the ground to another figure (`tekme top govde2`; `anim::hold`).
+        names: &["pas", "pass"],
+        seconds: 0.8,
+        keys: &[
+            (
+                0.28,
+                &[
+                    (LEAN, 6.0),
+                    (R_FOOT, -0.3),
+                    (R_FOOT + 1, 0.16),
+                    (r(SWING), 14.0),
+                    (l(SWING), -14.0),
+                ],
+            ),
+            (
+                0.45,
+                &[
+                    (LEAN, -4.0),
+                    (R_FOOT, 0.45),
+                    (R_FOOT + 1, 0.1),
+                    (r(SWING), -12.0),
+                    (l(SWING), 16.0),
+                ],
+            ),
+            (0.7, &[(R_FOOT, 0.2), (R_FOOT + 1, 0.04)]),
+            (1.0, &[]),
+        ],
+        ..STILL
+    },
+    Action {
+        // And the other one stops it under its foot.
+        names: &["durdur", "trap"],
+        seconds: 1.2,
+        keys: &[
+            (
+                0.3,
+                &[(LEAN, 4.0), (NOD, 10.0), (R_FOOT, 0.2), (R_FOOT + 1, 0.3)],
+            ),
+            (
+                0.5,
+                &[(LEAN, 4.0), (NOD, 12.0), (R_FOOT, 0.3), (R_FOOT + 1, 0.27)],
+            ),
+            (0.75, &[(NOD, 8.0), (R_FOOT, 0.3), (R_FOOT + 1, 0.26)]),
+            (1.0, &[]),
+        ],
+        ..STILL
+    },
+    Action {
         // Catches what another throws to it (`fırlat top govde2`).
         names: &["tut", "yakala"],
         seconds: 1.0,

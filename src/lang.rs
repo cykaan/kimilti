@@ -1155,7 +1155,8 @@ fn parse_motion(
             let arrow = !beasts_only && crate::act::ACTIONS[action].names[0] == "ok-at";
             let knife = !beasts_only && crate::act::ACTIONS[action].names[0] == "bicakla";
             let gives = !beasts_only && crate::act::ACTIONS[action].names[0] == "ver";
-            let throws = !beasts_only && crate::act::ACTIONS[action].names[0] == "firlat";
+            let throws =
+                !beasts_only && ["firlat", "tekme"].contains(&crate::act::ACTIONS[action].names[0]);
             let (at, args) = match args {
                 [name]
                     if (arrow || knife || gives || throws)
@@ -1167,9 +1168,13 @@ fn parse_motion(
                 _ if gives => return Err(format!("{verb} needs who takes it: {verb} kova govde2")),
                 _ => (None, args),
             };
-            let hits = hits && !arrow;
+            // `tekme top govde2`: a pass along the ground, no blow.
+            let passes =
+                !beasts_only && crate::act::ACTIONS[action].names[0] == "tekme" && at.is_some();
+            let hits = hits && !arrow && !passes;
             // `yanla duvar`: along its edge, hanging from it.
             let action = match crate::act::ACTIONS[action].names[0] {
+                "tekme" if passes => crate::act::find("pas").expect("in the table"),
                 "yanla" if !beasts_only && object.is_some() => {
                     crate::act::find("asili-yanla").expect("in the table")
                 }
@@ -2806,20 +2811,22 @@ fn bring_partners(
         let name = crate::act::ACTIONS[a.action].names[0];
         // Catching and taking out of a hand come of the other one's fırlat and ver.
         let own = crate::act::ACTIONS[a.action].names[1];
-        if ["yakala", "tut-elden"].contains(&own) && !a.beasts_only && m.line < PARTNER {
+        if ["yakala", "tut-elden", "trap"].contains(&own) && !a.beasts_only && m.line < PARTNER {
+            let own = if own == "trap" { "durdur" } else { own };
+            let n = &m.node;
             return Err(format!(
-                "line {}: {own} is not written on its own; the other one writes fırlat THING {} or ver THING {}",
+                "line {}: {own} is not written on its own; the other one writes fırlat THING {n}, ver THING {n} or tekme THING {n}",
                 m.line % BELT,
-                m.node,
-                m.node
             ));
         }
         let other = match (&a.object, name) {
             (Some(o), "el-sik" | "cak" | "kaldir") if !a.beasts_only && m.line < PARTNER => o,
-            (Some(_), "ver" | "firlat") if !a.beasts_only && m.line < PARTNER => match &a.at {
-                Some(o) => o,
-                None => continue,
-            },
+            (Some(_), "ver" | "firlat" | "pas") if !a.beasts_only && m.line < PARTNER => {
+                match &a.at {
+                    Some(o) => o,
+                    None => continue,
+                }
+            }
             _ => continue,
         };
         if motions.iter().any(|o| o.line == m.line + PARTNER) {
@@ -2866,6 +2873,13 @@ fn bring_partners(
             b.action = crate::act::find(up).expect("in the table");
             b.verb = up.into();
         }
+        if name == "pas" {
+            // It stops it under its foot as it comes.
+            b.object = None;
+            b.at = Some(m.node.clone());
+            b.action = crate::act::find("durdur").expect("in the table");
+            b.verb = "durdur".into();
+        }
         if name == "firlat" {
             // It catches it where it comes to: in both hands if it is big, else in one.
             b.object = a.object.clone();
@@ -2876,11 +2890,19 @@ fn bring_partners(
         let natural = crate::act::ACTIONS[a.action].lasts(1);
         // Long enough to see it come and to have it.
         let flies = if name == "firlat" { 1.2 } else { 0.0 };
+        let done = m.end.unwrap_or(m.start + natural);
+        // Stopping the ball begins as it leaves the foot.
+        let start = if name == "pas" { done - 0.2 } else { m.start };
         more.push(Motion {
             line: m.line + PARTNER,
             node: other.clone(),
             kind: Kind::Act(b),
-            end: Some(m.end.unwrap_or(m.start + natural) + flies),
+            start,
+            end: Some(if name == "pas" {
+                start + 1.2
+            } else {
+                done + flies
+            }),
             chain: before.is_some(),
             ..m.clone()
         });
