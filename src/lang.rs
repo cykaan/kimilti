@@ -2804,6 +2804,16 @@ fn bring_partners(
     for m in motions.iter() {
         let Kind::Act(a) = &m.kind else { continue };
         let name = crate::act::ACTIONS[a.action].names[0];
+        // Catching and taking out of a hand come of the other one's fırlat and ver.
+        let own = crate::act::ACTIONS[a.action].names[1];
+        if ["yakala", "tut-elden"].contains(&own) && !a.beasts_only && m.line < PARTNER {
+            return Err(format!(
+                "line {}: {own} is not written on its own; the other one writes fırlat THING {} or ver THING {}",
+                m.line % BELT,
+                m.node,
+                m.node
+            ));
+        }
         let other = match (&a.object, name) {
             (Some(o), "el-sik" | "cak" | "kaldir") if !a.beasts_only && m.line < PARTNER => o,
             (Some(_), "ver" | "firlat") if !a.beasts_only && m.line < PARTNER => match &a.at {
