@@ -31,7 +31,7 @@ top:     zıpla 1.2, tekrar
 
 The door swings on its hinge, the fan spins, the ball bounces. That's the whole script.
 
-![A figure walks a curved path, then breaks into a run, animated by kımıltı from a few lines of text](examples/kos_tur.gif)
+![A figure walks, runs round a bend, then slows back to a walk, animated by kımıltı from a few lines of text](examples/yuru_kos.gif)
 
 The output is a standard glTF animation: Blender, Unity, Unreal, Godot and three.js play it.
 Agents check their own work from the frame-by-frame preview and the GIF.
