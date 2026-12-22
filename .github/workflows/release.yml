@@ -22,11 +22,11 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - { os: ubuntu-latest, target: x86_64-unknown-linux-musl, name: linux-x64 }
-          - { os: ubuntu-24.04-arm, target: aarch64-unknown-linux-musl, name: linux-arm64 }
-          - { os: windows-latest, target: x86_64-pc-windows-msvc, name: windows-x64 }
-          - { os: macos-latest, target: aarch64-apple-darwin, name: macos-apple-silicon }
-          - { os: macos-latest, target: x86_64-apple-darwin, name: macos-intel }
+          # target=name of the file; both kinds of Mac are built on one machine, as those are scarce.
+          - { os: ubuntu-latest, builds: x86_64-unknown-linux-musl=linux-x64 }
+          - { os: ubuntu-24.04-arm, builds: aarch64-unknown-linux-musl=linux-arm64 }
+          - { os: windows-latest, builds: x86_64-pc-windows-msvc=windows-x64 }
+          - { os: macos-latest, builds: aarch64-apple-darwin=macos-apple-silicon x86_64-apple-darwin=macos-intel }
     runs-on: ${{ matrix.os }}
     defaults:
       run:
@@ -36,40 +36,49 @@ jobs:
         with:
           ref: ${{ env.TAG && format('refs/tags/{0}', env.TAG) || github.sha }}
       - uses: dtolnay/rust-toolchain@stable
-        with:
-          targets: ${{ matrix.target }}
       - name: Build
         env:
           # Nothing to install on Windows either (no Visual C++ runtime).
           RUSTFLAGS: ${{ runner.os == 'Windows' && '-C target-feature=+crt-static' || '' }}
-        run: cargo build --release --locked --target ${{ matrix.target }}
+        run: |
+          for b in ${{ matrix.builds }}; do
+            rustup target add "${b%=*}"
+            cargo build --release --locked --target "${b%=*}"
+          done
       - name: Try it
         # An Intel program runs on an Apple silicon Mac through Rosetta.
         run: |
-          bin="$PWD/target/${{ matrix.target }}/release/kimilti"
-          "$bin" --version
-          cd "$RUNNER_TEMP"
-          "$bin" anim "$GITHUB_WORKSPACE/examples/pas.glb" - -o out.glb --gif out.gif <<< "top: jump 1, 0..1"
-          test -s out.glb && test -s out.gif
+          for b in ${{ matrix.builds }}; do
+            bin="$GITHUB_WORKSPACE/target/${b%=*}/release/kimilti"
+            "$bin" --version
+            out="$RUNNER_TEMP/${b#*=}"
+            "$bin" anim examples/pas.glb - -o "$out.glb" --gif "$out.gif" <<< "top: jump 1, 0..1"
+            test -s "$out.glb" && test -s "$out.gif"
+          done
       - name: Pack
         run: |
-          mkdir -p pack/kimilti
-          cp README.md LICENSE-MIT LICENSE-APACHE COPYRIGHT pack/kimilti/
-          cd pack
-          if [ "$RUNNER_OS" = Windows ]; then
-            cp ../target/${{ matrix.target }}/release/kimilti.exe kimilti/
-            7z a -bso0 kimilti-${{ matrix.name }}.zip kimilti
-          else
-            cp ../target/${{ matrix.target }}/release/kimilti kimilti/
-            tar czf kimilti-${{ matrix.name }}.tar.gz kimilti
-          fi
+          mkdir pack && cd pack
+          for b in ${{ matrix.builds }}; do
+            mkdir kimilti
+            cp ../README.md ../LICENSE-MIT ../LICENSE-APACHE ../COPYRIGHT kimilti/
+            if [ "$RUNNER_OS" = Windows ]; then
+              cp "../target/${b%=*}/release/kimilti.exe" kimilti/
+              7z a -bso0 "kimilti-${b#*=}.zip" kimilti
+            else
+              cp "../target/${b%=*}/release/kimilti" kimilti/
+              tar czf "kimilti-${b#*=}.tar.gz" kimilti
+            fi
+            rm -r kimilti
+          done
       - uses: actions/upload-artifact@v4
         with:
-          name: kimilti-${{ matrix.name }}
+          name: kimilti-${{ matrix.os }}
           path: pack/kimilti-*
           if-no-files-found: error
   attach:
-    if: github.event_name == 'release' || (github.event_name == 'workflow_dispatch' && inputs.tag != '')
+    # Also when one of the builds did not come through: what there is goes in, and running the
+    # failed ones again adds the rest.
+    if: ${{ !cancelled() && (github.event_name == 'release' || (github.event_name == 'workflow_dispatch' && inputs.tag != '')) }}
     needs: build
     runs-on: ubuntu-latest
     permissions:
