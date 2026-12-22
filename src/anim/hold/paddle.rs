@@ -143,6 +143,22 @@ impl Plan {
                 a.verb
             ));
         }
+        // Both hands are on one thing at a time.
+        let span = m.end.unwrap_or(m.start + ACTIONS[a.action].lasts(a.times)) - m.start;
+        let busy = self.paddles.iter().find(|p| {
+            (p.body == body || p.object == object)
+                && m.start < p.start + p.span - 1e-6
+                && p.start < m.start + span - 1e-6
+        });
+        if let Some(p) = busy {
+            return Err(format!(
+                "{} begins while {} still goes on ({}..{}), and both take both hands; let one end before the other begins",
+                a.verb,
+                p.act.verb,
+                p.start,
+                p.start + p.span
+            ));
+        }
         let who = performer(glb, &self.nodes, body, a, zup)?;
         let home = self.nodes[body]
             .parent

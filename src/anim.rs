@@ -744,7 +744,8 @@ pub fn find_node(nodes: &[Node], name: &str) -> Result<usize, String> {
                 names.push("...");
             }
             Err(format!(
-                "no node named '{name}' (nodes: {})",
+                "no node named '{name}'{} (nodes: {})",
+                crate::near::hint(name, nodes.iter().map(|n| n.name.as_str())),
                 names.join(", ")
             ))
         }

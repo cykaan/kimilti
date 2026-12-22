@@ -6971,6 +6971,81 @@ fn godot_is_told_not_to_thin_out_the_keys() {
     let text = kimilti::GODOT_IMPORT;
     assert!(text.contains("importer=\"scene\"") && text.contains("[params]"));
     assert!(text.contains("\"PATH:AnimationPlayer\": {\"optimizer/enabled\": false}"));
+    // Nor to read a kick or a shot at 30 moments a second.
+    assert!(text.contains("\nanimation/fps=120\n"));
+}
+
+#[test]
+fn a_mistyped_word_is_answered_with_the_one_that_was_meant() {
+    let scene = include_bytes!("../examples/pas.glb");
+    let says = |words: &str| {
+        let head = "figür govde: bacaklar=sol_uyluk sag_uyluk, dizler=sol_baldir sag_baldir";
+        animate(
+            scene,
+            &format!("{head}\nklip a\n{words}"),
+            &Options::default(),
+        )
+        .err()
+        .unwrap_or_default()
+    };
+    for (words, meant) in [
+        ("govde: yuur (1,0,0), 0..1", "did you mean 'yürü'?"),
+        ("govde: tekmee, 0..1", "did you mean 'tekme'?"),
+        ("govdr: yürü (1,0,0), 0..1", "did you mean 'govde'?"),
+        (
+            "govde: yürü (1,0,0), 0..1, yumusk",
+            "did you mean 'yumuşak'?",
+        ),
+        ("tpo: döndür z 90, 0..1", "did you mean 'top'?"),
+    ] {
+        assert!(says(words).contains(meant), "{words}: {}", says(words));
+    }
+    // Nothing near: no guess.
+    assert!(!says("govde: qqqqqqqq, 0..1").contains("did you mean"));
+}
+
+#[test]
+fn numbers_past_any_scene_are_refused_not_written_as_no_number() {
+    let scene = include_bytes!("../examples/pas.glb");
+    for words in [
+        "top: git (1e308,0,0), 0..1",
+        "top: döndür z 1e9, 0..1",
+        "top: git (1,0,0), 0..1e300",
+    ] {
+        let e = animate(scene, &format!("klip a\n{words}"), &Options::default()).err();
+        assert!(
+            e.is_some_and(|e| e.contains("too large a number")),
+            "{words}"
+        );
+    }
+    let late = animate(
+        scene,
+        "klip a\ntop: git (1,0,0), 0..9000",
+        &Options::default(),
+    )
+    .err();
+    assert!(late.is_some_and(|e| e.contains("within 3600 seconds")));
+    assert!(animate(
+        scene,
+        "klip a\ntop: git (100000,0,0), 0..1",
+        &Options::default()
+    )
+    .is_ok());
+}
+
+#[test]
+fn two_jobs_for_both_hands_at_once_are_refused() {
+    let scene = include_bytes!("../examples/ciftlik.glb");
+    let script = include_str!("../examples/ciftlik.kimilti");
+    let figure = script.lines().find(|l| l.starts_with("figür")).unwrap();
+    let run = |second: &str| {
+        let words = format!("{figure}\nklip a\ngovde: odun-kes balta 3, 0..5\ngovde: {second}");
+        animate(scene, &words, &Options::default())
+    };
+    // Each held on to the other's hands without end, and the program fell over.
+    let e = run("tırmıkla tirmik 3, 0..5").err();
+    assert!(e.is_some_and(|e| e.contains("both take both hands")));
+    assert!(run("tırmıkla tirmik 3, 5..10").is_ok());
 }
 
 #[test]
