@@ -675,10 +675,7 @@ fn given(glb: &Glb, i: usize, what: &str) -> Option<(V3, V3)> {
 
 fn own_bounds(glb: &Glb, nodes: &[Node], i: usize, parent: &M4) -> Option<(V3, V3)> {
     let m = m_mul(parent, &local_matrix(&nodes[i]));
-    let mut acc = nodes[i]
-        .mesh
-        .and_then(|mi| glb.mesh_bounds(mi))
-        .map(|b| box_through(&m, b));
+    let mut acc = nodes[i].mesh.and_then(|mi| glb.mesh_box(mi, &m));
     for (c, cn) in nodes.iter().enumerate() {
         let ex = &glb.json["nodes"][c]["extras"];
         // `kipir_shape`: files written before the rename to kımıltı.

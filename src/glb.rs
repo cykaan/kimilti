@@ -137,38 +137,43 @@ impl Glb {
     /// unscaled. Children attached under a non-uniformly scaled node would otherwise be sheared
     /// when they rotate (glTF has no way to stop scale from passing down).
     fn split_scale(&mut self, i: usize) -> Result<(), String> {
-        let nodes = self.nodes()?;
-        let n = &nodes[i];
+        let n = &self.nodes()?[i];
         if n.s.iter().all(|&k| (k - 1.0).abs() < 1e-9) {
             return Ok(());
         }
-        let sm = m_trs([0.0; 3], QI, n.s);
-        // Existing children were placed under the scaled node: put that scale into them.
-        for c in self.json["nodes"][i]["children"]
-            .as_array()
-            .cloned()
-            .unwrap_or_default()
-        {
+        self.split(i, (n.t, n.r, [1.0; 3]), (QI, n.s))
+    }
+
+    /// Gives a node's turn, and its size with it, to a new child that carries its mesh.
+    pub(crate) fn split_turn(&mut self, i: usize) -> Result<(), String> {
+        let n = &self.nodes()?[i];
+        self.split(i, (n.t, QI, [1.0; 3]), (n.r, n.s))
+    }
+
+    /// Leaves a node with `stays` of its transform; the turn and size taken off go to a new child
+    /// with its mesh, and into the children it has.
+    fn split(&mut self, i: usize, stays: (V3, Q, V3), (r, s): (Q, V3)) -> Result<(), String> {
+        let nodes = self.nodes()?;
+        let taken = m_trs([0.0; 3], r, s);
+        let list = self.json["nodes"][i]["children"].as_array().cloned();
+        for c in list.unwrap_or_default() {
             let Some(c) = c.as_u64().map(|c| c as usize) else {
                 continue;
             };
             let cn = &nodes[c];
-            let (t, r, s) = m_decompose(&m_mul(&sm, &m_trs(cn.t, cn.r, cn.s)));
-            let o = self.json["nodes"][c].as_object_mut().ok_or("bad node")?;
-            o.remove("matrix");
-            o.insert("translation".into(), json!(t));
-            o.insert("rotation".into(), json!(r));
-            o.insert("scale".into(), json!(s));
+            let at = m_decompose(&m_mul(&taken, &m_trs(cn.t, cn.r, cn.s)));
+            self.place(c, at)?;
         }
-        let mut shape = json!({"name": format!("{}_sekil", n.name), "scale": n.s, "extras": {"kimilti_shape": true}});
+        let name = format!("{}_sekil", nodes[i].name);
+        let mut shape = json!({"name": name, "scale": s, "extras": {"kimilti_shape": true}});
+        if r != QI {
+            shape["rotation"] = json!(r);
+        }
         let node = self.json["nodes"][i].as_object_mut().ok_or("bad node")?;
         if let Some(m) = node.remove("mesh") {
             shape["mesh"] = m;
         }
-        node.remove("matrix");
-        node.insert("translation".into(), json!(n.t));
-        node.insert("rotation".into(), json!(n.r));
-        node.insert("scale".into(), json!([1.0, 1.0, 1.0]));
+        self.place(i, stays)?;
         let arr = self.json["nodes"].as_array_mut().ok_or("no nodes")?;
         arr.push(shape);
         let k = arr.len() - 1;
@@ -179,6 +184,16 @@ impl Glb {
             Some(ch) => ch.push(json!(k)),
             None => self.json["nodes"][i]["children"] = json!([k]),
         }
+        Ok(())
+    }
+
+    /// Writes where a node is in its parent.
+    pub(crate) fn place(&mut self, i: usize, (t, r, s): (V3, Q, V3)) -> Result<(), String> {
+        let n = self.json["nodes"][i].as_object_mut().ok_or("bad node")?;
+        n.remove("matrix");
+        n.insert("translation".into(), json!(t));
+        n.insert("rotation".into(), json!(r));
+        n.insert("scale".into(), json!(s));
         Ok(())
     }
 
@@ -230,14 +245,7 @@ impl Glb {
             Some(ch) => ch.push(child_v),
             None => pn["children"] = json!([child]),
         }
-        let cn = self.json["nodes"][child]
-            .as_object_mut()
-            .ok_or("bad node")?;
-        cn.remove("matrix");
-        cn.insert("translation".into(), json!(t));
-        cn.insert("rotation".into(), json!(r));
-        cn.insert("scale".into(), json!(s));
-        Ok(())
+        self.place(child, (t, r, s))
     }
 
     /// Whether the JSON is built the way glTF says: lists of objects that point to things there
@@ -735,12 +743,18 @@ impl Glb {
         Some((self.bin.get(from..to)?, wrap))
     }
 
-    /// Bounds of mesh `m` in mesh space, from the POSITION accessors' min/max (or the data).
+    /// Bounds of mesh `m` in mesh space.
     pub fn mesh_bounds(&self, m: usize) -> Option<(V3, V3)> {
+        self.mesh_box(m, &M_ID)
+    }
+
+    /// Bounds of mesh `m` as `by` places it, from its points: no wider than it is when turned.
+    pub fn mesh_box(&self, m: usize, by: &M4) -> Option<(V3, V3)> {
         let mut lo = [f64::INFINITY; 3];
         let mut hi = [f64::NEG_INFINITY; 3];
         for p in self.mesh_prims(m).ok()? {
             for v in p.pos {
+                let v = m_point(by, v);
                 for k in 0..3 {
                     lo[k] = lo[k].min(v[k]);
                     hi[k] = hi[k].max(v[k]);

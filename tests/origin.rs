@@ -1,7 +1,8 @@
 // SPDX-License-Identifier: MIT OR Apache-2.0
 // kımıltı (kimilti) — Copyright (C) 2026 Kaan (github.com/cykaan)
-//! Where a part has its origin is up to whoever made the model: at its middle, at a corner, at the
-//! middle of the whole scene. The same motion comes out whichever it is.
+//! How a model is put together is up to whoever made it: where a part has its origin, which way its
+//! node is turned, whether all of it is inside one more node, on its side and a hundredth of the
+//! size. The same motion comes out whichever it is.
 
 use kimilti::image::{Image, Wrap};
 use kimilti::{animate, glb::Glb, Options};
@@ -79,6 +80,45 @@ fn moved(scene: &[u8]) -> Vec<u8> {
     glb.to_bytes()
 }
 
+/// The scene inside a node as exporters like to write it, and still where it was.
+fn wrapped(scene: &[u8]) -> Vec<u8> {
+    let mut glb = Glb::parse(scene).unwrap();
+    glb.json.as_object_mut().unwrap().remove("animations");
+    let h = std::f64::consts::FRAC_1_SQRT_2;
+    let top = glb.json["scenes"][0]["nodes"].clone();
+    // On its side: up in the file is ahead in there. Everything in it is turned back.
+    for i in top.as_array().unwrap() {
+        let n = &mut glb.json["nodes"][i.as_u64().unwrap() as usize];
+        let list = |v: &Value, d: &[f64]| -> Vec<f64> {
+            let all = v
+                .as_array()
+                .map(|a| a.iter().map(|x| x.as_f64().unwrap()).collect());
+            all.unwrap_or(d.to_vec())
+        };
+        assert!(n["matrix"].is_null());
+        let t = list(&n["translation"], &[0.0; 3]);
+        let q = list(&n["rotation"], &[0.0, 0.0, 0.0, 1.0]);
+        let s = list(&n["scale"], &[1.0; 3]);
+        let t = [t[0] - 1.5, t[1] - 0.4, t[2] + 2.0];
+        n["translation"] = json!([t[0] * 100.0, -t[2] * 100.0, t[1] * 100.0]);
+        n["rotation"] = json!([
+            h * (q[0] + q[3]),
+            h * (q[1] - q[2]),
+            h * (q[2] + q[1]),
+            h * (q[3] - q[0])
+        ]);
+        n["scale"] = json!([s[0] * 100.0, s[1] * 100.0, s[2] * 100.0]);
+    }
+    let nodes = glb.json["nodes"].as_array_mut().unwrap();
+    nodes.push(
+        json!({"name": "RootNode", "children": top, "translation": [1.5, 0.4, -2.0],
+        "rotation": [-h, 0.0, 0.0, h], "scale": [0.01, 0.01, 0.01]}),
+    );
+    let root = nodes.len() - 1;
+    glb.json["scenes"][0]["nodes"] = json!([root]);
+    glb.to_bytes()
+}
+
 /// The scene as it was before anything moved.
 fn still(scene: &[u8]) -> Vec<u8> {
     let mut glb = Glb::parse(scene).unwrap();
@@ -87,13 +127,16 @@ fn still(scene: &[u8]) -> Vec<u8> {
 }
 
 #[test]
-fn the_same_motion_wherever_the_origins_are() {
+fn the_same_motion_however_the_model_is_put_together() {
     let examples = concat!(env!("CARGO_MANIFEST_DIR"), "/examples/");
     for (name, clip) in [
         ("yakala", "at_yakala"),
         ("ver", ""),
         ("araba", "arabaya_bin"),
         ("siper", "vurulur"),
+        ("yuru", ""),
+        ("tekne", "binip_kürek"),
+        ("kurt", "koş"),
     ] {
         let scene = std::fs::read(format!("{examples}{name}.glb")).unwrap();
         let script = std::fs::read_to_string(format!("{examples}{name}.kimilti")).unwrap();
@@ -115,19 +158,23 @@ fn the_same_motion_wherever_the_origins_are() {
             let shown = Image::read(&made.preview.unwrap()).unwrap();
             (shown, made.report.warnings)
         };
-        let ((a, said), (b, says)) = (picture(&still(&scene)), picture(&moved(&scene)));
-        assert_eq!(said.len(), says.len(), "{name}: {says:?}");
-        let places = (0..320 * 320).map(|i| [(i % 320) as f32 + 0.5, (i / 320) as f32 + 0.5]);
-        let seen = |i: &Image, [u, v]: [f32; 2]| i.at(u / 320.0, v / 320.0, 0.0, [Wrap::Clamp; 2]);
-        let apart = places
-            .filter(|&p| {
-                let (a, b) = (seen(&a, p), seen(&b, p));
-                (0..3).any(|k| (a[k] - b[k]).abs() > 0.2)
-            })
-            .count();
-        assert!(
-            apart < 40,
-            "{name}: {apart} places in the picture are not the same"
-        );
+        let (a, said) = picture(&still(&scene));
+        for other in [moved(&scene), wrapped(&scene)] {
+            let (b, says) = picture(&other);
+            assert_eq!(said.len(), says.len(), "{name}: {says:?}");
+            let places = (0..320 * 320).map(|i| [(i % 320) as f32 + 0.5, (i / 320) as f32 + 0.5]);
+            let seen =
+                |i: &Image, [u, v]: [f32; 2]| i.at(u / 320.0, v / 320.0, 0.0, [Wrap::Clamp; 2]);
+            let apart = places
+                .filter(|&p| {
+                    let (a, b) = (seen(&a, p), seen(&b, p));
+                    (0..3).any(|k| (a[k] - b[k]).abs() > 0.2)
+                })
+                .count();
+            assert!(
+                apart < 40,
+                "{name}: {apart} places in the picture are not the same"
+            );
+        }
     }
 }

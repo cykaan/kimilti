@@ -577,12 +577,8 @@ impl Plan {
             if let Some(w) = self.wheel_of(glb, horse, a)? {
                 // Where it is as the one at it sees it, sitting there.
                 let world = rest_world(&self.nodes, w);
-                let (lo, hi) = glb
-                    .mesh_bounds(
-                        self.nodes[w]
-                            .mesh
-                            .ok_or("the steering wheel has no shape")?,
-                    )
+                let back = m_inverse(&local_matrix(&self.nodes[w])).unwrap_or(M_ID);
+                let (lo, hi) = own_bounds(glb, &self.nodes, w, &back)
                     .ok_or("the steering wheel has no shape")?;
                 let size = sub(hi, lo);
                 let thin = (0..3)

@@ -23,6 +23,7 @@ pub mod page;
 pub mod render;
 pub mod ride;
 mod rig;
+mod settle;
 pub mod unpack;
 pub mod wall;
 
@@ -121,6 +122,8 @@ pub fn animate(glb_bytes: &[u8], script_src: &str, opts: &Options) -> Result<Out
     let mut script = lang::parse_with(script_src, opts.song.as_ref().map(|s| s.tempo))?;
     let (mut glb, packed, missing) = opened(glb_bytes, &opts.files)?;
     let held = glb.bin.len();
+    let whole: Vec<&str> = script.skins.iter().map(|s| s.1.as_str()).collect();
+    settle::settle(&mut glb, script_src, &whole)?;
     let zup = opts.zup.unwrap_or_else(|| glb.from_forma());
     // Bones first (so bağla and motions can name them), then attachments, then skins.
     let to_file = |v: math::V3| if zup { [v[0], v[2], -v[1]] } else { v };
