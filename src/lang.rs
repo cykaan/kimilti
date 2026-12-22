@@ -853,10 +853,17 @@ fn words(s: &str) -> Vec<String> {
 
 fn num(w: &str) -> Result<f64, String> {
     let t = w.trim().trim_end_matches(['s', 'S', '°']);
-    t.parse::<f64>()
-        .ok()
-        .filter(|v| v.is_finite())
-        .ok_or_else(|| format!("'{w}' is not a number"))
+    let v = t.parse::<f64>().ok().filter(|v| v.is_finite());
+    let v = v.ok_or_else(|| format!("'{w}' is not a number"))?;
+    sane(v).ok_or_else(|| format!("'{w}' is too large a number (at most {MOST})"))
+}
+
+/// The largest number a script may have, either way. Far beyond any scene; past it the sums that
+/// place a body run out of digits, and the file would hold what is no number at all.
+const MOST: f64 = 1e6;
+
+fn sane(v: f64) -> Option<f64> {
+    (v.abs() <= MOST).then_some(v)
 }
 
 /// A count of beats written like `4v`, `4vuruş` or `4beat`.
@@ -865,7 +872,7 @@ fn beats(w: &str) -> Option<f64> {
     let n = ["vuruslar", "vurus", "beats", "beat", "v", "b"]
         .iter()
         .find_map(|s| f.strip_suffix(s))?;
-    n.trim().parse::<f64>().ok().filter(|v| v.is_finite())
+    n.trim().parse::<f64>().ok().and_then(sane)
 }
 
 fn need_tempo(w: &str, tempo: Option<Tempo>) -> Result<Tempo, String> {
@@ -934,6 +941,146 @@ fn scale_value(w: &str) -> Result<V3, String> {
         Ok([s, s, s])
     }
 }
+
+/// The moves `parse_motion` knows by itself; those of `act`, `beast` and `face` have tables.
+const VERBS: [&str; 26] = [
+    "git",
+    "move",
+    "döndür",
+    "çevir",
+    "rotate",
+    "turn",
+    "yol",
+    "path",
+    "bak",
+    "look",
+    "zıpla",
+    "jump",
+    "salla",
+    "wobble",
+    "titre",
+    "shake",
+    "nabız",
+    "pulse",
+    "ölçekle",
+    "scale",
+    "yürü",
+    "walk",
+    "koş",
+    "run",
+    "takip",
+    "dön",
+];
+
+fn verbs() -> impl Iterator<Item = &'static str> {
+    let act = crate::act::ACTIONS.iter().flat_map(|a| a.names);
+    let beast = crate::beast::ACTIONS.iter().flat_map(|a| a.names);
+    VERBS.into_iter().chain(act.chain(beast).copied())
+}
+
+/// What may follow a move after a comma, for naming the one a mistyped word was meant to be.
+const OPTIONS: [&str; 74] = [
+    "devam",
+    "then",
+    "tekrar",
+    "repeat",
+    "döngü",
+    "loop",
+    "git-gel",
+    "pingpong",
+    "yumuşak",
+    "menteşe",
+    "pivot",
+    "yön",
+    "direction",
+    "kapalı",
+    "closed",
+    "yerinde",
+    "in-place",
+    "sol",
+    "left",
+    "sağ",
+    "right",
+    "sabit",
+    "fixed",
+    "bacaklar",
+    "legs",
+    "dizler",
+    "knees",
+    "kollar",
+    "arms",
+    "dirsekler",
+    "elbows",
+    "adım",
+    "stride",
+    "açı",
+    "angle",
+    "basamak",
+    "stairs",
+    "yükseklik",
+    "height",
+    "üstüne",
+    "onto",
+    "elde",
+    "in-hand",
+    "tek-el",
+    "one-hand",
+    "iki-el",
+    "two-hands",
+    "çekerek",
+    "pulling",
+    "iterek",
+    "pushing",
+    "kemerden",
+    "from-belt",
+    "kemere",
+    "to-belt",
+    "dik",
+    "upright",
+    "sapından",
+    "by-handle",
+    "omzunda",
+    "on-shoulder",
+    "kollarından",
+    "birlikte",
+    "together",
+    "üstünde",
+    "mounted",
+    "içinde",
+    "inside",
+    "camdan",
+    "out-window",
+    "koltuk",
+    "seat",
+    "çekmece",
+    "drawer",
+];
+
+/// The parts a `figür` line may name.
+const PARTS: [&str; 22] = [
+    "bacaklar",
+    "legs",
+    "kollar",
+    "arms",
+    "dizler",
+    "knees",
+    "dirsekler",
+    "elbows",
+    "ön-bacaklar",
+    "front-legs",
+    "ön-dizler",
+    "arka-bacaklar",
+    "hind-legs",
+    "arka-dizler",
+    "boyun",
+    "neck",
+    "kuyruk",
+    "tail",
+    "kafa",
+    "head",
+    "gözler",
+    "ağız",
+];
 
 fn parse_motion(
     line_no: usize,
@@ -1307,7 +1454,8 @@ fn parse_motion(
         )),
         other => {
             return Err(format!(
-                "unknown motion '{other}' (use git/move, döndür/rotate, ölçekle/scale, yürü/walk)"
+                "unknown motion '{verb}'{}; git/move, döndür/rotate, ölçekle/scale, yürü/walk and the rest are listed by  kimilti spec",
+                crate::near::hint(other, verbs())
             ))
         }
     };
@@ -1382,11 +1530,17 @@ fn parse_motion(
             }
         }
         if let Some((a, b)) = opt.split_once("..") {
-            m.start = time_at(a, tempo)?;
+            // No later than a clip can last (`süre`).
+            let when = |w: &str| {
+                let t = time_at(w, tempo)?;
+                let late = || format!("'{opt}': a move must be over within 3600 seconds");
+                (t <= 3600.0).then_some(t).ok_or_else(late)
+            };
+            m.start = when(a)?;
             if b.trim().is_empty() {
                 continue; // `1..`: from there on, for as long as it takes
             }
-            let e = time_at(b, tempo)?;
+            let e = when(b)?;
             if e <= m.start {
                 return Err(format!("time range '{opt}' must end after it starts"));
             }
@@ -1511,7 +1665,13 @@ fn parse_motion(
                     }
                 };
             }
-            _ => return Err(format!("unknown option '{opt}'")),
+            _ => {
+                let word = opt.split('=').next().unwrap_or_default().trim();
+                return Err(format!(
+                    "unknown option '{opt}'{}",
+                    crate::near::hint(word, OPTIONS)
+                ));
+            }
         }
     }
     // Plays of different sizes only join up when each one ends where it began.
@@ -2094,7 +2254,8 @@ pub fn parse_with(src: &str, song: Option<Tempo>) -> Result<Script, String> {
                     continue;
                 }
                 if !limbs.option(&fold(k.trim()), v.trim()).map_err(err)? {
-                    return Err(err(format!("unknown part '{}'; {usage}", k.trim())));
+                    let near = crate::near::hint(k.trim(), PARTS);
+                    return Err(err(format!("unknown part '{}'{near}; {usage}", k.trim())));
                 }
             }
             if body.is_empty() || limbs == Limbs::default() {
@@ -2207,9 +2368,9 @@ pub fn parse_with(src: &str, song: Option<Tempo>) -> Result<Script, String> {
                 }
                 "sure" | "duration" => {
                     let d = time_at(val, tempo).map_err(err)?;
-                    if d <= 0.0 || d > 3600.0 {
+                    if !(0.01..=3600.0).contains(&d) {
                         return Err(err(
-                            "süre/duration must be between 0 and 3600 seconds".into()
+                            "süre/duration must be between 0.01 and 3600 seconds".into()
                         ));
                     }
                     target.duration = Some(d);

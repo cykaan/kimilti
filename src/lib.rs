@@ -18,6 +18,7 @@ pub mod glb;
 pub mod image;
 pub mod lang;
 pub mod math;
+mod near;
 pub mod render;
 pub mod ride;
 mod rig;
@@ -94,8 +95,10 @@ fn opened(
 
 /// What Godot needs to play the clips as they are, beside `out.glb` as `out.glb.import`: its
 /// importer thins out keys, and a path at an even speed loses its curve (keys whose speeds
-/// match go, whichever way they point), so that is turned off. Godot fills in the rest.
-pub const GODOT_IMPORT: &str = "[remap]\n\nimporter=\"scene\"\n\n[params]\n\n_subresources={\"nodes\": {\"PATH:AnimationPlayer\": {\"optimizer/enabled\": false}}}\n";
+/// match go, whichever way they point), so that is turned off. It also takes the clips down at 30
+/// moments a second, and a kick, a throw or a shot falls between two of them (a kicked ball is up
+/// to 19 cm off); 120 is the most it goes to. Godot fills in the rest.
+pub const GODOT_IMPORT: &str = "[remap]\n\nimporter=\"scene\"\n\n[params]\n\nanimation/fps=120\n_subresources={\"nodes\": {\"PATH:AnimationPlayer\": {\"optimizer/enabled\": false}}}\n";
 
 /// The model as a plain `.glb`, with the clips it has and nothing added; `files` are its pictures
 /// (see `Options::files`). Also what there is to warn of.
@@ -260,7 +263,8 @@ pub fn animate(glb_bytes: &[u8], script_src: &str, opts: &Options) -> Result<Out
             })
             .ok_or_else(|| {
                 format!(
-                    "no clip named '{want}' (clips: {})",
+                    "no clip named '{want}'{} (clips: {})",
+                    near::hint(want, clips.iter().map(|c| c.0.as_str())),
                     clips
                         .iter()
                         .map(|c| c.0.as_str())

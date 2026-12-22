@@ -105,6 +105,7 @@ impl Glb {
             return Err(".glb JSON is not an object".into());
         }
         let mut glb = Glb { json, bin };
+        glb.sound()?;
         let packed = crate::unpack::open(&mut glb)?;
         Ok((glb, packed))
     }
@@ -239,6 +240,67 @@ impl Glb {
         Ok(())
     }
 
+    /// Whether the JSON is built the way glTF says: lists of objects that point to things there
+    /// are. The rest of the program counts on it, and a broken file is told apart here.
+    fn sound(&self) -> Result<(), String> {
+        const LISTS: [&str; 14] = [
+            "accessors",
+            "animations",
+            "buffers",
+            "bufferViews",
+            "cameras",
+            "images",
+            "materials",
+            "meshes",
+            "nodes",
+            "samplers",
+            "scenes",
+            "skins",
+            "textures",
+            "extensionsUsed",
+        ];
+        for key in LISTS {
+            let Some(list) = self.json.get(key) else {
+                continue;
+            };
+            let list = list.as_array();
+            let list = list.ok_or(format!(".glb JSON: '{key}' is not a list"))?;
+            let bad = |v: &Value| match key {
+                "extensionsUsed" => !v.is_string(),
+                _ => !v.is_object(),
+            };
+            if let Some(i) = list.iter().position(bad) {
+                return Err(format!(".glb JSON: {key} {i} is not what glTF has there"));
+            }
+        }
+        for (i, n) in self.arr("nodes").iter().enumerate() {
+            for (key, list) in [("mesh", "meshes"), ("skin", "skins"), ("camera", "cameras")] {
+                let there = |v: &Value| v.as_u64().is_some_and(|k| k < self.arr(list).len() as u64);
+                if n.get(key).is_some_and(|v| !there(v)) {
+                    return Err(format!("node {i} has a {key} that is not in the file"));
+                }
+            }
+            if n.get("children").is_some_and(|c| !c.is_array()) {
+                return Err(format!("node {i} has a bad child"));
+            }
+            // As far as a scene could ever reach, and still a number when written.
+            let far = |v: &Value| v.as_f64().is_some_and(|v| v.abs() > 1e12);
+            let put = ["translation", "rotation", "scale", "matrix"];
+            let put = put.iter().filter_map(|k| n[*k].as_array());
+            if put.flatten().any(far) {
+                return Err(format!("node {i} has a malformed transform"));
+            }
+        }
+        for (i, m) in self.arr("meshes").iter().enumerate() {
+            let prims = m["primitives"].as_array();
+            let good = |p: &Value| p["attributes"].is_object();
+            if !prims.is_some_and(|p| p.iter().all(good)) {
+                return Err(format!("mesh {i} has no proper primitives"));
+            }
+        }
+        Ok(())
+    }
+
     fn arr(&self, key: &str) -> &[Value] {
         self.json
             .get(key)
@@ -362,6 +424,10 @@ impl Glb {
             .get(idx)
             .ok_or("accessor index out of range")?;
         let count = a["count"].as_u64().ok_or("accessor without count")? as usize;
+        // More than the largest file could hold is a broken count, not a large model.
+        if count.checked_mul(comps).is_none_or(|n| n > MAX_BYTES / 4) {
+            return Err(format!("accessor {idx} has an impossible count ({count})"));
+        }
         let parts = a["normalized"].as_bool().unwrap_or(false);
         let kind = (a["componentType"].as_u64().unwrap_or(0), parts);
         let mut out = match a.get("bufferView") {
@@ -414,11 +480,12 @@ impl Glb {
             .as_u64()
             .map(|s| s as usize)
             .unwrap_or(esize * comps);
-        let base = bv["byteOffset"].as_u64().unwrap_or(0) as usize
-            + a["byteOffset"].as_u64().unwrap_or(0) as usize;
+        let from = |v: &Value| v["byteOffset"].as_u64().unwrap_or(0) as usize;
+        let base = from(bv).saturating_add(from(a));
         if count > 0 {
-            let last = base + stride * (count - 1) + esize * comps;
-            if last > self.bin.len() {
+            let last = stride.checked_mul(count - 1);
+            let last = last.and_then(|n| n.checked_add(esize * comps)?.checked_add(base));
+            if last.is_none_or(|n| n > self.bin.len()) {
                 return Err("accessor runs past the binary chunk".into());
             }
         }

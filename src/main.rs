@@ -20,8 +20,9 @@ USAGE:
   kimilti spec                           print the script language
   kimilti --version
 
---godot also writes <out.glb>.import, so that Godot plays the clips without thinning their keys
-(its optimizer bends a curved path by up to 20 cm); one that is there is left alone.
+--godot also writes <out.glb>.import, so that Godot takes the clips in at 120 moments a second and
+does not thin their keys (else a curved path or a kicked ball is up to 20 cm off); one that is
+there is left alone.
 --quiet (-q) prints only warnings and errors. After a successful output a one-line credit note
 is shown once per terminal session; --quiet, --json or KIMILTI_NO_CREDIT=1 turn it off.
 Output files carry a small 'made with kımıltı' signature in their metadata (not in the picture).
@@ -33,11 +34,12 @@ fn godot_import(out: &str) -> Result<Option<String>, String> {
     let path = format!("{out}.import");
     if std::path::Path::new(&path).exists() {
         let had = std::fs::read_to_string(&path).unwrap_or_default();
-        if had.contains("\"optimizer/enabled\": false") {
+        let even = had.contains("\"optimizer/enabled\": false");
+        if even && had.contains("animation/fps=120") {
             return Ok(None);
         }
         return Ok(Some(format!(
-            "{path} is there already and was left as it is; in Godot turn off Optimizer for the AnimationPlayer in its import settings, or a curved path bends"
+            "{path} is there already and was left as it is; in Godot's import settings set Animation FPS to 120 and turn off Optimizer for the AnimationPlayer, or fast moves are cut short and a curved path bends"
         )));
     }
     std::fs::write(&path, kimilti::GODOT_IMPORT)

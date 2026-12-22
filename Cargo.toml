@@ -6,7 +6,6 @@ description = "kımıltı: tiny headless animation tool for AI agents: adds keyf
 license = "MIT OR Apache-2.0"
 readme = "README.md"
 repository = "https://github.com/cykaan/kimilti"
-homepage = "https://github.com/cykaan/kimilti"
 documentation = "https://github.com/cykaan/kimilti/blob/main/docs/REHBER.md"
 keywords = ["animation", "gltf", "glb", "gamedev", "cli"]
 categories = ["command-line-utilities", "graphics", "game-development"]

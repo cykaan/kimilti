@@ -191,8 +191,9 @@ Measured on 14 December 2026, release build, one 2.3 GHz cloud CPU core:
 - **Ready-made moves.** `zıpla`, `salla`, `titre`, `nabız`: one word each.
 - **Cameras.** Move a camera, make it look at a car (`bak araba`), preview through its eyes.
 - **Straight into Godot.** `klip yürü, döngü` (`clip walk, loop`) arrives as a clip that already
-  loops. Every move here was compared with Godot 4.5, pose by pose. Godot's importer thins out keys and bends a
-  curved path by up to 20 cm; `--godot` also writes `out.glb.import` so that it plays the file as it is.
+  loops. Moves were compared with Godot 4.5, pose by pose. By default Godot's importer reads a clip at 30 moments
+  a second and thins out its keys, so a curved path or a kicked ball can be up to 20 cm off for an instant;
+  `--godot` also writes `out.glb.import`, which brings that down to 3 cm or less.
 - **Several clips in one file.** `klip bekle`, `klip selamla`: the game engine plays the one it
   wants.
 
