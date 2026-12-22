@@ -18,6 +18,8 @@ Made for AI agents and for people who'd rather write one line than learn a timel
   <a href="#made-in-türkiye"><img alt="Made in Türkiye" src="https://img.shields.io/badge/made%20in-T%C3%BCrkiye-e30a17"></a>
 </p>
 
+**[See it move in your browser](https://cykaan.github.io/kimilti/)**: 24 scenes in 3D, each with the lines that made it.
+
 **Try it:** [download kımıltı](https://github.com/cykaan/kimilti/releases/latest) for Windows, macOS or Linux
 (one file, nothing else to install) and run
 
@@ -26,8 +28,8 @@ kimilti demo
 ```
 
 It writes a folder with two figures and a ball (`hero.glb`), a short script (`hero.kpr`) and what comes
-out: a moving `.glb`, a GIF, and `hero.html`, which shows it all in 3D in your browser. Change a line of the script, run it again, and go on from there with your
-own model:
+out: a moving `.glb`, a GIF, and `hero.html`, which shows it all in 3D in your browser. Change a line of the
+script, run it again, and go on from there with your own model:
 
 ```sh
 kimilti anim room.glb room.kpr -o room_moving.glb --gif room.gif
@@ -326,7 +328,8 @@ Measured on 14 December 2026, release build, one 2.3 GHz cloud CPU core:
 With sound: [`examples/muzik_sesli.mp4`](examples/muzik_sesli.mp4). The sample songs are made from
 scratch by [`tools/make_songs.py`](tools/make_songs.py).
 
-The same scenes with their scripts in English: [`examples/en`](examples/en).
+Some of these scenes with their scripts in English: [`examples/en`](examples/en), and
+[live, in 3D](https://cykaan.github.io/kimilti/).
 
 ## Commands
 
