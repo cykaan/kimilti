@@ -1,7 +1,7 @@
 # Graph Report - kimilti  (2026-12-22)
 
 ## Corpus Check
-- 77 files · ~261,359 words
+- 77 files · ~261,388 words
 - Verdict: corpus is large enough that graph structure adds value.
 - Unclassified: 180 file(s) not represented in the graph (top: .kimilti 88, .glb 71, .kpr 8)
 - WARNING: 180 of 360 files seen (50%) have no supported extractor and are missing from this graph entirely. It may look complete while representing only part of the codebase.
@@ -12,7 +12,7 @@
 - Token cost: 0 input · 0 output
 
 ## Graph Freshness
-- Built from commit: `307709ac`
+- Built from commit: `b3f34886`
 - Run `git rev-parse HEAD` and compare to check if the graph is stale.
 - Run `graphify update .` after code changes (no API cost).
 
@@ -129,25 +129,25 @@
   tests/anim.rs → src/math.rs
 - `SOLE` --references--> `V3`  [INFERRED]
   tests/anim.rs → src/math.rs
-- `a_move_over_standing_about_is_no_mistake()` --calls--> `animate()`  [INFERRED]
-  tests/start.rs → src/lib.rs
+- `build_runs_forma_when_available()` --calls--> `animate()`  [INFERRED]
+  tests/anim.rs → src/lib.rs
 
 ## Import Cycles
 - 1-file cycle: `src/anim/loose.rs -> src/anim/loose.rs`
 - 2-file cycle: `src/anim.rs -> src/beast.rs -> src/anim.rs`
 - 2-file cycle: `src/anim.rs -> src/climb.rs -> src/anim.rs`
+- 2-file cycle: `src/anim/hold.rs -> src/anim/hold/ride.rs -> src/anim/hold.rs`
+- 2-file cycle: `src/anim/hold.rs -> src/anim/hold/swing.rs -> src/anim/hold.rs`
+- 2-file cycle: `src/anim/hold.rs -> src/anim/hold/bow.rs -> src/anim/hold.rs`
+- 2-file cycle: `src/anim/hold.rs -> src/anim/hold/meet.rs -> src/anim/hold.rs`
+- 2-file cycle: `src/anim/hold.rs -> src/anim/hold/pour.rs -> src/anim/hold.rs`
+- 2-file cycle: `src/anim/hold.rs -> src/anim/hold/together.rs -> src/anim/hold.rs`
+- 2-file cycle: `src/anim/hold.rs -> src/anim/hold/paddle.rs -> src/anim/hold.rs`
+- 2-file cycle: `src/anim/hold.rs -> src/anim/hold/barrow.rs -> src/anim/hold.rs`
 - 2-file cycle: `src/anim/stance.rs -> src/anim/stance/clear.rs -> src/anim/stance.rs`
 - 2-file cycle: `src/act.rs -> src/act/cover.rs -> src/act.rs`
 - 2-file cycle: `src/act.rs -> src/ride.rs -> src/act.rs`
 - 2-file cycle: `src/act.rs -> src/anim.rs -> src/act.rs`
-- 2-file cycle: `src/anim/hold.rs -> src/anim/hold/ride.rs -> src/anim/hold.rs`
-- 2-file cycle: `src/anim/hold.rs -> src/anim/hold/bow.rs -> src/anim/hold.rs`
-- 2-file cycle: `src/anim/hold.rs -> src/anim/hold/meet.rs -> src/anim/hold.rs`
-- 2-file cycle: `src/anim/hold.rs -> src/anim/hold/pour.rs -> src/anim/hold.rs`
-- 2-file cycle: `src/anim/hold.rs -> src/anim/hold/swing.rs -> src/anim/hold.rs`
-- 2-file cycle: `src/anim/hold.rs -> src/anim/hold/together.rs -> src/anim/hold.rs`
-- 2-file cycle: `src/anim/hold.rs -> src/anim/hold/barrow.rs -> src/anim/hold.rs`
-- 2-file cycle: `src/anim/hold.rs -> src/anim/hold/paddle.rs -> src/anim/hold.rs`
 - 3-file cycle: `src/act.rs -> src/anim.rs -> src/beast.rs -> src/act.rs`
 - 3-file cycle: `src/anim.rs -> src/beast.rs -> src/climb.rs -> src/anim.rs`
 - 4-file cycle: `src/anim.rs -> src/rig.rs -> src/face.rs -> src/lib.rs -> src/anim.rs`
@@ -485,7 +485,7 @@ Cohesion: 0.60
 Nodes (3): hint(), slips(), the_nearest_word_is_named_and_a_far_one_is_not()
 
 ## Knowledge Gaps
-- **129 isolated node(s):** `Act`, `Jump`, `Line`, `Stay`, `Clamp` (+124 more)
+- **129 isolated node(s):** `Act`, `Jump`, `Line`, `Stay`, `Bike` (+124 more)
   These have ≤1 connection - possible missing edges or undocumented components. (Counts symbols only; 452 node(s) total have ≤1 connection when file, concept and rationale nodes are included.)
 - **9 thin communities (<3 nodes) omitted from report** — run `graphify query` to explore isolated nodes.
 
@@ -493,7 +493,7 @@ Nodes (3): hint(), slips(), the_nearest_word_is_named_and_a_far_one_is_not()
 _Questions this graph is uniquely positioned to answer:_
 
 - **Why does `V3` connect `V3` to `render.rs`, `close`, `src/beat.rs`, `stance.rs`, `lang.rs`, `hold/ride.rs`, `m_dir`, `src/anim.rs`, `src/face.rs`, `Plan`, `.crouched`, `.at`, `sub`, `Tempo`, `act.rs`, `.keep_clear`, `Kind`, `borrow.rs`, `rig.rs`, `around.rs`, `rest_world`, `Gait`, `parse`, `build.rs`, `bow.rs`, `Glb`, `Curve`, `Going`, `tests/anim.rs`, `.pose`, `Sight`, `ease`, `.add_faces`, `hold.rs`, `.add_ride`, `Pivot`, `.mesh`, `Node`, `lang.rs`, `.add_shot`, `paddle.rs`, `.strike`, `anim/face.rs`, `settle.rs`, `BeastDoing`?**
-  _High betweenness centrality (0.215) - this node is a cross-community bridge._
+  _High betweenness centrality (0.223) - this node is a cross-community bridge._
 - **Are the 250 inferred relationships involving `V3` (e.g. with `Arm` and `Aside`) actually correct?**
   _`V3` has 250 INFERRED edges - model-reasoned connections that need verification._
 - **What connects `Act`, `Jump`, `Line` to the rest of the system?**
@@ -501,7 +501,7 @@ _Questions this graph is uniquely positioned to answer:_
 - **Should `steps` be split into smaller, more focused modules?**
   _Cohesion score 0.0524390243902439 - nodes in this community are weakly interconnected._
 - **Why does `Glb` connect `Glb` to `render.rs`, `close`, `src/beat.rs`, `stance.rs`, `unpack.rs`, `fbx.rs`, `m_dir`, `src/anim.rs`, `Plan`, `Scene<'_>`, `.keep_clear`, `borrow.rs`, `rig.rs`, `around.rs`, `rest_world`, `ease`, `.add_faces`, `.add_ride`, `.mesh`, `Node`, `Part`, `.add_shot`, `origin.rs`, `.add_holds`, `.strike`, `settle.rs`, `V3`?**
-  _High betweenness centrality (0.093) - this node is a cross-community bridge._
+  _High betweenness centrality (0.101) - this node is a cross-community bridge._
 - **Are the 48 inferred relationships involving `sub()` (e.g. with `.crouched()` and `.reaches()`) actually correct?**
   _`sub()` has 48 INFERRED edges - model-reasoned connections that need verification._
 - **Should `render.rs` be split into smaller, more focused modules?**

@@ -15,6 +15,7 @@ Forma ile yalnızca `.glb` dosyaları üzerinden konuşur, onun kodunu içermez.
 
 **Kurulum / Install:** hazır program (Windows, macOS, Linux): [son sürüm / latest release](https://github.com/cykaan/kimilti/releases/latest),
 ya da Rust ile / or with Rust: `cargo install --git https://github.com/cykaan/kimilti` ·
+**Canlı örnekler / Live examples:** [cykaan.github.io/kimilti](https://cykaan.github.io/kimilti/) ·
 **İlk deneme / First try:** `kimilti demo` bir klasöre hazır bir model, değiştirebileceğiniz bir metin ve sonucunu yazar (`hero.html` tarayıcıda açılır).
 *It writes a model, a script to change and the result into a folder. The language with English words only: `kimilti spec --en`.* · Katkıya açık /
 contributions welcome: [CONTRIBUTING.md](../CONTRIBUTING.md).
