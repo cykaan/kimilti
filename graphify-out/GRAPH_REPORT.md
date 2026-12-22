@@ -1,26 +1,26 @@
 # Graph Report - kimilti  (2026-12-22)
 
 ## Corpus Check
-- 73 files · ~257,874 words
+- 75 files · ~259,221 words
 - Verdict: corpus is large enough that graph structure adds value.
-- Unclassified: 156 file(s) not represented in the graph (top: .glb 71, .kimilti 64, .kpr 8)
-- WARNING: 156 of 332 files seen (47%) have no supported extractor and are missing from this graph entirely. It may look complete while representing only part of the codebase.
+- Unclassified: 180 file(s) not represented in the graph (top: .kimilti 88, .glb 71, .kpr 8)
+- WARNING: 180 of 358 files seen (50%) have no supported extractor and are missing from this graph entirely. It may look complete while representing only part of the codebase.
 
 ## Summary
-- 1993 nodes · 7651 edges · 91 communities (79 shown, 12 thin omitted)
-- Extraction: 76% EXTRACTED · 24% INFERRED · 0% AMBIGUOUS · INFERRED: 1858 edges (avg confidence: 0.75)
+- 2045 nodes · 7719 edges · 102 communities (90 shown, 12 thin omitted)
+- Extraction: 76% EXTRACTED · 24% INFERRED · 0% AMBIGUOUS · INFERRED: 1860 edges (avg confidence: 0.75)
 - Token cost: 0 input · 0 output
 
 ## Graph Freshness
-- Built from commit: `a8617b1d`
+- Built from commit: `5b0607ba`
 - Run `git rev-parse HEAD` and compare to check if the graph is stale.
 - Run `graphify update .` after code changes (no API cost).
 
 ## Community Hubs (Navigation)
 - replay
-- Sight
+- steps
 - render.rs
-- tests/anim.rs
+- animate
 - src/beat.rs
 - borrow.rs
 - README.md
@@ -31,8 +31,8 @@
 - fbx.rs
 - src/beast.rs
 - lang.rs
-- main.rs
-- add
+- json
+- scale
 - CLAUDE.md
 - .claude/CLAUDE.md
 - SECURITY.md
@@ -46,17 +46,17 @@
 - check_secrets.py
 - Performer
 - .crouched
-- scale
+- Q
 - .at
 - on
-- clips
-- kımıltı yol haritası
+- sub
+- parse_motion
 - act.rs
 - .keep_clear
 - Kind
 - rig.rs
 - with
-- m_point
+- .play_beast
 - Glb
 - Plan
 - Doing
@@ -66,13 +66,13 @@
 - From
 - parse
 - build.rs
-- FaceNode
-- Action
+- image.rs
+- glb.rs
 - Curve
 - Going
 - .take
+- tests/anim.rs
 - V3
-- Measured
 - stance.rs
 - anim/face.rs
 - act_option
@@ -82,10 +82,10 @@
 - gif.rs
 - .add_faces
 - hold.rs
-- Ease
+- site.py
 - Doing
 - .add_ride
-- Hold
+- smooth
 - Pivot
 - .mesh
 - Action
@@ -93,20 +93,31 @@
 - Joint
 - Part
 - Motion
-- Way
-- .arrow_at
+- loose.rs
+- .add_shot
 - .value
 - .total
 - M4
 - .at
 - .bake
-- .play
+- Wall
 - paddle.rs
-- .add_hitches
-- Doing
-- BeastDoing
-- AimTarget
+- through
+- hold/ride.rs
+- .add_stance
+- main.rs
+- .drawn
+- credit.rs
+- borrow/beast.rs
+- bow.rs
+- Way
+- Phase
+- Contributing to kımıltı
 - Mouth
+- fold
+- LookAt
+- Follow
+- View
 
 ## God Nodes (most connected - your core abstractions)
 1. `V3` - 288 edges
@@ -123,14 +134,14 @@
 ## Surprising Connections (you probably didn't know these)
 - `kımıltı — rehber / full guide` --references--> `kick()`  [INFERRED]
   docs/REHBER.md → tools/make_songs.py
+- `HOOF` --references--> `V3`  [INFERRED]
+  tests/anim.rs → src/math.rs
+- `MID` --references--> `V3`  [INFERRED]
+  tests/anim.rs → src/math.rs
+- `SOLE` --references--> `V3`  [INFERRED]
+  tests/anim.rs → src/math.rs
 - `run()` --calls--> `animate()`  [INFERRED]
   tests/broken.rs → src/lib.rs
-- `a_move_over_standing_about_is_no_mistake()` --calls--> `animate()`  [INFERRED]
-  tests/start.rs → src/lib.rs
-- `the_demo_runs_without_a_warning()` --calls--> `animate()`  [INFERRED]
-  tests/start.rs → src/lib.rs
-- `the_page_holds_everything_itself()` --calls--> `animate()`  [INFERRED]
-  tests/start.rs → src/lib.rs
 
 ## Import Cycles
 - 1-file cycle: `src/anim/loose.rs -> src/anim/loose.rs`
@@ -141,48 +152,48 @@
 - 2-file cycle: `src/act.rs -> src/anim.rs -> src/act.rs`
 - 2-file cycle: `src/anim/stance.rs -> src/anim/stance/clear.rs -> src/anim/stance.rs`
 - 2-file cycle: `src/anim/hold.rs -> src/anim/hold/barrow.rs -> src/anim/hold.rs`
+- 2-file cycle: `src/anim/hold.rs -> src/anim/hold/bow.rs -> src/anim/hold.rs`
+- 2-file cycle: `src/anim/hold.rs -> src/anim/hold/meet.rs -> src/anim/hold.rs`
+- 2-file cycle: `src/anim/hold.rs -> src/anim/hold/pour.rs -> src/anim/hold.rs`
 - 2-file cycle: `src/anim/hold.rs -> src/anim/hold/ride.rs -> src/anim/hold.rs`
 - 2-file cycle: `src/anim/hold.rs -> src/anim/hold/together.rs -> src/anim/hold.rs`
 - 2-file cycle: `src/anim/hold.rs -> src/anim/hold/swing.rs -> src/anim/hold.rs`
-- 2-file cycle: `src/anim/hold.rs -> src/anim/hold/bow.rs -> src/anim/hold.rs`
 - 2-file cycle: `src/anim/hold.rs -> src/anim/hold/paddle.rs -> src/anim/hold.rs`
-- 2-file cycle: `src/anim/hold.rs -> src/anim/hold/meet.rs -> src/anim/hold.rs`
-- 2-file cycle: `src/anim/hold.rs -> src/anim/hold/pour.rs -> src/anim/hold.rs`
 - 3-file cycle: `src/act.rs -> src/anim.rs -> src/beast.rs -> src/act.rs`
 - 3-file cycle: `src/anim.rs -> src/beast.rs -> src/climb.rs -> src/anim.rs`
 - 4-file cycle: `src/anim.rs -> src/rig.rs -> src/face.rs -> src/lib.rs -> src/anim.rs`
 - 4-file cycle: `src/anim.rs -> src/glb.rs -> src/image.rs -> src/lib.rs -> src/anim.rs`
 - 5-file cycle: `src/anim.rs -> src/rig.rs -> src/glb.rs -> src/image.rs -> src/lib.rs -> src/anim.rs`
 
-## Communities (91 total, 12 thin omitted)
+## Communities (102 total, 12 thin omitted)
 
 ### Community 0 - "replay"
-Cohesion: 0.24
-Nodes (12): a_face_of_parts_blinks_talks_and_frowns(), animal(), animals_borrow_clips_whatever_bones_they_are_made_of(), body_bones(), Bone, fingers_close_round_things_and_into_fists(), handed(), replay() (+4 more)
+Cohesion: 0.29
+Nodes (12): animal(), animals_borrow_clips_whatever_bones_they_are_made_of(), body_bones(), Bone, eyes_then_head_turn_to_what_is_watched(), faces_feel_what_the_figure_does(), fingers_close_round_things_and_into_fists(), handed() (+4 more)
 
-### Community 1 - "Sight"
-Cohesion: 0.40
-Nodes (5): Sight, Around, Node, Point, Way
+### Community 1 - "steps"
+Cohesion: 0.05
+Nodes (40): outputs, runs-on, steps, concurrency, cancel-in-progress, group, environment, if (+32 more)
 
 ### Community 2 - "render.rs"
-Cohesion: 0.06
-Nodes (43): BIN_CHUNK, JSON_CHUNK, Look, MAGIC, MAX_BYTES, Prim, SkinData, u32_at() (+35 more)
+Cohesion: 0.17
+Nodes (17): Prim, animated_gif(), Bounds, contact_sheet(), Corners, crc32(), Fb, linear() (+9 more)
 
-### Community 3 - "tests/anim.rs"
-Cohesion: 0.07
-Nodes (72): plan(), animate(), a_blade_lands_where_it_is_aimed_and_stops_there(), a_face_of_shapes_blinks_and_talks(), a_mistyped_word_is_answered_with_the_one_that_was_meant(), a_thing_from_the_belt_needs_a_free_hand(), animated_gif_decodes_and_moves(), armed() (+64 more)
+### Community 3 - "animate"
+Cohesion: 0.11
+Nodes (41): animate(), a_face_of_shapes_blinks_and_talks(), a_mistyped_word_is_answered_with_the_one_that_was_meant(), a_thing_from_the_belt_needs_a_free_hand(), attach_errors_and_validity(), attached_part_turns_about_its_joint_by_default(), attached_parts_follow_their_parent_without_shear(), bottom_pivot_keeps_the_base_on_the_floor() (+33 more)
 
 ### Community 4 - "src/beat.rs"
 Cohesion: 0.06
 Nodes (57): Report, analyze(), at(), Audio, backbeat(), best_phase(), detrend(), ENV_RATE (+49 more)
 
 ### Community 5 - "borrow.rs"
-Cohesion: 0.16
-Nodes (18): Clip, clip_names(), clips(), corners(), far_end(), files(), Keys, Kin (+10 more)
+Cohesion: 0.14
+Nodes (21): Body, Clip, clip_names(), clips(), corners(), far_end(), files(), Keys (+13 more)
 
 ### Community 6 - "README.md"
-Cohesion: 0.09
-Nodes (20): Build & Test, Contributing to kımıltı, Five Rules to Keep in Mind, License, Repo Layout, Sending Changes, Kredi / Credit, kımıltı — rehber / full guide (+12 more)
+Cohesion: 0.10
+Nodes (17): Kredi / Credit, kımıltı — rehber / full guide, Lisans / License, Checklist, What this changes, A real run, Commands, Install (+9 more)
 
 ### Community 7 - "with"
 Cohesion: 0.10
@@ -201,35 +212,35 @@ Cohesion: 0.18
 Nodes (10): description, label, body, attributes, type, validations, description, labels (+2 more)
 
 ### Community 11 - "fbx.rs"
-Cohesion: 0.20
-Nodes (10): BINARY, BROKEN, Bytes, DEPTH, Moves, OLD, SECOND, Span (+2 more)
+Cohesion: 0.12
+Nodes (17): BINARY, BROKEN, Bytes, Curve, DEPTH, Moves, NONE, OLD (+9 more)
 
 ### Community 12 - "src/beast.rs"
-Cohesion: 0.09
-Nodes (18): FEET, FORE, FWD, HIND, Hold, L_PAW, LOOSE, N (+10 more)
+Cohesion: 0.08
+Nodes (22): Action, ACTIONS, FEET, FORE, FWD, HIND, Hold, Key (+14 more)
 
 ### Community 13 - "lang.rs"
-Cohesion: 0.11
-Nodes (36): Tempo, ANSWERS, Around, axis(), beats(), BELT, Bone, Change (+28 more)
+Cohesion: 0.12
+Nodes (24): ANSWERS, Around, BELT, Bone, Change, Dangle, DRAGS, Heading (+16 more)
 
-### Community 14 - "main.rs"
-Cohesion: 0.06
-Nodes (22): Carried, State, turkish(), demo(), Fail, godot_import(), HELP, main() (+14 more)
+### Community 14 - "json"
+Cohesion: 0.13
+Nodes (9): counts_and_offsets_past_the_end_are_told(), run(), SCENE, what_is_not_a_list_or_points_to_nothing_is_told(), with(), a_move_over_standing_about_is_no_mistake(), the_demo_leaves_what_is_there_alone(), the_demo_runs_without_a_warning() (+1 more)
 
-### Community 15 - "add"
-Cohesion: 0.22
-Nodes (6): Arm, Aside, Leg, part(), Performer, Pose
+### Community 15 - "scale"
+Cohesion: 0.15
+Nodes (20): Leg, Pose, reach(), knee(), face_rotation(), handle(), heading(), corners() (+12 more)
 
 ### Community 21 - "example_gifs.py"
-Cohesion: 0.22
+Cohesion: 0.23
 Nodes (6): daily(), draw(), frames(), label_font(), several(), write()
 
 ### Community 22 - "m_dir"
 Cohesion: 0.13
-Nodes (17): find_node(), Plan, bend(), tips(), doing(), is_blade(), Plan, Plan (+9 more)
+Nodes (18): Plan, bend(), doing(), is_blade(), Plan, head_end(), size(), Plan (+10 more)
 
 ### Community 23 - "src/anim.rs"
-Cohesion: 0.13
+Cohesion: 0.12
 Nodes (46): add_gaits(), add_performers(), arm_guards(), BARROW_BEND, beast_legs(), beast_show(), box_through(), catmull_rom() (+38 more)
 
 ### Community 24 - "Prop"
@@ -241,124 +252,128 @@ Cohesion: 0.27
 Nodes (8): hat(), kick(), snare(), song(), song_with_chorus(), tone(), write_mp3(), write_wav()
 
 ### Community 26 - "src/face.rs"
-Cohesion: 0.10
-Nodes (31): BLINK, BLINK_BOTH, BLINK_L, BLINK_R, blinks(), FEEL, felt_in(), FIST (+23 more)
+Cohesion: 0.11
+Nodes (29): BLINK, BLINK_BOTH, BLINK_L, BLINK_R, FEEL, FIST, FLAT, GRIP (+21 more)
 
 ### Community 27 - "check_secrets.py"
-Cohesion: 0.27
-Nodes (5): name, findings(), git(), scan_history(), scan_tree()
+Cohesion: 0.52
+Nodes (4): findings(), git(), scan_history(), scan_tree()
 
 ### Community 28 - "Performer"
-Cohesion: 0.14
-Nodes (4): find(), From, l(), r()
+Cohesion: 0.17
+Nodes (5): find(), From, l(), Performer, r()
 
 ### Community 29 - ".crouched"
 Cohesion: 0.28
 Nodes (5): Cover, crouch(), FAR, Performer, smooth()
 
-### Community 30 - "scale"
-Cohesion: 0.12
-Nodes (30): frame_turn(), face_rotation(), turn_to(), back(), Rod, Solid, Aim, aim() (+22 more)
+### Community 30 - "Q"
+Cohesion: 0.14
+Nodes (23): along(), back(), Drive, frame_turn(), pair_up(), turn(), flat(), around() (+15 more)
 
 ### Community 31 - ".at"
-Cohesion: 0.10
-Nodes (48): sub(), a_barrow_goes_up_a_slope_and_down_with_its_wheel_on_the_ground(), a_stick_swings_with_the_hand_and_a_ball_flies(), aims_for_as_long_as_told_and_on_the_move(), beast(), beast_gaits_have_their_footfalls_and_loop_in_place(), beasts_plant_their_feet_on_flat_ground_ramps_and_stairs(), behind_cover_it_is_out_of_sight_until_it_looks() (+40 more)
+Cohesion: 0.09
+Nodes (40): a_blade_lands_where_it_is_aimed_and_stops_there(), a_stick_swings_with_the_hand_and_a_ball_flies(), aims_for_as_long_as_told_and_on_the_move(), armed(), beast(), beast_gaits_have_their_footfalls_and_loop_in_place(), beast_words_and_errors(), beasts_plant_their_feet_on_flat_ground_ramps_and_stairs() (+32 more)
 
 ### Community 32 - "on"
-Cohesion: 0.50
-Nodes (4): on, pull_request, push, branches
+Cohesion: 0.33
+Nodes (5): name, on, pull_request, push, branches
 
-### Community 33 - "clips"
-Cohesion: 0.11
-Nodes (25): a_ball_kicked_along_the_ground_is_stopped_underfoot_and_passed_back(), a_ball_thrown_to_another_is_caught_and_thrown_back(), a_person_slides_under_a_bar(), a_walk_on_the_spot_has_no_seam(), Clip, clips(), clips_say_how_fast_their_feet_go(), from_a_car_seat_it_takes_things_and_shoves_others_out() (+17 more)
+### Community 33 - "sub"
+Cohesion: 0.12
+Nodes (55): m_inverse(), m_point(), sub(), a_ball_kicked_along_the_ground_is_stopped_underfoot_and_passed_back(), a_ball_thrown_to_another_is_caught_and_thrown_back(), a_barrow_goes_up_a_slope_and_down_with_its_wheel_on_the_ground(), a_barrow_rolls_ahead_and_two_carry_a_stretcher(), a_barrow_turned_round_is_pushed_round_a_tight_bend() (+47 more)
 
-### Community 34 - "kımıltı yol haritası"
-Cohesion: 0.67
-Nodes (3): kımıltı yol haritası, Sırada, Yapıldı
+### Community 34 - "parse_motion"
+Cohesion: 0.15
+Nodes (20): Tempo, axis(), beats(), face_side(), is_vec(), Move, Scale, Shake (+12 more)
 
 ### Community 35 - "act.rs"
 Cohesion: 0.06
-Nodes (37): ASIDE, BACK, Channels, DROP, ELBOW, FWD, GRIP, HOVER (+29 more)
+Nodes (31): Aside, ASIDE, BACK, DROP, ELBOW, FWD, GRIP, HOVER (+23 more)
 
 ### Community 36 - ".keep_clear"
-Cohesion: 0.15
-Nodes (14): at(), bounds(), Carried, crosses(), Few, Local, MANY, room() (+6 more)
+Cohesion: 0.16
+Nodes (13): at(), bounds(), Carried, crosses(), Few, Local, MANY, room() (+5 more)
 
 ### Community 37 - "Kind"
-Cohesion: 0.08
-Nodes (28): Bend, face_side(), Kind, Act, Beast, Bend, Face, Hop (+20 more)
+Cohesion: 0.11
+Nodes (19): as_beast(), Beast, Go, Bend, Kind, Act, Beast, Bend (+11 more)
 
 ### Community 38 - "rig.rs"
-Cohesion: 0.06
-Nodes (50): Beast, Drive, flat(), furthest(), Leg, mean(), Source, DRAWN (+42 more)
+Cohesion: 0.18
+Nodes (29): animal_leg(), end_of(), FEET, find(), find_among(), find_lender(), Fingers, FINGERS (+21 more)
 
 ### Community 39 - "with"
 Cohesion: 0.05
 Nodes (47): if, needs, permissions, runs-on, steps, defaults, runs-on, steps (+39 more)
 
-### Community 40 - "m_point"
-Cohesion: 0.15
-Nodes (30): Barrow, flat(), handle(), Plan, cut(), dot(), m_dir(), m_inverse() (+22 more)
+### Community 40 - ".play_beast"
+Cohesion: 0.20
+Nodes (6): Beast, flat(), furthest(), Leg, mean(), Source
 
 ### Community 41 - "Glb"
-Cohesion: 0.18
-Nodes (3): head_end(), Plan, Glb
+Cohesion: 0.13
+Nodes (6): part(), Plan, local_matrix(), Plan, to_file(), Glb
 
 ### Community 42 - "Plan"
 Cohesion: 0.09
-Nodes (43): around(), below(), curve(), Local, look(), Made, put(), spot() (+35 more)
+Nodes (42): around(), below(), curve(), Local, look(), Made, put(), spot() (+34 more)
 
 ### Community 43 - "Doing"
 Cohesion: 0.15
 Nodes (13): Doing, Close, Drag, Dress, Kick, Meet, Open, Put (+5 more)
+
+### Community 44 - "m_mul"
+Cohesion: 0.19
+Nodes (6): End, Hand, Hold, Plan, Plan, rest_world()
 
 ### Community 45 - "Scene<'_>"
 Cohesion: 0.28
 Nodes (5): file_name(), last(), letters(), Paints, Scene<'_>
 
 ### Community 46 - "Ride"
-Cohesion: 0.06
-Nodes (33): through(), fetch(), at(), Keys, part(), Phase, Down, Fall (+25 more)
+Cohesion: 0.20
+Nodes (6): at(), Keys, part(), Ride, .FLOOR, Wheel
 
 ### Community 47 - "From"
 Cohesion: 0.40
 Nodes (5): From, Back, Front, Left, Right
 
 ### Community 48 - "parse"
-Cohesion: 0.20
-Nodes (14): FaceDoing, Blink, Hand, Mood, Stance, Talk, Watch, parse() (+6 more)
+Cohesion: 0.17
+Nodes (15): FaceDoing, Blink, Hand, Mood, Stance, Talk, Watch, parse() (+7 more)
 
 ### Community 49 - "build.rs"
-Cohesion: 0.16
-Nodes (9): nanos(), run_forma(), split_combined(), fold(), Path, hint(), slips(), the_nearest_word_is_named_and_a_far_one_is_not() (+1 more)
+Cohesion: 0.22
+Nodes (5): nanos(), run_forma(), split_combined(), Path, combined_file_splits_at_the_motion_line()
 
-### Community 50 - "FaceNode"
-Cohesion: 0.33
-Nodes (3): FaceNode, Faces, Morphs
+### Community 50 - "image.rs"
+Cohesion: 0.17
+Nodes (16): halved(), Image, jpeg(), jpegs_in_colour_and_in_grey(), made(), MOST, pictures_go_on_beyond_their_edges(), Pixels (+8 more)
 
-### Community 51 - "Action"
-Cohesion: 0.29
-Nodes (4): Action, ACTIONS, Key, STILL
+### Community 51 - "glb.rs"
+Cohesion: 0.15
+Nodes (7): BIN_CHUNK, JSON_CHUNK, Look, MAGIC, MAX_BYTES, SkinData, u32_at()
 
 ### Community 52 - "Curve"
-Cohesion: 0.18
-Nodes (11): FINE, Gait, Hold, Leg, Level, natural_cycles(), ride(), stairs() (+3 more)
+Cohesion: 0.17
+Nodes (14): Curve, FINE, Gait, Hold, Leg, Level, natural_cycles(), place() (+6 more)
 
-### Community 55 - "V3"
+### Community 55 - "tests/anim.rs"
+Cohesion: 0.07
+Nodes (35): plan(), animated_gif_decodes_and_moves(), BEAST, bodies_of_parts_borrow_clips_and_stay_on_the_floor(), borrowed_clips_keep_their_pose_and_their_feet(), camera_view_preview(), climb_errors_and_warnings(), Clip (+27 more)
+
+### Community 56 - "V3"
 Cohesion: 0.11
-Nodes (19): Aim, Stay, Flight, Dodge, Hinge, points(), Thing, swing() (+11 more)
-
-### Community 56 - "Measured"
-Cohesion: 0.19
-Nodes (14): Grasp, Measured, belt(), CHANGE, GRAB, IN, OUT, places() (+6 more)
+Nodes (21): Arm, Dodge, Hinge, Solid, belt(), CHANGE, fetch(), GRAB (+13 more)
 
 ### Community 57 - "stance.rs"
-Cohesion: 0.07
-Nodes (27): Busy, Butt, By, Body, Gun, Hand, Carried, close() (+19 more)
+Cohesion: 0.08
+Nodes (37): Grasp, turn_to(), Aim, aim(), arm(), arms(), Butt, By (+29 more)
 
 ### Community 58 - "anim/face.rs"
-Cohesion: 0.13
-Nodes (13): around(), EYES, Gaze, Hand, Head, NECK, Now, Said (+5 more)
+Cohesion: 0.09
+Nodes (21): around(), EYES, FaceNode, Faces, Gaze, Head, is_eye(), is_jaw() (+13 more)
 
 ### Community 59 - "act_option"
 Cohesion: 0.29
@@ -381,28 +396,28 @@ Cohesion: 0.18
 Nodes (5): cell(), Colours, Gif, lzw(), SAME
 
 ### Community 64 - ".add_faces"
-Cohesion: 0.19
-Nodes (7): is_eye(), is_jaw(), Jaw, JawBone, Plan, script_name(), Plan
+Cohesion: 0.17
+Nodes (8): Hand, Jaw, Plan, script_name(), Span, blinks(), Face, felt_in()
 
 ### Community 65 - "hold.rs"
-Cohesion: 0.08
-Nodes (16): KICKED, Meet, Pour, TIPPED, PUT, boat(), loose_in(), named() (+8 more)
+Cohesion: 0.09
+Nodes (12): Flight, KICKED, Meet, PUT, STOPPED, Blade, DODGES, TAKE (+4 more)
 
-### Community 66 - "Ease"
-Cohesion: 0.18
-Nodes (10): Ease, Bounce, Hop, In, Linear, Out, Pulse, Smooth (+2 more)
+### Community 66 - "site.py"
+Cohesion: 0.24
+Nodes (5): code(), lines(), main(), motion(), painted()
 
 ### Community 67 - "Doing"
 Cohesion: 0.33
 Nodes (6): Doing, Draw, Keep, Reload, Stow, Wear
 
 ### Community 68 - ".add_ride"
-Cohesion: 0.24
+Cohesion: 0.19
 Nodes (3): heading(), Mounted, Plan
 
-### Community 69 - "Hold"
-Cohesion: 0.13
-Nodes (7): Hand, Hold, smooth(), drawer(), OPEN, Swing, Wrist
+### Community 69 - "smooth"
+Cohesion: 0.16
+Nodes (6): Pour, TIPPED, smooth(), drawer(), OPEN, Swing
 
 ### Community 70 - "Pivot"
 Cohesion: 0.29
@@ -413,84 +428,124 @@ Cohesion: 0.13
 Nodes (10): Scene, By, All, Corner, Face, Point, Corner, Layer (+2 more)
 
 ### Community 72 - "Action"
-Cohesion: 0.27
+Cohesion: 0.22
 Nodes (3): Action, ACTIONS, STILL
 
 ### Community 73 - "Node"
-Cohesion: 0.17
-Nodes (8): by_id(), model(), Node, NONE, parse(), pictures(), read(), Scene<'a>
+Cohesion: 0.18
+Nodes (7): by_id(), model(), Node, parse(), pictures(), read(), Scene<'a>
 
 ### Community 74 - "Joint"
-Cohesion: 0.25
-Nodes (8): Joint, Arm, Forearm, Head, Neck, Shin, Tail, Thigh
+Cohesion: 0.13
+Nodes (13): Beast, Doing, Act, Going, leg_of(), Joint, Arm, Forearm (+5 more)
 
 ### Community 75 - "Part"
-Cohesion: 0.29
-Nodes (7): Part, Brow, Eye, EyeBone, Finger, Head, Mouth
+Cohesion: 0.25
+Nodes (8): Part, Brow, Eye, EyeBone, Finger, Head, JawBone, Mouth
 
 ### Community 76 - "Motion"
-Cohesion: 0.23
-Nodes (15): free_hand(), answer_blows(), bring_partners(), called(), drag_along(), Figure, from_the_belt(), is_four() (+7 more)
+Cohesion: 0.25
+Nodes (11): answer_blows(), bring_partners(), called(), drag_along(), Figure, is_four(), join_figures(), mind_the_saddle() (+3 more)
 
-### Community 77 - "Way"
-Cohesion: 0.33
-Nodes (5): Way, Bend, Jump, Line, Stay
+### Community 77 - "loose.rs"
+Cohesion: 0.18
+Nodes (10): DRAWN, DT, Loose, most_of(), named_end(), Side, SUB, Swung (+2 more)
 
-### Community 78 - ".arrow_at"
-Cohesion: 0.14
-Nodes (8): ARROW, along(), DRAWN, LOOSES, NOCKS, Plan, REACHES, Shot
+### Community 78 - ".add_shot"
+Cohesion: 0.16
+Nodes (4): Plan, Shot, tips(), uneven()
 
 ### Community 81 - "M4"
-Cohesion: 0.13
-Nodes (20): about(), blend(), worlds(), Hitch, around(), tipped(), laid(), mix() (+12 more)
+Cohesion: 0.17
+Nodes (12): about(), worlds(), Hitch, Barrow, flat(), tipped(), Pose, Skin (+4 more)
 
 ### Community 82 - ".at"
-Cohesion: 0.16
-Nodes (10): active(), cut_short(), Seg, shake(), Show, Beast, Person, walk_offset() (+2 more)
+Cohesion: 0.08
+Nodes (23): active(), Aim, AimTarget, Node, Point, cut_short(), goes_low(), Seg (+15 more)
 
-### Community 84 - ".play"
-Cohesion: 0.18
-Nodes (10): along(), back(), Body, Drive, Limb, origin(), pair_up(), turn() (+2 more)
+### Community 83 - ".bake"
+Cohesion: 0.31
+Nodes (3): Moves, Plan, Played
 
 ### Community 85 - "paddle.rs"
 Cohesion: 0.25
 Nodes (5): aims(), grip_of(), Paddle, Plan, plies()
 
-### Community 87 - "Doing"
-Cohesion: 0.67
-Nodes (3): Doing, Act, Going
+### Community 86 - "through"
+Cohesion: 0.16
+Nodes (13): through(), along(), EDGE, FOREVER, Hang, Along, Drop, Jump (+5 more)
 
-### Community 89 - "BeastDoing"
-Cohesion: 0.50
-Nodes (5): as_beast(), Beast, BeastDoing, Act, Go
+### Community 87 - "hold/ride.rs"
+Cohesion: 0.18
+Nodes (9): boat(), loose_in(), named(), Spin, up_from_the_ground(), Seat, Bike, Car (+1 more)
 
-### Community 95 - "AimTarget"
-Cohesion: 0.67
-Nodes (3): AimTarget, Node, Point
+### Community 88 - ".add_stance"
+Cohesion: 0.26
+Nodes (3): Busy, Moves, Plan
+
+### Community 89 - "main.rs"
+Cohesion: 0.29
+Nodes (9): demo(), Fail, godot_import(), HELP, main(), picture(), pictures(), read_input() (+1 more)
+
+### Community 90 - ".drawn"
+Cohesion: 0.32
+Nodes (3): Carried, Plan, State
+
+### Community 93 - "bow.rs"
+Cohesion: 0.29
+Nodes (6): ARROW, along(), DRAWN, LOOSES, NOCKS, REACHES
+
+### Community 94 - "Way"
+Cohesion: 0.29
+Nodes (7): Channels, Steps, Way, Ahead, Back, Side, Up
+
+### Community 95 - "Phase"
+Cohesion: 0.29
+Nodes (7): Phase, Down, Fall, Leap, On, Slump, Up
+
+### Community 96 - "Contributing to kımıltı"
+Cohesion: 0.33
+Nodes (6): Build & Test, Contributing to kımıltı, Five Rules to Keep in Mind, License, Repo Layout, Sending Changes
 
 ### Community 97 - "Mouth"
 Cohesion: 0.83
 Nodes (4): a_mouth_says_turkish_as_it_is_written(), babble(), Mouth, speech()
 
+### Community 98 - "fold"
+Cohesion: 0.53
+Nodes (4): fold(), hint(), slips(), the_nearest_word_is_named_and_a_far_one_is_not()
+
+### Community 99 - "LookAt"
+Cohesion: 0.50
+Nodes (4): Look, LookAt, Node, Point
+
+### Community 100 - "Follow"
+Cohesion: 0.50
+Nodes (4): Follow, Body, Foot, Turn
+
+### Community 101 - "View"
+Cohesion: 0.67
+Nodes (3): View, Camera, Iso
+
 ## Knowledge Gaps
-- **129 isolated node(s):** `Around`, `Node`, `Jump`, `Line`, `Stay` (+124 more)
-  These have ≤1 connection - possible missing edges or undocumented components. (Counts symbols only; 424 node(s) total have ≤1 connection when file, concept and rationale nodes are included.)
+- **129 isolated node(s):** `Around`, `Node`, `Clamp`, `Mirror`, `Repeat` (+124 more)
+  These have ≤1 connection - possible missing edges or undocumented components. (Counts symbols only; 448 node(s) total have ≤1 connection when file, concept and rationale nodes are included.)
 - **12 thin communities (<3 nodes) omitted from report** — run `graphify query` to explore isolated nodes.
 
 ## Suggested Questions
 _Questions this graph is uniquely positioned to answer:_
 
-- **Why does `V3` connect `V3` to `Sight`, `render.rs`, `tests/anim.rs`, `src/beat.rs`, `borrow.rs`, `src/beast.rs`, `lang.rs`, `add`, `m_dir`, `src/anim.rs`, `src/face.rs`, `.crouched`, `scale`, `.at`, `act.rs`, `.keep_clear`, `Kind`, `rig.rs`, `m_point`, `Glb`, `Plan`, `m_mul`, `Ride`, `parse`, `build.rs`, `FaceNode`, `Curve`, `Going`, `.take`, `Measured`, `stance.rs`, `.add_faces`, `hold.rs`, `.add_ride`, `Hold`, `Pivot`, `.mesh`, `Node`, `.arrow_at`, `M4`, `.at`, `.play`, `paddle.rs`, `BeastDoing`, `AimTarget`?**
-  _High betweenness centrality (0.184) - this node is a cross-community bridge._
+- **Why does `V3` connect `V3` to `render.rs`, `animate`, `src/beat.rs`, `borrow.rs`, `src/beast.rs`, `lang.rs`, `scale`, `m_dir`, `src/anim.rs`, `src/face.rs`, `Performer`, `.crouched`, `Q`, `.at`, `sub`, `parse_motion`, `act.rs`, `.keep_clear`, `Kind`, `rig.rs`, `.play_beast`, `Glb`, `Plan`, `m_mul`, `parse`, `build.rs`, `glb.rs`, `Curve`, `Going`, `.take`, `tests/anim.rs`, `stance.rs`, `anim/face.rs`, `.add_faces`, `hold.rs`, `.add_ride`, `smooth`, `Pivot`, `.mesh`, `Node`, `loose.rs`, `.add_shot`, `M4`, `.at`, `paddle.rs`, `hold/ride.rs`, `bow.rs`, `Way`, `LookAt`, `View`?**
+  _High betweenness centrality (0.189) - this node is a cross-community bridge._
 - **Are the 245 inferred relationships involving `V3` (e.g. with `Arm` and `Aside`) actually correct?**
   _`V3` has 245 INFERRED edges - model-reasoned connections that need verification._
-- **What connects `Around`, `Node`, `Jump` to the rest of the system?**
+- **What connects `Around`, `Node`, `Clamp` to the rest of the system?**
   _129 weakly-connected nodes found - possible documentation gaps or missing edges._
-- **Should `render.rs` be split into smaller, more focused modules?**
-  _Cohesion score 0.05555555555555555 - nodes in this community are weakly interconnected._
-- **Why does `Glb` connect `Glb` to `render.rs`, `tests/anim.rs`, `src/beat.rs`, `borrow.rs`, `unpack.rs`, `fbx.rs`, `m_dir`, `src/anim.rs`, `scale`, `.keep_clear`, `rig.rs`, `m_point`, `Plan`, `m_mul`, `Scene<'_>`, `.take`, `V3`, `Measured`, `stance.rs`, `.add_faces`, `.add_ride`, `.mesh`, `Node`, `M4`, `.bake`, `.add_hitches`?**
-  _High betweenness centrality (0.087) - this node is a cross-community bridge._
+- **Should `steps` be split into smaller, more focused modules?**
+  _Cohesion score 0.0524390243902439 - nodes in this community are weakly interconnected._
+- **Why does `Glb` connect `Glb` to `render.rs`, `src/beat.rs`, `borrow.rs`, `unpack.rs`, `fbx.rs`, `scale`, `m_dir`, `src/anim.rs`, `Q`, `.keep_clear`, `rig.rs`, `.play_beast`, `Plan`, `m_mul`, `Scene<'_>`, `image.rs`, `glb.rs`, `.take`, `tests/anim.rs`, `V3`, `stance.rs`, `.add_faces`, `.add_ride`, `.mesh`, `Node`, `.add_shot`, `.add_stance`, `borrow/beast.rs`?**
+  _High betweenness centrality (0.105) - this node is a cross-community bridge._
 - **Are the 48 inferred relationships involving `sub()` (e.g. with `.crouched()` and `.reaches()`) actually correct?**
   _`sub()` has 48 INFERRED edges - model-reasoned connections that need verification._
-- **Should `tests/anim.rs` be split into smaller, more focused modules?**
-  _Cohesion score 0.06523655598001764 - nodes in this community are weakly interconnected._
+- **Should `animate` be split into smaller, more focused modules?**
+  _Cohesion score 0.1073170731707317 - nodes in this community are weakly interconnected._

@@ -1,0 +1,23 @@
+floor = box(12, 4, 0.1) | mat("floor", color=(0.78, 0.78, 0.74)) | move(1, 0, -0.05)
+step1 = box(3.0, 1.6, 0.18) | mat("b0", color=(0.45, 0.6, 0.75)) | move(-0.1, 0, 0.09)
+step2 = box(2.7, 1.6, 0.18) | mat("b1", color=(0.55, 0.68, 0.8)) | move(0.05, 0, 0.27)
+step3 = box(2.4, 1.6, 0.18) | mat("b0", color=(0.45, 0.6, 0.75)) | move(0.2, 0, 0.45)
+step4 = box(2.1, 1.6, 0.18) | mat("b1", color=(0.55, 0.68, 0.8)) | move(0.35, 0, 0.63)
+step5 = box(1.8, 1.6, 0.18) | mat("b0", color=(0.45, 0.6, 0.75)) | move(0.5, 0, 0.81)
+step6 = box(1.5, 1.6, 0.18) | mat("b1", color=(0.55, 0.68, 0.8)) | move(0.65, 0, 0.99)
+ramp = box(3.0011, 1.6, 0.1) | mat("ramp", color=(0.82, 0.66, 0.45)) | rotate(0, 21.0923, 0) | move(2.7820, 0, 0.4933)
+ana = box(0.32, 0.5, 0.7) | mat("orange", color=(0.95, 0.5, 0.1)) | move(-3, 0, 1.2)
+ana_head = sphere(0.2) | mat("grey", color=(0.6, 0.62, 0.66)) | move(-3, 0, 1.78)
+ana_left_thigh = box(0.18, 0.18, 0.45) | mat("dark", color=(0.2, 0.22, 0.26)) | move(-3, 0.14, 0.625)
+ana_right_thigh = box(0.18, 0.18, 0.45) | mat("dark", color=(0.2, 0.22, 0.26)) | move(-3, -0.14, 0.625)
+ana_left_shin = box(0.16, 0.16, 0.4) | mat("grey", color=(0.6, 0.62, 0.66)) | move(-3, 0.14, 0.2)
+ana_right_shin = box(0.16, 0.16, 0.4) | mat("grey", color=(0.6, 0.62, 0.66)) | move(-3, -0.14, 0.2)
+ana_left_arm = box(0.13, 0.13, 0.35) | mat("orange", color=(0.95, 0.5, 0.1)) | move(-3, 0.33, 1.375)
+ana_right_arm = box(0.13, 0.13, 0.35) | mat("orange", color=(0.95, 0.5, 0.1)) | move(-3, -0.33, 1.375)
+ana_left_forearm = box(0.11, 0.11, 0.32) | mat("grey", color=(0.6, 0.62, 0.66)) | move(-3, 0.33, 1.04)
+ana_right_forearm = box(0.11, 0.11, 0.32) | mat("grey", color=(0.6, 0.62, 0.66)) | move(-3, -0.33, 1.04)
+--- motion ---
+attach ana_head -> ana
+duration 9
+ana: walk path (0,0,0) (1.4,0,0) (3.2,0,1.08) (4.4,0,1.08), 0..5.2, stairs=0.18, legs=ana_left_thigh ana_right_thigh, knees=ana_left_shin ana_right_shin, arms=ana_left_arm ana_right_arm, elbows=ana_left_forearm ana_right_forearm
+ana: walk path (0,0,0) (2.8,0,-1.08) (3.6,0,-1.08), 5.2..9, then, legs=ana_left_thigh ana_right_thigh, knees=ana_left_shin ana_right_shin, arms=ana_left_arm ana_right_arm, elbows=ana_left_forearm ana_right_forearm

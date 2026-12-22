@@ -1,0 +1,31 @@
+floor = box(30, 14, 0.1) | mat("floor", color=(0.78, 0.78, 0.74)) | move(1, 0, -0.05)
+ana = box(0.26, 0.42, 0.66) | mat("green", color=(0.2, 0.55, 0.35)) | move(0, 0, 1.2)
+ana_head = sphere(0.18) | mat("skin", color=(0.85, 0.68, 0.55)) | move(0, 0, 1.74)
+ana_left_thigh = box(0.17, 0.17, 0.45) | mat("dark", color=(0.2, 0.22, 0.26)) | move(0, 0.12, 0.645)
+ana_right_thigh = box(0.17, 0.17, 0.45) | mat("dark", color=(0.2, 0.22, 0.26)) | move(0, -0.12, 0.645)
+ana_left_shin = box(0.15, 0.15, 0.42) | mat("grey", color=(0.6, 0.62, 0.66)) | move(0, 0.12, 0.21)
+ana_right_shin = box(0.15, 0.15, 0.42) | mat("grey", color=(0.6, 0.62, 0.66)) | move(0, -0.12, 0.21)
+ana_left_arm = box(0.12, 0.12, 0.33) | mat("green", color=(0.2, 0.55, 0.35)) | move(0, 0.28, 1.365)
+ana_right_arm = box(0.12, 0.12, 0.33) | mat("green", color=(0.2, 0.55, 0.35)) | move(0, -0.28, 1.365)
+ana_left_forearm = box(0.1, 0.1, 0.32) | mat("skin", color=(0.85, 0.68, 0.55)) | move(0, 0.28, 1.04)
+ana_right_forearm = box(0.1, 0.1, 0.32) | mat("skin", color=(0.85, 0.68, 0.55)) | move(0, -0.28, 1.04)
+block = box(0.4, 0.4, 0.4) | mat("block", color=(0.5, 0.34, 0.2)) | move(0.75, 0, 0.2)
+axe = box(0.05, 0.05, 0.8) | add(box(0.18, 0.03, 0.12), at=(0.07, 0, 0.38)) | mat("axe", color=(0.6, 0.45, 0.3)) | move(0.4, 0.45, 0.42)
+spade = box(0.04, 0.04, 1.1) | add(box(0.03, 0.22, 0.28), at=(0, 0, -0.62)) | mat("spade", color=(0.55, 0.55, 0.6)) | move(0.4, -0.5, 0.88)
+rake = box(0.04, 0.04, 1.4) | add(box(0.06, 0.5, 0.05), at=(0, 0, -0.72)) | mat("rake", color=(0.6, 0.48, 0.3)) | move(0.4, 0.7, 0.74)
+bucket = box(0.28, 0.28, 0.3) | add(box(0.02, 0.3, 0.02), at=(0, 0, 0.22)) | mat("bucket", color=(0.5, 0.55, 0.6)) | move(0.35, -0.3, 0.15)
+--- motion ---
+figure ana: legs=ana_left_thigh ana_right_thigh, knees=ana_left_shin ana_right_shin, arms=ana_left_arm ana_right_arm, elbows=ana_left_forearm ana_right_forearm, head=ana_head
+
+clip chop
+ana: chop axe 3, 0..5
+
+clip dig
+ana: dig spade 3, 0..6, front=-y
+
+clip rake
+ana: rake rake 3, 0..5, front=y
+
+clip carry_bucket
+ana: hold bucket, by-handle, 0..1.2
+ana: walk (1.4,0,0), 1.2..3, then

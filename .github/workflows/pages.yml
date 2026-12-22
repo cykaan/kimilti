@@ -1,0 +1,63 @@
+# The live examples (scripts/site.py) on GitHub Pages. A pull request only builds them. Until Pages is
+# turned on (Settings > Pages > Source: GitHub Actions) nothing is published and nothing fails.
+name: pages
+on:
+  push:
+    branches: [main]
+    paths: ["src/**", "examples/en/**", "assets/**", "scripts/site.py", ".github/workflows/pages.yml"]
+  pull_request:
+    paths: ["src/page.*", "examples/en/**", "scripts/site.py", ".github/workflows/pages.yml"]
+  workflow_dispatch:
+permissions:
+  contents: read
+  pages: read
+concurrency:
+  group: pages-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    outputs:
+      on: ${{ steps.pages.outputs.on }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/checkout@v4
+        with:
+          repository: cykaan/sculta-tr
+          path: sculta-tr
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: actions/cache@v4
+        with:
+          path: |
+            ~/.cargo/registry
+            sculta-tr/target
+          key: sculta-tr-${{ hashFiles('sculta-tr/Cargo.lock') }}
+      - run: cargo build --release -p sculta-cli --manifest-path sculta-tr/Cargo.toml
+      - run: cargo build --release --locked
+      - run: PATH="$PWD/sculta-tr/target/release:$PATH" python3 scripts/site.py site
+      - uses: actions/upload-pages-artifact@v3
+        with:
+          path: site
+      - name: Is Pages on?
+        id: pages
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          if [ "$(gh api "repos/$GITHUB_REPOSITORY/pages" --jq .build_type 2>/dev/null)" = workflow ]; then
+            echo "on=yes" >> "$GITHUB_OUTPUT"
+          else
+            echo "::notice::GitHub Pages is not on for this repository, so the site was built but not published."
+          fi
+  deploy:
+    if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main' && needs.build.outputs.on == 'yes'
+    needs: build
+    runs-on: ubuntu-latest
+    permissions:
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.deploy.outputs.page_url }}
+    steps:
+      - id: deploy
+        uses: actions/deploy-pages@v4

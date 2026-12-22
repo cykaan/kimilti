@@ -326,6 +326,8 @@ Measured on 14 December 2026, release build, one 2.3 GHz cloud CPU core:
 With sound: [`examples/muzik_sesli.mp4`](examples/muzik_sesli.mp4). The sample songs are made from
 scratch by [`tools/make_songs.py`](tools/make_songs.py).
 
+The same scenes with their scripts in English: [`examples/en`](examples/en).
+
 ## Commands
 
 ```text

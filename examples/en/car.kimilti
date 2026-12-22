@@ -1,0 +1,61 @@
+floor = box(24, 16, 0.1) | mat("floor", color=(0.78, 0.78, 0.74)) | move(4, 1, -0.05)
+ana = box(0.26, 0.42, 0.66) | mat("green", color=(0.2, 0.55, 0.35)) | move(0.2, 1.35, 1.2)
+ana_head = sphere(0.18) | mat("skin", color=(0.85, 0.68, 0.55)) | move(0.2, 1.35, 1.74)
+ana_left_thigh = box(0.17, 0.17, 0.45) | mat("dark", color=(0.2, 0.22, 0.26)) | move(0.2, 1.47, 0.645)
+ana_right_thigh = box(0.17, 0.17, 0.45) | mat("dark", color=(0.2, 0.22, 0.26)) | move(0.2, 1.23, 0.645)
+ana_left_shin = box(0.15, 0.15, 0.42) | mat("grey", color=(0.6, 0.62, 0.66)) | move(0.2, 1.47, 0.21)
+ana_right_shin = box(0.15, 0.15, 0.42) | mat("grey", color=(0.6, 0.62, 0.66)) | move(0.2, 1.23, 0.21)
+ana_left_arm = box(0.12, 0.12, 0.33) | mat("green", color=(0.2, 0.55, 0.35)) | move(0.2, 1.63, 1.365)
+ana_right_arm = box(0.12, 0.12, 0.33) | mat("green", color=(0.2, 0.55, 0.35)) | move(0.2, 1.07, 1.365)
+ana_left_forearm = box(0.1, 0.1, 0.32) | mat("skin", color=(0.85, 0.68, 0.55)) | move(0.2, 1.63, 1.04)
+ana_right_forearm = box(0.1, 0.1, 0.32) | mat("skin", color=(0.85, 0.68, 0.55)) | move(0.2, 1.07, 1.04)
+ben = box(0.26, 0.42, 0.66) | mat("green", color=(0.25, 0.35, 0.65)) | move(0.2, -1.35, 1.2)
+ben_head = sphere(0.18) | mat("skin", color=(0.85, 0.68, 0.55)) | move(0.2, -1.35, 1.74)
+ben_left_thigh = box(0.17, 0.17, 0.45) | mat("dark", color=(0.2, 0.22, 0.26)) | move(0.2, -1.23, 0.645)
+ben_right_thigh = box(0.17, 0.17, 0.45) | mat("dark", color=(0.2, 0.22, 0.26)) | move(0.2, -1.47, 0.645)
+ben_left_shin = box(0.15, 0.15, 0.42) | mat("grey", color=(0.6, 0.62, 0.66)) | move(0.2, -1.23, 0.21)
+ben_right_shin = box(0.15, 0.15, 0.42) | mat("grey", color=(0.6, 0.62, 0.66)) | move(0.2, -1.47, 0.21)
+ben_left_arm = box(0.12, 0.12, 0.33) | mat("green", color=(0.25, 0.35, 0.65)) | move(0.2, -1.07, 1.365)
+ben_right_arm = box(0.12, 0.12, 0.33) | mat("green", color=(0.25, 0.35, 0.65)) | move(0.2, -1.63, 1.365)
+ben_left_forearm = box(0.1, 0.1, 0.32) | mat("skin", color=(0.85, 0.68, 0.55)) | move(0.2, -1.07, 1.04)
+ben_right_forearm = box(0.1, 0.1, 0.32) | mat("skin", color=(0.85, 0.68, 0.55)) | move(0.2, -1.63, 1.04)
+car = box(3.8, 1.8, 0.25) | add(box(3.8, 0.1, 0.3), at=(0, 0.85, 0.275)) | add(box(3.8, 0.1, 0.3), at=(0, -0.85, 0.275)) | add(box(1.0, 1.6, 0.5), at=(1.4, 0, 0.375)) | add(box(0.35, 1.6, 0.45), at=(-1.72, 0, 0.35)) | add(box(0.06, 1.7, 0.42), at=(0.86, 0, 0.83)) | mat("jeep", color=(0.42, 0.48, 0.3)) | move(0, 0, 0.45)
+seats = box(0.5, 0.55, 0.2) | add(box(0.5, 0.55, 0.2), at=(0, -0.8, 0)) | add(box(0.12, 0.55, 0.6), at=(-0.3, 0, 0.3)) | add(box(0.12, 0.55, 0.6), at=(-0.3, -0.8, 0.3)) | add(box(0.5, 1.5, 0.2), at=(-1.07, -0.4, 0)) | add(box(0.12, 1.5, 0.6), at=(-1.37, -0.4, 0.3)) | mat("seat", color=(0.3, 0.2, 0.15)) | move(0.2, 0.4, 0.675)
+steering = box(0.05, 0.38, 0.38) | rotate(0, -25, 0) | mat("rubber", color=(0.12, 0.12, 0.12)) | move(0.62, 0.4, 1.12)
+wheels = box(0.7, 0.3, 0.7) | add(box(0.7, 0.3, 0.7), at=(-2.5, 0, 0)) | add(box(0.7, 0.3, 0.7), at=(0, -1.95, 0)) | add(box(0.7, 0.3, 0.7), at=(-2.5, -1.95, 0)) | mat("rubber", color=(0.12, 0.12, 0.12)) | move(1.25, 0.975, 0.35)
+motorbike = box(1.3, 0.26, 0.3) | add(box(0.6, 0.3, 0.12), at=(-0.25, 0, 0.21)) | add(box(0.45, 0.34, 0.25), at=(0.2, 0, 0.25)) | add(box(0.08, 0.08, 0.55), at=(0.5, 0, 0.3)) | add(box(0.06, 0.7, 0.06), at=(0.45, 0, 0.55)) | mat("motorbike", color=(0.7, 0.15, 0.12)) | move(0.2, 2.1, 0.55)
+motorbike_wheels = box(0.6, 0.12, 0.6) | add(box(0.6, 0.12, 0.6), at=(-1.3, 0, 0)) | mat("rubber", color=(0.12, 0.12, 0.12)) | move(0.85, 2.1, 0.3)
+--- motion ---
+figure ana: legs=ana_left_thigh ana_right_thigh, knees=ana_left_shin ana_right_shin, arms=ana_left_arm ana_right_arm, elbows=ana_left_forearm ana_right_forearm, head=ana_head
+figure ben: legs=ben_left_thigh ben_right_thigh, knees=ben_left_shin ben_right_shin, arms=ben_left_arm ben_right_arm, elbows=ben_left_forearm ben_right_forearm, head=ben_head
+attach seats -> car
+attach steering -> car
+attach wheels -> car
+attach motorbike_wheels -> motorbike
+
+clip into_car
+ana: get-on car, 0.2..3
+ben: get-on car, seat=passenger, 0.5..3.3
+
+clip drive
+car: path (0,0,0) (3,0,0) (6,2.5,0) (7,6,0), 0..6, face
+ana: get-on car, inside
+ben: get-on car, inside, seat=passenger
+
+clip fire_from_window
+car: path (0,0,0) (5,0,0), 0..3
+ana: get-on car, inside
+ben: get-on car, inside, seat=passenger
+ben: stance pistol, 0.2..0.6
+ben: shoot 3, 0.6..2.6, out-window
+
+clip out_of_car
+ana: get-on car, inside
+ana: get-off car, 0.2..2.4
+
+clip onto_motorbike
+ana: get-on motorbike, 0.2..2.6
+
+clip ride_motorbike
+motorbike: path (0,0,0) (3,0,0) (5.5,2.5,0), 0..4, face
+ana: get-on motorbike, inside
