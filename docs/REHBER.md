@@ -726,7 +726,7 @@ masa: ölçekle 1 1.15, 3..4, sek, menteşe=alt
 - Hareketli GIF önizleme (`--gif`, `--gif-fps`, `--gif-size`): döngüde oynar, telefonda da açılır. Hem GIF hem PNG modeli kendi renkleriyle gösterir: kaplama resimleri (PNG, JPEG), nokta renkleri, saydamlık. WebP ve KTX2 kaplamalar önizlemede görünmez, program bunu uyarıyla söyler; `.glb` içinde yerlerinde dururlar. Örnekler: `examples/oda.gif`, `examples/pist.gif`.
 - 3B sayfa: `--html sayfa.html` hareketli sahneyi, onu gösteren küçük izleyiciyi ve `--muzik` ile verilen şarkıyı tek dosyada bir web sayfası yapar. Tarayıcıda çift tıklayınca açılır; internet ya da kurulum istemez. Fareyle ya da parmakla çevrilir (iki parmak ya da sağ tuş kaydırır, tekerlek yaklaştırır, çift tıklama başa döndürür), klipler düğme olur, nota düğmesi şarkıyı açar ve hareket şarkıyı izler. Kamera hareket edeni takip eder. iPhone'da Dosyalar uygulamasından değil, bir web adresinden açılmalı. KTX2 kaplamalar sayfada düz renk görünür.
   *In English:* `--html page.html` writes one web page with the scene in 3D, its clips as buttons and the song; it needs no network.
-- Aynı girdi her zaman aynı baytları verir. Örnek sahne ~17 ms; program ~3,8 MB.
+- Aynı girdi her zaman aynı baytları verir. Örnek sahne ~17 ms; program ~3,9 MB.
 
 Yol örneği: `examples/pist.sculta` + `examples/pist.kpr` (pistte dönen araba, dalgalı rotada uçan kuş). Yol haritası: [ROADMAP.md](../ROADMAP.md).
 

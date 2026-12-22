@@ -59,7 +59,7 @@ Measured on 14 December 2026, release build, one 2.3 GHz cloud CPU core:
 | --- | --- |
 | The room above: door, fan, ball, table ([`oda.kpr`](examples/oda.kpr)) | animated in **4 ms**, a 51 KB `.glb` |
 | Same, with the looping GIF preview | **450 ms**, an 84 KB GIF in true colours that opens on any phone |
-| The whole program | **3.8 MB** (1.1.0), one file, nothing else to install |
+| The whole program | **3.9 MB** (1.1.0), one file, nothing else to install |
 | Same input twice | the same bytes, every time |
 
 ## What it moves
