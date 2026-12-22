@@ -26,7 +26,7 @@ kimilti demo
 ```
 
 It writes a folder with two figures and a ball (`hero.glb`), a short script (`hero.kpr`) and what comes
-out: a moving `.glb` and a GIF. Change a line of the script, run it again, and go on from there with your
+out: a moving `.glb`, a GIF, and `hero.html`, which shows it all in 3D in your browser. Change a line of the script, run it again, and go on from there with your
 own model:
 
 ```sh
@@ -196,6 +196,9 @@ Measured on 14 December 2026, release build, one 2.3 GHz cloud CPU core:
 - **Horses and wolves.** Name fore and hind legs in the `figür` line and the same words move a
   beast: `yürü`, `tırıs`, `koş` (walk, trot, gallop), `saldır`, `şahlan`, `ye`, `ulu`, `öl` (bite,
   rear, eat, howl, die). Hooves stay where they land, on ramps and stairs too.
+- **A page to show it.** `--html page.html` puts the moving scene, a viewer and your song into one file that opens
+  in any browser, with nothing to install and no network: turn it, zoom in, pick a clip, turn the sound on. Put it on
+  a web site and it works on phones too.
 - **To the music.** Write times in beats (`0v..1v`), or give it a song: `--muzik song.mp3` and
   kımıltı finds the tempo and the first beat itself. `davula` follows the kick drum, hit by hit;
   `coşku` makes a motion grow in the chorus and calm down in the verse.
@@ -337,7 +340,7 @@ kimilti spec --en                                 the same, English words only
 kimilti demo                                      a model and a script to start from
 ```
 
-Previews: `-p frames.png`, `--gif preview.gif`, `--camera <node>`, `--clip <name>`, with the
+Previews: `-p frames.png`, `--gif preview.gif`, `--html page.html` (3D, with sound), `--camera <node>`, `--clip <name>`, with the
 model's own textures (PNG and JPEG) and colours. Every motion,
 example and option: [the script language in English](src/spec_en.txt), and
 [the full guide](docs/REHBER.md) (mostly Turkish, with English notes).

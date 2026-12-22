@@ -10,7 +10,7 @@ USAGE:
   kimilti demo [folder]                  start here: a model, a script and what comes out of them
   kimilti anim <scene.glb> <script.kpr|-> -o <out.glb> [-p preview.png] [--frames 8] [--cell 256]
              [--gif preview.gif] [--gif-fps 15] [--gif-size 320] [--camera <node>] [--clip <name>] [--muzik song.mp3|wav]
-             [--zup|--yup] [--name kimilti] [--godot] [--json] [--quiet]
+             [--zup|--yup] [--name kimilti] [--html page.html] [--godot] [--json] [--quiet]
   kimilti build <model.sculta|.forma> <motion.kpr> -o <out.glb> [same options as anim] [--sculta <path>]
   kimilti build <model+motion.kimilti> -o <out.glb> ...   one file: Sculta model, then a line
                                        '--- hareket ---', then the motion script
@@ -21,6 +21,8 @@ USAGE:
   kimilti spec [--en]                    print the script language (--en: the English words only)
   kimilti --version
 
+--html also writes the result as one web page: any browser opens it, without a
+network. Turn it with a finger or the mouse, pick a clip, and hear the song given with --muzik.
 --godot also writes <out.glb>.import, so that Godot takes the clips in at 120 moments a second and
 does not thin their keys (else a curved path or a kicked ball is up to 20 cm off); one that is
 there is left alone.
@@ -49,8 +51,14 @@ fn godot_import(out: &str) -> Result<Option<String>, String> {
 }
 
 /// Writes the demo into `dir`. What is there already may have been worked on, so it is not touched.
-fn demo(dir: &str) -> Result<[&'static str; 4], String> {
-    let files = ["hero.glb", "hero.kpr", "hero_moving.glb", "hero.gif"];
+fn demo(dir: &str) -> Result<[&'static str; 5], String> {
+    let files = [
+        "hero.glb",
+        "hero.kpr",
+        "hero_moving.glb",
+        "hero.gif",
+        "hero.html",
+    ];
     let dir = std::path::Path::new(dir);
     if let Some(f) = files.iter().map(|f| dir.join(f)).find(|p| p.exists()) {
         return Err(format!(
@@ -67,7 +75,8 @@ fn demo(dir: &str) -> Result<[&'static str; 4], String> {
     let made = kimilti::animate(model, script, &options)?;
     std::fs::create_dir_all(dir).map_err(|e| format!("cannot make {}: {e}", dir.display()))?;
     let gif = made.gif.unwrap_or_default();
-    let contents = [model, script.as_bytes(), &made.glb, &gif];
+    let page = kimilti::page::page(&made.glb, None, "kımıltı demo");
+    let contents = [model, script.as_bytes(), &made.glb, &gif, page.as_bytes()];
     for (file, bytes) in files.iter().zip(contents) {
         let path = dir.join(file);
         std::fs::write(&path, bytes)
@@ -204,11 +213,12 @@ fn run(args: &[String]) -> Result<(), Fail> {
   hero.glb         the model, standing still
   hero.kpr         the script: open it in any text editor
   hero_moving.glb  the model with the script's three clips: pass, run, fight
+  hero.html        open this one: all the clips in 3D, in your browser
   hero.gif         a look at the first clip
 
 Change a line in hero.kpr, then:
   cd {dir}
-  kimilti anim hero.glb hero.kpr -o hero_moving.glb --gif hero.gif
+  kimilti anim hero.glb hero.kpr -o hero_moving.glb --html hero.html
 
 All the moves: kimilti spec --en   (kimilti spec: Türkçe ve İngilizce)"
                 );
@@ -294,6 +304,7 @@ All the moves: kimilti spec --en   (kimilti spec: Türkçe ve İngilizce)"
             let build = cmd == "build";
             let mut forma_path: Option<String> = None;
             let mut godot = false;
+            let (mut html, mut song): (Option<String>, Option<Vec<u8>>) = (None, None);
             let mut opts = kimilti::Options::default();
             let (mut out, mut preview, mut gif_path) = (None, None, None);
             let (mut gif_fps, mut gif_size) = (15.0, 320usize);
@@ -335,13 +346,16 @@ All the moves: kimilti spec --en   (kimilti spec: Türkçe ve İngilizce)"
                     }
                     "-m" | "--muzik" | "--müzik" | "--music" => {
                         let path = val(a)?;
-                        let audio = kimilti::beat::read_audio(&read_input(&path).map_err(fail)?)
+                        let bytes = read_input(&path).map_err(fail)?;
+                        let audio = kimilti::beat::read_audio(&bytes)
                             .map_err(|e| fail(format!("{path}: {e}")))?;
+                        song = Some(bytes);
                         opts.song = Some(
                             kimilti::beat::analyze(&audio)
                                 .map_err(|e| fail(format!("{path}: {e}")))?,
                         );
                     }
+                    "--html" => html = Some(val(a)?),
                     "--godot" => godot = true,
                     "--zup" => opts.zup = Some(true),
                     "--yup" => opts.zup = Some(false),
@@ -440,6 +454,12 @@ All the moves: kimilti spec --en   (kimilti spec: Türkçe ve İngilizce)"
                     }
                 }
             }
+            if let Some(p) = &html {
+                let title = std::path::Path::new(&out).file_stem();
+                let title = title.map_or("kımıltı".into(), |t| t.to_string_lossy());
+                let page = kimilti::page::page(&res.glb, song.as_deref(), &title);
+                std::fs::write(p, page).map_err(|e| fail(format!("cannot write {p}: {e}")))?;
+            }
             let ms = t0.elapsed().as_secs_f64() * 1000.0;
             let r = &res.report;
             if json {
@@ -452,7 +472,7 @@ All the moves: kimilti spec --en   (kimilti spec: Türkçe ve İngilizce)"
                     "{}",
                     serde_json::json!({"ok": true, "ms": ms, "duration": r.duration, "fps": r.fps, "keyframes": r.keys,
                         "nodes": nodes, "warnings": r.warnings,
-                        "tempo": r.tempo.map(|t| serde_json::json!({"bpm": t.bpm, "first_beat": t.first})), "out": out, "preview": preview, "gif": gif_path,
+                        "tempo": r.tempo.map(|t| serde_json::json!({"bpm": t.bpm, "first_beat": t.first})), "out": out, "preview": preview, "gif": gif_path, "html": html,
                         "clips": r.clips.iter().map(|(n, d, k)| serde_json::json!({"name": n, "duration": d, "keyframes": k})).collect::<Vec<_>>()})
                 );
             } else if quiet {

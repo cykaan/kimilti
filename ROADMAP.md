@@ -93,6 +93,7 @@
 - [x] Eşya tutma: `tut`, `bırak`, `fırlat top`; tutarken yürüme, oturma, savurma
 - [x] İlk deneme: `kimilti demo` (hazır model, metin ve sonucu); yalnız İngilizce kelimelerle dil: `kimilti spec --en`
 - [x] Hazır programlar: her sürüme Windows, macOS ve Linux dosyaları kendiliğinden eklenir
+- [x] Sesli 3B önizleme: `--html sayfa.html` — sahne, klipler ve şarkı tek web sayfasında; kamera hareket edeni izler
 
-## Sırada (fikirler)
-1. **Sesli önizleme** — şarkıyı önizleme videosuna ekleme.
+## Sırada
+Şu an planlı bir iş yok; öneriler için: https://github.com/cykaan/kimilti/issues

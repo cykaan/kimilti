@@ -15,7 +15,7 @@ Forma ile yalnızca `.glb` dosyaları üzerinden konuşur, onun kodunu içermez.
 
 **Kurulum / Install:** hazır program (Windows, macOS, Linux): [son sürüm / latest release](https://github.com/cykaan/kimilti/releases/latest),
 ya da Rust ile / or with Rust: `cargo install --git https://github.com/cykaan/kimilti` ·
-**İlk deneme / First try:** `kimilti demo` bir klasöre hazır bir model, değiştirebileceğiniz bir metin ve sonucunu yazar.
+**İlk deneme / First try:** `kimilti demo` bir klasöre hazır bir model, değiştirebileceğiniz bir metin ve sonucunu yazar (`hero.html` tarayıcıda açılır).
 *It writes a model, a script to change and the result into a folder. The language with English words only: `kimilti spec --en`.* · Katkıya açık /
 contributions welcome: [CONTRIBUTING.md](../CONTRIBUTING.md).
 
@@ -724,6 +724,8 @@ masa: ölçekle 1 1.15, 3..4, sek, menteşe=alt
 - Esnek deri: tek parça bir gövde kemiklerle bükülür. `kemik ust_kol (0,0,1.1) (1.35,0,1.1)`, `kemik on_kol (1.35,0,1.1) (2.7,0,1.1) -> ust_kol`, `deri kol: ust_kol on_kol` — ağırlıklar otomatik hesaplanır, kol dirsekten kıvrılır. Örnek: `examples/kol.kpr`, `examples/kol.gif`.
 - Kamera: sculta-tr'nin `camera(...)` ile koyduğu kameralar da hareket ettirilebilir; `kam: bak araba` ile hep bir nesneye (ya da noktaya) bakar. `--camera kam` önizlemeyi o kameranın gözünden çizer. Örnek: `examples/pist_kamera.kpr`, `examples/pist_kamera.gif`.
 - Hareketli GIF önizleme (`--gif`, `--gif-fps`, `--gif-size`): döngüde oynar, telefonda da açılır. Hem GIF hem PNG modeli kendi renkleriyle gösterir: kaplama resimleri (PNG, JPEG), nokta renkleri, saydamlık. WebP ve KTX2 kaplamalar önizlemede görünmez, program bunu uyarıyla söyler; `.glb` içinde yerlerinde dururlar. Örnekler: `examples/oda.gif`, `examples/pist.gif`.
+- 3B sayfa: `--html sayfa.html` hareketli sahneyi, onu gösteren küçük izleyiciyi ve `--muzik` ile verilen şarkıyı tek dosyada bir web sayfası yapar. Tarayıcıda çift tıklayınca açılır; internet ya da kurulum istemez. Fareyle ya da parmakla çevrilir (iki parmak ya da sağ tuş kaydırır, tekerlek yaklaştırır, çift tıklama başa döndürür), klipler düğme olur, nota düğmesi şarkıyı açar ve hareket şarkıyı izler. Kamera hareket edeni takip eder. iPhone'da Dosyalar uygulamasından değil, bir web adresinden açılmalı. KTX2 kaplamalar sayfada düz renk görünür.
+  *In English:* `--html page.html` writes one web page with the scene in 3D, its clips as buttons and the song; it needs no network.
 - Aynı girdi her zaman aynı baytları verir. Örnek sahne ~17 ms; program ~3,8 MB.
 
 Yol örneği: `examples/pist.sculta` + `examples/pist.kpr` (pistte dönen araba, dalgalı rotada uçan kuş). Yol haritası: [ROADMAP.md](../ROADMAP.md).
