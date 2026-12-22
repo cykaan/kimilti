@@ -1,6 +1,6 @@
 # One motion per line: who, what, when (in seconds). Change something and run it again:
 #   kimilti anim hero.glb hero.kpr -o hero_moving.glb --gif hero.gif
-# `kimilti nodes hero.glb` lists the names, `kimilti spec` all the moves.
+# `kimilti nodes hero.glb` lists the names, `kimilti spec --en` all the moves.
 
 # Which part is what, said once.
 figure ana: legs=ana_left_thigh ana_right_thigh, knees=ana_left_shin ana_right_shin, arms=ana_left_arm ana_right_arm, elbows=ana_left_forearm ana_right_forearm, head=ana_head
