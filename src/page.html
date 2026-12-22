@@ -308,7 +308,7 @@ function start() {
   // The first one of the script; the model may have come with clips of its own.
   let clip = clips.find(c => asked.some(a => a && (c.name === a || c.name === a + "_loop"))) || clips.find(c => c.made) || clips[0] || null, room = reach(clip), time = 0, playing = !!clip, fresh = true, moved = false, before = 0;
   const cam = {};
-  const frame = () => { Object.assign(cam, { turn: Math.PI / 4, tilt: .5, away: room.size * (card ? 2.6 : 3.4), off: [0, 0, 0] }); fresh = true };
+  const frame = () => { Object.assign(cam, { turn: Math.PI / 4, tilt: .5, away: room.size * (card ? 3.05 : 3.4), off: [0, 0, 0] }); fresh = true };
   frame();
 
   function each(program, clear) {
