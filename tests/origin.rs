@@ -5,9 +5,26 @@
 
 use kimilti::image::{Image, Wrap};
 use kimilti::{animate, glb::Glb, Options};
-use serde_json::json;
+use serde_json::{json, Value};
 
-/// The scene with the origin of every loose part somewhere else, and each part where it was.
+/// Moves a node in its parent.
+fn shift(node: &mut Value, by: [f64; 3]) {
+    let add = |list: &mut Value, from: usize| {
+        for k in 0..3 {
+            list[from + k] = json!(list[from + k].as_f64().unwrap() + by[k]);
+        }
+    };
+    if node["matrix"].is_array() {
+        return add(&mut node["matrix"], 12);
+    }
+    if node["translation"].is_null() {
+        node["translation"] = json!([0.0, 0.0, 0.0]);
+    }
+    add(&mut node["translation"], 0);
+}
+
+/// The scene with the origin of every part somewhere else, and each part (and what is attached to it)
+/// where it was.
 fn moved(scene: &[u8]) -> Vec<u8> {
     let mut glb = Glb::parse(scene).unwrap();
     glb.json.as_object_mut().unwrap().remove("animations");
@@ -15,7 +32,7 @@ fn moved(scene: &[u8]) -> Vec<u8> {
     let nodes = glb.json["nodes"].as_array().unwrap().clone();
     for (i, n) in nodes.iter().enumerate() {
         let turned = n["rotation"].is_array() || n["matrix"].is_array() || n["scale"].is_array();
-        if n["mesh"].is_null() || n["children"].is_array() || n["skin"].is_u64() || turned {
+        if n["mesh"].is_null() || n["skin"].is_u64() || turned {
             continue;
         }
         let by = [1, 2, 3].map(|k| ((i * 7 + k * 5) % 11) as f32 * 0.5 - 2.5);
@@ -52,9 +69,11 @@ fn moved(scene: &[u8]) -> Vec<u8> {
         let mesh = meshes.len() - 1;
         let n = &mut glb.json["nodes"][i];
         n["mesh"] = json!(mesh);
-        let at = n["translation"].as_array().cloned();
-        let at = |k: usize| at.as_ref().map_or(0.0, |t| t[k].as_f64().unwrap());
-        n["translation"] = json!([0, 1, 2].map(|k| at(k) + f64::from(by[k])));
+        shift(n, by.map(f64::from));
+        for c in nodes[i]["children"].as_array().into_iter().flatten() {
+            let c = &mut glb.json["nodes"][c.as_u64().unwrap() as usize];
+            shift(c, by.map(|x| -f64::from(x)));
+        }
     }
     glb.json["buffers"][0]["byteLength"] = json!(glb.bin.len());
     glb.to_bytes()
