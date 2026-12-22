@@ -1,6 +1,6 @@
 [package]
 name = "kimilti"
-version = "1.0.0"
+version = "1.0.1"
 edition = "2021"
 description = "kımıltı: tiny headless animation tool for AI agents: adds keyframe motion to .glb scenes (made for Sculta-TR) from a short text script"
 license = "MIT OR Apache-2.0"
