@@ -91,6 +91,8 @@
 - [x] Duvar aşma ve üstüne çıkma: `aş`, `çık`; kapıyı çekerek açma, çekmece
 - [x] Kapı, sandık, kol: `aç` ve `kapat`; nesne menteşesinden döner, el üstünde kalır
 - [x] Eşya tutma: `tut`, `bırak`, `fırlat top`; tutarken yürüme, oturma, savurma
+- [x] İlk deneme: `kimilti demo` (hazır model, metin ve sonucu); yalnız İngilizce kelimelerle dil: `kimilti spec --en`
+- [x] Hazır programlar: her sürüme Windows, macOS ve Linux dosyaları kendiliğinden eklenir
 
 ## Sırada (fikirler)
 1. **Sesli önizleme** — şarkıyı önizleme videosuna ekleme.

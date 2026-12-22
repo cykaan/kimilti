@@ -1582,7 +1582,7 @@ fn parse_motion(
                 return Err(format!("'{opt}' does not apply to {verb}; it comes back by itself"));
             }
             (k, v) if act && act_option(&mut m.kind, k, v)? => {}
-            ("on" | "front" | "yon" | "dir" | "direction", Some(v)) if face => {
+            ("on" | "yon" | "dir" | "direction" | "front" | "facing", Some(v)) if face => {
                 if let Kind::Face(f) = &mut m.kind {
                     f.dir = Some(axis(v.trim_start_matches('+'))?);
                 }
@@ -1898,7 +1898,7 @@ fn act_option(kind: &mut Kind, key: &str, val: Option<&str>) -> Result<bool, Str
             }
             a.in_place = true;
         }
-        ("yon" | "dir" | "direction", Some(v)) => a.dir = Some(axis(v)?),
+        ("yon" | "dir" | "direction" | "front" | "facing", Some(v)) => a.dir = Some(axis(v)?),
         ("dongu" | "loop", None) if ["siper", "yat", "comel"].contains(&verb) => {
             let waits = match verb {
                 "siper" => "siperde",
@@ -1994,7 +1994,7 @@ fn act_option(kind: &mut Kind, key: &str, val: Option<&str>) -> Result<bool, Str
         }
         (k, None) if ["sarsil", "ol", "dogrul"].contains(&verb) && blow(a, k, verb)? => {}
         // Shoved out of the car it sits in.
-        ("disari" | "out-of-car", None) if verb == "ittir" => a.out = true,
+        ("disari" | "out-of-car" | "fall-out", None) if verb == "ittir" => a.out = true,
         ("iska" | "miss", None)
             if a.target().is_some() && crate::act::ACTIONS[a.action].hits.is_some() =>
         {
@@ -2019,7 +2019,7 @@ fn act_option(kind: &mut Kind, key: &str, val: Option<&str>) -> Result<bool, Str
         ("ustunde" | "mounted" | "riding" | "icinde" | "inside", None) if verb == "bin" => {
             a.action = crate::act::find("binili").expect("in the table");
         }
-        ("disari" | "fall-out", None) if verb == "ol" => a.out = true,
+        ("disari" | "fall-out" | "out-of-car", None) if verb == "ol" => a.out = true,
         ("atla" | "atlayarak" | "leap", None) if verb == "bin" => a.leap = true,
         ("camdan" | "out-window", None) if ["ates", "nisan-al"].contains(&verb) => {
             a.window = Some(0.0);
@@ -2121,7 +2121,7 @@ fn walk_option(
             }
             w.rise = Some(r);
         }
-        "yon" | "dir" | "direction" => w.dir = Some(axis(v)?),
+        "yon" | "dir" | "direction" | "front" | "facing" => w.dir = Some(axis(v)?),
         _ => return Ok(false),
     }
     Ok(true)
@@ -2249,7 +2249,10 @@ pub fn parse_with(src: &str, song: Option<Tempo>) -> Result<Script, String> {
             let auto = limbs.auto;
             for part in named.filter(|_| !auto) {
                 let (k, v) = part.split_once('=').ok_or_else(|| err(usage.into()))?;
-                if matches!(fold(k.trim()).as_str(), "yon" | "dir" | "direction") {
+                if matches!(
+                    fold(k.trim()).as_str(),
+                    "yon" | "dir" | "direction" | "front" | "facing"
+                ) {
                     limbs.front = Some(axis(v.trim()).map_err(err)?);
                     continue;
                 }

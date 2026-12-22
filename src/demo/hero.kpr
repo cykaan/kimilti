@@ -1,0 +1,25 @@
+# One motion per line: who, what, when (in seconds). Change something and run it again:
+#   kimilti anim hero.glb hero.kpr -o hero_moving.glb --gif hero.gif
+# `kimilti nodes hero.glb` lists the names, `kimilti spec --en` all the moves.
+
+# Which part is what, said once.
+figure ana: legs=ana_left_thigh ana_right_thigh, knees=ana_left_shin ana_right_shin, arms=ana_left_arm ana_right_arm, elbows=ana_left_forearm ana_right_forearm, head=ana_head
+attach ana_eyes -> ana_head
+figure ben: legs=ben_left_thigh ben_right_thigh, knees=ben_left_shin ben_right_shin, arms=ben_left_arm ben_right_arm, elbows=ben_left_forearm ben_right_forearm, head=ben_head, facing=-x
+attach ben_eyes -> ben_head
+
+clip pass
+ana: idle
+ben: idle
+ana: kick ball ben, 0.4..1.2
+ben: kick ball ana, 2.4..3.2
+ana: wave, 4.4..6
+
+# More clips go into the same file. Look at one with --clip run
+clip run, loop
+ana: run
+
+clip fight
+ben: walk (-1.85,0,0), 0..1.8
+ana: punch ben, 2..2.6
+ana: kick ben, fall, 2.9..3.7

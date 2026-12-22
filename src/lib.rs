@@ -621,6 +621,15 @@ pub fn skeleton(glb_bytes: &[u8]) -> Option<String> {
     ))
 }
 
+/// The same, with the English words only (`kimilti spec --en`).
+pub const SPEC_EN: &str = include_str!("spec_en.txt");
+
+/// What `kimilti demo` starts from: a model and a script to change.
+pub const DEMO: (&[u8], &str) = (
+    include_bytes!("demo/hero.glb"),
+    include_str!("demo/hero.kpr"),
+);
+
 /// The script language, short enough for an agent's context.
 pub const SPEC: &str = "\
 kımıltı (kimilti) script: one motion per line, Turkish or English keywords. Coordinates are Sculta's (Z-up, metres)
@@ -694,7 +703,7 @@ ready-made (one word, own shape; time range and tekrar still apply):
 game character (one word each; each has its own length, a..b or a length changes it):
   figür|figure <body>: bacaklar=sol sag, dizler=.. .., kollar=.. .., dirsekler=.. .., kafa=kafa
        names a figure's parts once; every yürü, koş and move below on that body then knows them
-       yön|dir=-x in it: which way the figure is made to face, when that is not +x
+       yön|front=-x in it: which way the figure is made to face, when that is not +x
   bekle|idle (breathes, loops)   vur|punch   savur|slash (a weapon attached to the forearm)
   tekme|kick   savun|block   sarsıl|hit (is hit)   öl|die (falls and stays down)
        sarsıl, öl: where the blow comes from  , önden|from-front (as usual)  , arkadan|from-behind  , soldan|from-left
