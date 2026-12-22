@@ -7018,6 +7018,9 @@ fn numbers_past_any_scene_are_refused_not_written_as_no_number() {
             "{words}"
         );
     }
+    let brief = "klip a\nsüre 0.0000001\ntop: git (1,0,0), 0..1";
+    let brief = animate(scene, brief, &Options::default()).err();
+    assert!(brief.is_some_and(|e| e.contains("between 0.01 and 3600")));
     let late = animate(
         scene,
         "klip a\ntop: git (1,0,0), 0..9000",
