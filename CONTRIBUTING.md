@@ -31,6 +31,7 @@ CI runs all of these and scans every commit for secrets.
 - `src/anim.rs`: motions, paths, walks and runs, chains, bones and skin
 - `src/act.rs`: game character moves, each a short table of key poses
 - `src/beast.rs`: four-legged figures: their gaits and moves
+- `src/settle.rs`: takes the parts a script names out of the nodes exporters wrap a scene in
 - `src/rig.rs`: one-piece characters: finds their bones and has them follow the moves
 - `src/climb.rs`: footsteps of walks over slopes and stairs
 - `src/beat.rs`: tempo, first beat and kick-drum detection for `--muzik`
