@@ -1,0 +1,55 @@
+floor = box(9, 14, 0.1) | mat("floor", color=(0.78, 0.78, 0.74)) | move(1.5, 0, -0.05)
+ana = box(0.26, 0.42, 0.66) | mat("green", color=(0.2, 0.55, 0.35)) | move(1.0, 0.0, 1.2)
+ana_head = sphere(0.18) | mat("skin", color=(0.85, 0.68, 0.55)) | move(1.0, 0.0, 1.74)
+ana_left_thigh = box(0.17, 0.17, 0.45) | mat("dark", color=(0.2, 0.22, 0.26)) | move(1.0, 0.12, 0.645)
+ana_right_thigh = box(0.17, 0.17, 0.45) | mat("dark", color=(0.2, 0.22, 0.26)) | move(1.0, -0.12, 0.645)
+ana_left_shin = box(0.15, 0.15, 0.42) | mat("grey", color=(0.6, 0.62, 0.66)) | move(1.0, 0.12, 0.21)
+ana_right_shin = box(0.15, 0.15, 0.42) | mat("grey", color=(0.6, 0.62, 0.66)) | move(1.0, -0.12, 0.21)
+ana_left_arm = box(0.12, 0.12, 0.33) | mat("green", color=(0.2, 0.55, 0.35)) | move(1.0, 0.28, 1.365)
+ana_right_arm = box(0.12, 0.12, 0.33) | mat("green", color=(0.2, 0.55, 0.35)) | move(1.0, -0.28, 1.365)
+ana_left_forearm = box(0.1, 0.1, 0.32) | mat("skin", color=(0.85, 0.68, 0.55)) | move(1.0, 0.28, 1.04)
+ana_right_forearm = box(0.1, 0.1, 0.32) | mat("skin", color=(0.85, 0.68, 0.55)) | move(1.0, -0.28, 1.04)
+ben = box(0.26, 0.42, 0.66) | mat("green", color=(0.2, 0.55, 0.35)) | move(-1.0, 0.0, 1.2)
+ben_head = sphere(0.18) | mat("skin", color=(0.85, 0.68, 0.55)) | move(-1.0, 0.0, 1.74)
+ben_left_thigh = box(0.17, 0.17, 0.45) | mat("dark", color=(0.2, 0.22, 0.26)) | move(-1.0, 0.12, 0.645)
+ben_right_thigh = box(0.17, 0.17, 0.45) | mat("dark", color=(0.2, 0.22, 0.26)) | move(-1.0, -0.12, 0.645)
+ben_left_shin = box(0.15, 0.15, 0.42) | mat("grey", color=(0.6, 0.62, 0.66)) | move(-1.0, 0.12, 0.21)
+ben_right_shin = box(0.15, 0.15, 0.42) | mat("grey", color=(0.6, 0.62, 0.66)) | move(-1.0, -0.12, 0.21)
+ben_left_arm = box(0.12, 0.12, 0.33) | mat("green", color=(0.2, 0.55, 0.35)) | move(-1.0, 0.28, 1.365)
+ben_right_arm = box(0.12, 0.12, 0.33) | mat("green", color=(0.2, 0.55, 0.35)) | move(-1.0, -0.28, 1.365)
+ben_left_forearm = box(0.1, 0.1, 0.32) | mat("skin", color=(0.85, 0.68, 0.55)) | move(-1.0, 0.28, 1.04)
+ben_right_forearm = box(0.1, 0.1, 0.32) | mat("skin", color=(0.85, 0.68, 0.55)) | move(-1.0, -0.28, 1.04)
+stretcher = box(2.3, 0.04, 0.04) | add(box(2.3, 0.04, 0.04), at=(0, -0.56, 0)) | add(box(1.6, 0.56, 0.02), at=(0, -0.28, 0)) | mat("stretcher", color=(0.75, 0.3, 0.25)) | move(0, 0.28, 0.25)
+load = box(1.0, 0.4, 0.2) | mat("load", color=(0.4, 0.5, 0.7)) | move(0, 0, 0.37)
+--- motion ---
+figure ana: legs=ana_left_thigh ana_right_thigh, knees=ana_left_shin ana_right_shin, arms=ana_left_arm ana_right_arm, elbows=ana_left_forearm ana_right_forearm, head=ana_head
+figure ben: legs=ben_left_thigh ben_right_thigh, knees=ben_left_shin ben_right_shin, arms=ben_left_arm ben_right_arm, elbows=ben_left_forearm ben_right_forearm, head=ben_head
+attach load -> stretcher
+
+clip stretcher
+ana: hold stretcher, together, 0..1.4
+ben: hold stretcher, together, 0..1.4
+ana: walk (2.5,0,0), 1.4..4.2, then
+ben: walk (2.5,0,0), 1.4..4.2, then
+ana: put-down stretcher, 4.2..5.6, then
+ben: put-down stretcher, 4.2..5.6, then
+
+clip corner
+ana: hold stretcher, together, 0..1.4
+ben: hold stretcher, together, 0..1.4
+ana: walk path (0,0,0) (1.5,0,0) (2.6,0.6,0) (3,2,0), 1.4..6, then
+ben: go-after ana, 1.4..6, then
+ana: put-down stretcher, 6..7.4, then
+ben: put-down stretcher, 6..7.4, then
+
+clip turn_back
+ana: hold stretcher, together, 0..1.4
+ben: hold stretcher, together, 0..1.4
+ana: walk (1,0,0), 1.4..2.6, then
+ben: walk (1,0,0), 1.4..2.6, then
+ana: turn-round 180, 2.6..6, then
+ben: turn-round 180, 2.6..6, then
+ana: walk (-1,0,0), 6..7.4, then
+ben: walk (-1,0,0), 6..7.4, then
+ana: put-down stretcher, 7.4..8.8, then
+ben: put-down stretcher, 7.4..8.8, then

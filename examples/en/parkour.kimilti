@@ -1,0 +1,35 @@
+floor = box(18, 8, 0.1) | mat("floor", color=(0.78, 0.78, 0.74)) | move(6.5, 1, -0.05)
+ana = box(0.26, 0.42, 0.66) | mat("green", color=(0.2, 0.55, 0.35)) | move(0, 0, 1.2)
+ana_head = sphere(0.18) | mat("skin", color=(0.85, 0.68, 0.55)) | move(0, 0, 1.74)
+ana_left_thigh = box(0.17, 0.17, 0.45) | mat("dark", color=(0.2, 0.22, 0.26)) | move(0, 0.12, 0.645)
+ana_right_thigh = box(0.17, 0.17, 0.45) | mat("dark", color=(0.2, 0.22, 0.26)) | move(0, -0.12, 0.645)
+ana_left_shin = box(0.15, 0.15, 0.42) | mat("grey", color=(0.6, 0.62, 0.66)) | move(0, 0.12, 0.21)
+ana_right_shin = box(0.15, 0.15, 0.42) | mat("grey", color=(0.6, 0.62, 0.66)) | move(0, -0.12, 0.21)
+ana_left_arm = box(0.12, 0.12, 0.33) | mat("green", color=(0.2, 0.55, 0.35)) | move(0, 0.28, 1.365)
+ana_right_arm = box(0.12, 0.12, 0.33) | mat("green", color=(0.2, 0.55, 0.35)) | move(0, -0.28, 1.365)
+ana_left_forearm = box(0.1, 0.1, 0.32) | mat("skin", color=(0.85, 0.68, 0.55)) | move(0, 0.28, 1.04)
+ana_right_forearm = box(0.1, 0.1, 0.32) | mat("skin", color=(0.85, 0.68, 0.55)) | move(0, -0.28, 1.04)
+wall = box(0.25, 2, 0.8) | mat("brick", color=(0.7, 0.45, 0.36)) | move(3.9, 0, 0.4)
+post_a = box(0.1, 0.1, 1.1) | mat("grey", color=(0.45, 0.46, 0.5)) | move(9, 0.8, 0.55)
+post_b = box(0.1, 0.1, 1.1) | mat("grey", color=(0.45, 0.46, 0.5)) | move(9, -0.8, 0.55)
+bar = box(0.1, 1.7, 0.1) | mat("yellow", color=(0.9, 0.7, 0.2)) | move(9, 0, 1.05)
+high_wall = box(2, 1.6, 2) | mat("concrete", color=(0.62, 0.62, 0.6)) | move(0, -3, 1)
+door = box(0.9, 0.05, 2) | mat("wood", color=(0.55, 0.38, 0.2)) | move(0.2, 2.5, 1)
+--- motion ---
+figure ana: legs=ana_left_thigh ana_right_thigh, knees=ana_left_shin ana_right_shin, arms=ana_left_arm ana_right_arm, elbows=ana_left_forearm ana_right_forearm, head=ana_head
+
+clip parkour
+ana: run (2.7,0,0), 0..0.7
+ana: vault wall, 0.7..1.4, then
+ana: run (2.4,0,0), 1.4..2, then
+ana: slide (3,0,0), 2..3.1, then
+ana: run (1.2,0,0), 3.1..3.6, then
+
+clip high_wall
+ana: walk path (0,0,0) (0,-1.75,0), 0..1.6
+ana: climb-onto high_wall, 1.8..4.4, then
+
+clip door
+ana: walk path (0,0,0) (0,2.02,0), 0..2
+ana: open door, pull, 2..4.4, then
+ana: close door, 4.8..7.2, then

@@ -1,0 +1,73 @@
+floor = box(30, 14, 0.1) | mat("snow", color=(0.92, 0.94, 0.97)) | move(3, 0, -0.05)
+wolf = box(0.95, 0.3, 0.34) | mat("fur", color=(0.45, 0.47, 0.52)) | move(0, 0.3, 0.74)
+wolf_neck = box(0.34, 0.2, 0.24) | rotate(0, -35, 0) | mat("fur", color=(0.45, 0.47, 0.52)) | move(0.55, 0.3, 0.9)
+wolf_head = box(0.26, 0.22, 0.2) | add(box(0.2, 0.12, 0.1), at=(0.2, 0, -0.03)) | add(box(0.05, 0.05, 0.1), at=(-0.06, 0.07, 0.13)) | add(box(0.05, 0.05, 0.1), at=(-0.06, -0.07, 0.13)) | mat("head", color=(0.7, 0.71, 0.74)) | move(0.76, 0.3, 1.04)
+wolf_tail = box(0.5, 0.1, 0.1) | rotate(0, -40, 0) | mat("dark", color=(0.3, 0.32, 0.37)) | move(-0.64, 0.3, 0.68)
+wolf_left_fore_upper = box(0.13, 0.1, 0.32) | mat("fur", color=(0.45, 0.47, 0.52)) | move(0.36, 0.41, 0.46)
+wolf_left_fore_lower = box(0.09, 0.08, 0.32) | mat("head", color=(0.7, 0.71, 0.74)) | move(0.36, 0.41, 0.16)
+wolf_left_hind_upper = box(0.13, 0.1, 0.32) | mat("fur", color=(0.45, 0.47, 0.52)) | move(-0.36, 0.41, 0.46)
+wolf_left_hind_lower = box(0.09, 0.08, 0.32) | mat("head", color=(0.7, 0.71, 0.74)) | move(-0.36, 0.41, 0.16)
+wolf_right_fore_upper = box(0.13, 0.1, 0.32) | mat("fur", color=(0.45, 0.47, 0.52)) | move(0.36, 0.19, 0.46)
+wolf_right_fore_lower = box(0.09, 0.08, 0.32) | mat("head", color=(0.7, 0.71, 0.74)) | move(0.36, 0.19, 0.16)
+wolf_right_hind_upper = box(0.13, 0.1, 0.32) | mat("fur", color=(0.45, 0.47, 0.52)) | move(-0.36, 0.19, 0.46)
+wolf_right_hind_lower = box(0.09, 0.08, 0.32) | mat("head", color=(0.7, 0.71, 0.74)) | move(-0.36, 0.19, 0.16)
+wolf2 = box(0.95, 0.3, 0.34) | mat("fur", color=(0.36, 0.3, 0.26)) | move(0, -0.3, 0.74)
+wolf2_neck = box(0.34, 0.2, 0.24) | rotate(0, -35, 0) | mat("fur", color=(0.36, 0.3, 0.26)) | move(0.55, -0.3, 0.9)
+wolf2_head = box(0.26, 0.22, 0.2) | add(box(0.2, 0.12, 0.1), at=(0.2, 0, -0.03)) | add(box(0.05, 0.05, 0.1), at=(-0.06, 0.07, 0.13)) | add(box(0.05, 0.05, 0.1), at=(-0.06, -0.07, 0.13)) | mat("head", color=(0.7, 0.71, 0.74)) | move(0.76, -0.3, 1.04)
+wolf2_tail = box(0.5, 0.1, 0.1) | rotate(0, -40, 0) | mat("dark", color=(0.3, 0.32, 0.37)) | move(-0.64, -0.3, 0.68)
+wolf2_left_fore_upper = box(0.13, 0.1, 0.32) | mat("fur", color=(0.36, 0.3, 0.26)) | move(0.36, -0.19, 0.46)
+wolf2_left_fore_lower = box(0.09, 0.08, 0.32) | mat("head", color=(0.7, 0.71, 0.74)) | move(0.36, -0.19, 0.16)
+wolf2_left_hind_upper = box(0.13, 0.1, 0.32) | mat("fur", color=(0.36, 0.3, 0.26)) | move(-0.36, -0.19, 0.46)
+wolf2_left_hind_lower = box(0.09, 0.08, 0.32) | mat("head", color=(0.7, 0.71, 0.74)) | move(-0.36, -0.19, 0.16)
+wolf2_right_fore_upper = box(0.13, 0.1, 0.32) | mat("fur", color=(0.36, 0.3, 0.26)) | move(0.36, -0.41, 0.46)
+wolf2_right_fore_lower = box(0.09, 0.08, 0.32) | mat("head", color=(0.7, 0.71, 0.74)) | move(0.36, -0.41, 0.16)
+wolf2_right_hind_upper = box(0.13, 0.1, 0.32) | mat("fur", color=(0.36, 0.3, 0.26)) | move(-0.36, -0.41, 0.46)
+wolf2_right_hind_lower = box(0.09, 0.08, 0.32) | mat("head", color=(0.7, 0.71, 0.74)) | move(-0.36, -0.41, 0.16)
+ana = box(0.26, 0.42, 0.66) | mat("green", color=(0.2, 0.55, 0.35)) | move(-2.5, 0.7, 1.2)
+ana_head = sphere(0.18) | mat("skin", color=(0.85, 0.68, 0.55)) | move(-2.5, 0.7, 1.74)
+ana_left_thigh = box(0.17, 0.17, 0.45) | mat("dark", color=(0.2, 0.22, 0.26)) | move(-2.5, 0.82, 0.645)
+ana_right_thigh = box(0.17, 0.17, 0.45) | mat("dark", color=(0.2, 0.22, 0.26)) | move(-2.5, 0.58, 0.645)
+ana_left_shin = box(0.15, 0.15, 0.42) | mat("grey", color=(0.6, 0.62, 0.66)) | move(-2.5, 0.82, 0.21)
+ana_right_shin = box(0.15, 0.15, 0.42) | mat("grey", color=(0.6, 0.62, 0.66)) | move(-2.5, 0.58, 0.21)
+ana_left_arm = box(0.12, 0.12, 0.33) | mat("green", color=(0.2, 0.55, 0.35)) | move(-2.5, 0.98, 1.365)
+ana_right_arm = box(0.12, 0.12, 0.33) | mat("green", color=(0.2, 0.55, 0.35)) | move(-2.5, 0.42, 1.365)
+ana_left_forearm = box(0.1, 0.1, 0.32) | mat("skin", color=(0.85, 0.68, 0.55)) | move(-2.5, 0.98, 1.04)
+ana_right_forearm = box(0.1, 0.1, 0.32) | mat("skin", color=(0.85, 0.68, 0.55)) | move(-2.5, 0.42, 1.04)
+sled = box(1.3, 0.62, 0.05) | add(box(1.9, 0.05, 0.06), at=(-0.2, 0.3, -0.2)) | add(box(1.9, 0.05, 0.06), at=(-0.2, -0.3, -0.2)) | add(box(0.05, 0.05, 0.2), at=(0.4, 0.3, -0.1)) | add(box(0.05, 0.05, 0.2), at=(0.4, -0.3, -0.1)) | add(box(0.05, 0.05, 0.2), at=(-0.4, 0.3, -0.1)) | add(box(0.05, 0.05, 0.2), at=(-0.4, -0.3, -0.1)) | add(box(0.05, 0.05, 0.75), at=(-0.62, 0.28, 0.35)) | add(box(0.05, 0.05, 0.75), at=(-0.62, -0.28, 0.35)) | add(box(0.05, 0.62, 0.05), at=(-0.62, 0, 0.72)) | mat("board", color=(0.6, 0.42, 0.25)) | move(-1.4, 0, 0.25)
+ben = box(0.26, 0.42, 0.66) | mat("green", color=(0.25, 0.35, 0.65)) | move(-1.3, 1, 1.2)
+ben_head = sphere(0.18) | mat("skin", color=(0.85, 0.68, 0.55)) | move(-1.3, 1, 1.74)
+ben_left_thigh = box(0.17, 0.17, 0.45) | mat("dark", color=(0.2, 0.22, 0.26)) | move(-1.3, 0.88, 0.645)
+ben_right_thigh = box(0.17, 0.17, 0.45) | mat("dark", color=(0.2, 0.22, 0.26)) | move(-1.3, 1.12, 0.645)
+ben_left_shin = box(0.15, 0.15, 0.42) | mat("grey", color=(0.6, 0.62, 0.66)) | move(-1.3, 0.88, 0.21)
+ben_right_shin = box(0.15, 0.15, 0.42) | mat("grey", color=(0.6, 0.62, 0.66)) | move(-1.3, 1.12, 0.21)
+ben_left_arm = box(0.12, 0.12, 0.33) | mat("green", color=(0.25, 0.35, 0.65)) | move(-1.3, 0.72, 1.365)
+ben_right_arm = box(0.12, 0.12, 0.33) | mat("green", color=(0.25, 0.35, 0.65)) | move(-1.3, 1.28, 1.365)
+ben_left_forearm = box(0.1, 0.1, 0.32) | mat("skin", color=(0.85, 0.68, 0.55)) | move(-1.3, 0.72, 1.04)
+ben_right_forearm = box(0.1, 0.1, 0.32) | mat("skin", color=(0.85, 0.68, 0.55)) | move(-1.3, 1.28, 1.04)
+--- motion ---
+figure ben: legs=ben_left_thigh ben_right_thigh, knees=ben_left_shin ben_right_shin, arms=ben_left_arm ben_right_arm, elbows=ben_left_forearm ben_right_forearm, head=ben_head
+figure ana: legs=ana_left_thigh ana_right_thigh, knees=ana_left_shin ana_right_shin, arms=ana_left_arm ana_right_arm, elbows=ana_left_forearm ana_right_forearm, head=ana_head
+figure wolf: front-legs=wolf_left_fore_upper wolf_right_fore_upper, front-knees=wolf_left_fore_lower wolf_right_fore_lower, hind-legs=wolf_left_hind_upper wolf_right_hind_upper, hind-knees=wolf_left_hind_lower wolf_right_hind_lower, neck=wolf_neck, head=wolf_head, tail=wolf_tail
+figure wolf2: front-legs=wolf2_left_fore_upper wolf2_right_fore_upper, front-knees=wolf2_left_fore_lower wolf2_right_fore_lower, hind-legs=wolf2_left_hind_upper wolf2_right_hind_upper, hind-knees=wolf2_left_hind_lower wolf2_right_hind_lower, neck=wolf2_neck, head=wolf2_head, tail=wolf2_tail
+hitch sled -> wolf wolf2
+
+clip get_on_and_go
+ben: get-on sled, seat=driver, inside
+wolf: idle, 0..2.4
+wolf2: idle, 0..2.4
+ana: get-on sled, seat=standing, 0..2.2
+wolf: run (8,0,0), 2.4..5, then
+wolf2: run (8,0,0), 2.4..5, then
+
+clip passenger
+ana: get-on sled, seat=standing, inside
+ben: get-on sled, seat=driver, inside
+wolf: run path (0,0,0) (4,0,0) (7,-3,0), 0..4
+wolf2: run path (0,0,0) (4,0,0) (7,-3,0), 0..4
+
+clip get_off
+ben: get-on sled, seat=driver, inside
+ana: get-on sled, seat=standing, inside
+wolf: run (8,0,0), 0..3
+wolf2: run (8,0,0), 0..3
+ana: get-off sled, 1.2..2.2

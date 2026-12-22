@@ -453,7 +453,7 @@ impl Plan {
                     Seat::Car { .. } if self.open(horse) => false,
                     Seat::Car { .. } => {
                         // Both where the car is at rest.
-                        let middle = m_point(&back, self.world_place(horse, start));
+                        let middle = m_point(&back, self.stands(glb, horse, start));
                         dot(sub(saddle, middle), side) * z < 0.0
                     }
                     _ => false,
@@ -501,7 +501,7 @@ impl Plan {
                 } else if let Some(by) = by {
                     // Away from whoever knocks it off.
                     let i = find_node(&self.nodes, &by.node)?;
-                    let d = sub(m_point(&back, self.world_place(i, start)), saddle);
+                    let d = sub(m_point(&back, self.stands(glb, i, start)), saddle);
                     left = if dot(d, side) > 0.0 { 1.0 } else { -1.0 };
                 }
                 // Away from the side it says it is struck on.
@@ -881,11 +881,6 @@ impl Plan {
         };
         let _ = glb;
         Ok((0..self.nodes.len()).find(|&j| self.nodes[j].parent == Some(car) && named(j)))
-    }
-
-    /// Where a body is in the scene.
-    fn world_place(&self, i: usize, t: f64) -> V3 {
-        m_point(&self.world_of(i, t), [0.0; 3])
     }
 
     /// The height of the ground an animal was made standing on.

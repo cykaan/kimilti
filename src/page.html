@@ -18,7 +18,7 @@ svg { width: 20px; height: 20px; fill: currentColor; vertical-align: middle }
 input { flex: 1; min-width: 0; height: 44px; margin: 0; accent-color: #f2792b; cursor: pointer }
 output { flex: none; min-width: 3.6em; text-align: right; font-variant-numeric: tabular-nums }
 p { position: fixed; inset: 40% 24px auto; text-align: center }
-[hidden] { display: none !important }
+[hidden], .card nav, .card footer { display: none !important }
 </style>
 </head>
 <body>
@@ -37,6 +37,9 @@ p { position: fixed; inset: 40% 24px auto; text-align: center }
 <script>
 "use strict";
 const $ = id => document.getElementById(id);
+// page.html#fight opens with the clip of that name; #card&fight shows only the scene, for a small frame.
+const asked = decodeURIComponent(location.hash.slice(1)).split("&"), card = asked.includes("card");
+document.body.classList.toggle("card", card);
 const sorry = why => { $("sorry").textContent = why; $("sorry").hidden = false; $("bar").hidden = true };
 const unpack = id => Uint8Array.from(atob($(id).textContent), c => c.charCodeAt(0));
 
@@ -294,7 +297,7 @@ function start() {
 
   const quad = gl.createVertexArray();
   gl.bindVertexArray(quad); attribute(0, new Float32Array([-1, 0, -1, 1, 0, -1, -1, 0, 1, 1, 0, 1]), 3); gl.bindVertexArray(null);
-  const SHADE = 2048, depth = gl.createTexture(), box = gl.createFramebuffer();
+  const SHADE = card ? 1024 : 2048, depth = gl.createTexture(), box = gl.createFramebuffer();
   gl.activeTexture(gl.TEXTURE2); gl.bindTexture(gl.TEXTURE_2D, depth);
   gl.texStorage2D(gl.TEXTURE_2D, 1, gl.DEPTH_COMPONENT24, SHADE, SHADE);
   for (const [k, v] of [[gl.TEXTURE_COMPARE_MODE, gl.COMPARE_REF_TO_TEXTURE], [gl.TEXTURE_COMPARE_FUNC, gl.LEQUAL], [gl.TEXTURE_MIN_FILTER, gl.LINEAR], [gl.TEXTURE_MAG_FILTER, gl.LINEAR], [gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE], [gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE]]) gl.texParameteri(gl.TEXTURE_2D, k, v);
@@ -303,9 +306,9 @@ function start() {
   gl.enable(gl.DEPTH_TEST);
 
   // The first one of the script; the model may have come with clips of its own.
-  let clip = clips.find(c => c.made) || clips[0] || null, room = reach(clip), time = 0, playing = !!clip, fresh = true, moved = false, before = 0;
+  let clip = clips.find(c => asked.some(a => a && (c.name === a || c.name === a + "_loop"))) || clips.find(c => c.made) || clips[0] || null, room = reach(clip), time = 0, playing = !!clip, fresh = true, moved = false, before = 0;
   const cam = {};
-  const frame = () => { Object.assign(cam, { turn: Math.PI / 4, tilt: .5, away: room.size * 3.4, off: [0, 0, 0] }); fresh = true };
+  const frame = () => { Object.assign(cam, { turn: Math.PI / 4, tilt: .5, away: room.size * (card ? 3.05 : 3.4), off: [0, 0, 0] }); fresh = true };
   frame();
 
   function each(program, clear) {

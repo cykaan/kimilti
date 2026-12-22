@@ -163,7 +163,7 @@ fn smooth(t: f64, a: f64, b: f64) -> f64 {
 }
 
 /// Between two places of a thing, turning the short way about its own middle.
-fn mix(a: &M4, b: &M4, x: f64, mid: V3) -> M4 {
+pub(super) fn mix(a: &M4, b: &M4, x: f64, mid: V3) -> M4 {
     let ((_, q, s), (_, q1, s1)) = (m_decompose(a), m_decompose(b));
     let at = lerp(m_point(a, mid), m_point(b, mid), x);
     around(at, q_lerp(q, q1, x), lerp(s, s1, x), mid)
@@ -443,6 +443,16 @@ impl Plan {
     fn swept(&self, body: usize, t: f64) -> M4 {
         let back = m_inverse(&rest_world(&self.nodes, body)).unwrap_or(M_ID);
         m_mul(&self.world_of(body, t), &back)
+    }
+
+    /// Where a body is in the scene: its middle, wherever in the file its node has its origin.
+    fn stands(&self, glb: &Glb, body: usize, t: f64) -> V3 {
+        let mid = node_bounds(glb, &self.nodes, body)
+            .map_or(self.nodes[body].t, |(lo, hi)| scale(add(lo, hi), 0.5));
+        let home = self.nodes[body]
+            .parent
+            .map_or(M_ID, |p| rest_world(&self.nodes, p));
+        m_point(&self.swept(body, t), m_point(&home, mid))
     }
 
     /// Gives the move on a line of the script another performance.
@@ -877,7 +887,7 @@ impl Plan {
         }
         let caught = match (&a.at, what) {
             (Some(to), Doing::Throw) => {
-                Some(self.catch_at(k, to, part(THROWN), warnings, m.line)?)
+                Some(self.catch_at(glb, k, to, part(THROWN), warnings, m.line)?)
             }
             _ => None,
         };
@@ -894,7 +904,7 @@ impl Plan {
         };
         let mut end = self.let_go(a, what, k, &size, (start, &part), (zup, onto));
         if let (Some(to), Doing::Put) = (&a.at, what) {
-            end.to = self.hand_over(k, to, &end, warnings, m.line)?;
+            end.to = self.hand_over(glb, k, to, &end, warnings, m.line)?;
         }
         if a.belt && what == Doing::Put {
             let h = &self.holds[k];
@@ -925,6 +935,7 @@ impl Plan {
     /// carried and turned as it is.
     fn hand_over(
         &self,
+        glb: &Glb,
         k: usize,
         to: &str,
         end: &End,
@@ -937,10 +948,7 @@ impl Plan {
             return Err("it cannot hand a thing to itself".into());
         }
         let t = end.let_go;
-        let stands = |i: usize| {
-            let at = m_point(&rest_world(&self.nodes, i), [0.0; 3]);
-            m_point(&self.swept(i, t), at)
-        };
+        let stands = |i: usize| self.stands(glb, i, t);
         let (a, b) = (stands(h.body), stands(other));
         let carried = self.held_by_hand(h.object, end.start).unwrap_or(end.to);
         let (_, q, s) = m_decompose(&carried);
@@ -974,6 +982,7 @@ impl Plan {
     /// side of the one throwing.
     fn catch_at(
         &self,
+        glb: &Glb,
         k: usize,
         to: &str,
         t: f64,
@@ -985,10 +994,7 @@ impl Plan {
         if other == h.body {
             return Err("it cannot throw a thing to itself".into());
         }
-        let stands = |i: usize| {
-            let at = m_point(&rest_world(&self.nodes, i), [0.0; 3]);
-            m_point(&self.swept(i, t), at)
-        };
+        let stands = |i: usize| self.stands(glb, i, t);
         let (a, b) = (stands(h.body), stands(other));
         let home = self.nodes[h.body]
             .parent

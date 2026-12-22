@@ -1,0 +1,61 @@
+floor = box(14, 6, 0.1) | mat("floor", color=(0.8, 0.86, 0.78)) | move(3, 0, -0.05)
+ali = box(0.24, 0.4, 0.5) | mat("shirt", color=(0.25, 0.5, 0.85)) | move(0, 0, 0.95)
+ali_head = box(0.44, 0.5, 0.46) | mat("skin", color=(0.93, 0.72, 0.56)) | move(0, 0, 1.45)
+ali_hair = box(0.48, 0.54, 0.12) | mat("hair", color=(0.2, 0.12, 0.08)) | move(-0.015, 0, 1.72)
+ali_left_eye = box(0.02, 0.07, 0.1) | mat("eye", color=(0.06, 0.06, 0.09)) | move(0.222, 0.115, 1.49)
+ali_right_eye = box(0.02, 0.07, 0.1) | mat("eye", color=(0.06, 0.06, 0.09)) | move(0.222, -0.115, 1.49)
+ali_left_brow = box(0.03, 0.12, 0.025) | mat("hair", color=(0.2, 0.12, 0.08)) | move(0.222, 0.115, 1.585)
+ali_right_brow = box(0.03, 0.12, 0.025) | mat("hair", color=(0.2, 0.12, 0.08)) | move(0.222, -0.115, 1.585)
+ali_mouth = box(0.02, 0.14, 0.02) | mat("mouth", color=(0.5, 0.1, 0.12)) | move(0.222, 0, 1.32)
+ali_left_thigh = box(0.15, 0.15, 0.34) | mat("dark", color=(0.2, 0.22, 0.28)) | move(0, 0.1, 0.53)
+ali_right_thigh = box(0.15, 0.15, 0.34) | mat("dark", color=(0.2, 0.22, 0.28)) | move(0, -0.1, 0.53)
+ali_left_shin = box(0.14, 0.14, 0.36) | mat("dark", color=(0.2, 0.22, 0.28)) | move(0, 0.1, 0.18)
+ali_right_shin = box(0.14, 0.14, 0.36) | mat("dark", color=(0.2, 0.22, 0.28)) | move(0, -0.1, 0.18)
+ali_left_arm = box(0.11, 0.11, 0.26) | mat("shirt", color=(0.25, 0.5, 0.85)) | move(0, 0.26, 1.07)
+ali_right_arm = box(0.11, 0.11, 0.26) | mat("shirt", color=(0.25, 0.5, 0.85)) | move(0, -0.26, 1.07)
+ali_left_forearm = box(0.1, 0.1, 0.27) | mat("skin", color=(0.93, 0.72, 0.56)) | move(0, 0.26, 0.805)
+ali_right_forearm = box(0.1, 0.1, 0.27) | mat("skin", color=(0.93, 0.72, 0.56)) | move(0, -0.26, 0.805)
+cape1 = box(0.03, 0.4, 0.28) | mat("cape", color=(0.75, 0.15, 0.15)) | move(-0.15, 0, 1.04)
+cape2 = box(0.03, 0.44, 0.28) | mat("cape", color=(0.75, 0.15, 0.15)) | move(-0.15, 0, 0.77)
+cape3 = box(0.03, 0.48, 0.28) | mat("cape", color=(0.75, 0.15, 0.15)) | move(-0.15, 0, 0.5)
+hair1 = box(0.1, 0.1, 0.2) | mat("hair", color=(0.2, 0.12, 0.08)) | move(-0.27, 0, 1.62)
+hair2 = box(0.08, 0.08, 0.2) | mat("hair", color=(0.2, 0.12, 0.08)) | move(-0.27, 0, 1.44)
+pole = cyl(0.04, 2.6) | mat("pole", color=(0.5, 0.4, 0.3)) | move(0.6, 1.6, 1.3)
+arm_pole = box(0.04, 0.7, 0.04) | mat("pole", color=(0.5, 0.4, 0.3)) | move(0.6, 1.25, 2.45)
+banner1 = box(0.02, 0.5, 0.4) | mat("banner", color=(0.95, 0.7, 0.1)) | move(0.6, 1.2, 2.23)
+banner2 = box(0.02, 0.5, 0.4) | mat("banner", color=(0.95, 0.7, 0.1)) | move(0.6, 1.2, 1.84)
+banner3 = box(0.02, 0.5, 0.4) | mat("banner", color=(0.95, 0.7, 0.1)) | move(0.6, 1.2, 1.45)
+--- motion ---
+attach ali_hair -> ali_head
+figure ali: legs=ali_left_thigh ali_right_thigh, knees=ali_left_shin ali_right_shin, arms=ali_left_arm ali_right_arm, elbows=ali_left_forearm ali_right_forearm, head=ali_head, eyes=ali_left_eye ali_right_eye, brows=ali_left_brow ali_right_brow, mouth=ali_mouth
+dangle cape1 cape2 cape3 -> ali
+dangle hair1 hair2 -> ali_head
+attach arm_pole -> pole
+dangle banner1 banner2 banner3 -> arm_pole, wind=(2.6,0,0)
+
+clip run_stop
+duration 3.6
+ali: run (4,0,0), 0.2..1.7
+ali: idle, 1.7..3.6, then
+
+clip run, loop
+ali: run
+
+clip walk, loop
+ali: walk
+
+clip turn
+duration 2.6
+ali: rotate z 180, 0.3..0.9, smooth
+
+clip leap
+ali: leap (1.6,0,0), 0.2..1.2
+duration 2.4
+
+clip sit
+duration 2.4
+ali: sit, 0.2..1.5
+
+clip banner, loop
+duration 4
+ali: idle

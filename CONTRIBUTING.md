@@ -42,6 +42,7 @@ CI runs all of these and scans every commit for secrets.
 - `src/unpack.rs`: opens models packed with meshopt
 - `src/image.rs`: the PNG and JPEG textures the preview draws
 - `examples/`: scenes, scripts and the GIFs in the README (`scripts/example_gifs.py` draws them anew)
+- `examples/en/`: some of them with English names and words; `scripts/site.py` makes the live examples from these
 - `tests/`: integration tests; `tools/make_songs.py` makes the sample songs from scratch
 - `docs/`: the [full guide](docs/REHBER.md)
 - `graphify-out/`, `CLAUDE.md`, `.claude/`: a map of the code for AI assistants, made by

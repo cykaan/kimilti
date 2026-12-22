@@ -1,0 +1,67 @@
+floor = box(8, 8, 0.1) | mat("floor", color=(0.93, 0.86, 0.74)) | move(-1, 0, -0.05)
+ana = box(0.3, 0.5, 0.6) | mat("purple", color=(0.42, 0.3, 0.62)) | move(0, 0, 0.75)
+ana_head = box(0.6, 0.72, 0.66) | mat("skin", color=(0.93, 0.72, 0.56)) | move(0, 0, 1.4)
+hair = box(0.66, 0.78, 0.16) | mat("hair", color=(0.2, 0.12, 0.08)) | move(-0.02, 0, 1.78)
+ana_left_eye = box(0.03, 0.1, 0.15) | mat("eye", color=(0.06, 0.06, 0.09)) | move(0.305, 0.17, 1.45)
+ana_right_eye = box(0.03, 0.1, 0.15) | mat("eye", color=(0.06, 0.06, 0.09)) | move(0.305, -0.17, 1.45)
+ana_left_brow = box(0.04, 0.17, 0.035) | mat("hair", color=(0.2, 0.12, 0.08)) | move(0.305, 0.17, 1.59)
+ana_right_brow = box(0.04, 0.17, 0.035) | mat("hair", color=(0.2, 0.12, 0.08)) | move(0.305, -0.17, 1.59)
+mouth = box(0.03, 0.2, 0.03) | mat("mouth", color=(0.5, 0.1, 0.12)) | move(0.305, 0, 1.23)
+palm = box(0.11, 0.44, 0.42) | move(0, -1.35, 1.32)
+wrist = tube([(0,-1.35,0.7), (0,-1.35,0.95), (0,-1.35,1.2)], r=0.1)
+finger1 = tube([(0,-1.185,1.44), (0,-1.185,1.5), (0,-1.185,1.67), (0,-1.185,1.79), (0,-1.185,1.88)], r=0.047)
+finger2 = tube([(0,-1.295,1.46), (0,-1.295,1.52), (0,-1.295,1.71), (0,-1.295,1.84), (0,-1.295,1.94)], r=0.047)
+finger3 = tube([(0,-1.405,1.45), (0,-1.405,1.51), (0,-1.405,1.685), (0,-1.405,1.805), (0,-1.405,1.895)], r=0.047)
+finger4 = tube([(0,-1.515,1.42), (0,-1.515,1.48), (0,-1.515,1.62), (0,-1.515,1.71), (0,-1.515,1.79)], r=0.047)
+finger5 = tube([(0.01,-1.23,1.2), (0.04,-1.08,1.31), (0.05,-0.99,1.43), (0.05,-0.95,1.53)], r=0.052)
+hand = palm | add(wrist) | add(finger1) | add(finger2) | add(finger3) | add(finger4) | add(finger5) | mat("skin", color=(0.93, 0.72, 0.56))
+del("palm"); del("wrist"); del("finger1"); del("finger2"); del("finger3"); del("finger4"); del("finger5")
+--- motion ---
+attach hair -> ana_head
+bone right_wrist (0,-1.35,0.7) (0,-1.35,1.14)
+bone right_hand (0,-1.35,1.14) (0,-1.35,1.47) -> right_wrist
+bone right_index1 (0,-1.185,1.5) (0,-1.185,1.67) -> right_hand
+bone right_index2 (0,-1.185,1.67) (0,-1.185,1.79) -> right_index1
+bone right_index3 (0,-1.185,1.79) (0,-1.185,1.88) -> right_index2
+bone right_middle1 (0,-1.295,1.52) (0,-1.295,1.71) -> right_hand
+bone right_middle2 (0,-1.295,1.71) (0,-1.295,1.84) -> right_middle1
+bone right_middle3 (0,-1.295,1.84) (0,-1.295,1.94) -> right_middle2
+bone right_ring1 (0,-1.405,1.51) (0,-1.405,1.685) -> right_hand
+bone right_ring2 (0,-1.405,1.685) (0,-1.405,1.805) -> right_ring1
+bone right_ring3 (0,-1.405,1.805) (0,-1.405,1.895) -> right_ring2
+bone right_little1 (0,-1.515,1.48) (0,-1.515,1.62) -> right_hand
+bone right_little2 (0,-1.515,1.62) (0,-1.515,1.71) -> right_little1
+bone right_little3 (0,-1.515,1.71) (0,-1.515,1.79) -> right_little2
+bone right_thumb1 (0.01,-1.23,1.2) (0.04,-1.08,1.31) -> right_hand
+bone right_thumb2 (0.04,-1.08,1.31) (0.05,-0.99,1.43) -> right_thumb1
+bone right_thumb3 (0.05,-0.99,1.43) (0.05,-0.95,1.53) -> right_thumb2
+skin hand: right_wrist right_hand right_index1 right_index2 right_index3 right_middle1 right_middle2 right_middle3 right_ring1 right_ring2 right_ring3 right_little1 right_little2 right_little3 right_thumb1 right_thumb2 right_thumb3
+figure ana: head=ana_head, eyes=ana_left_eye ana_right_eye, brows=ana_left_brow ana_right_brow, mouth=mouth
+
+clip talk
+ana: blink
+ana: talk "Hello, how are you? The weather is lovely today."
+
+clip chat, loop
+duration 6
+ana: talk
+ana: blink
+
+clip faces
+duration 5
+ana: face happy, 0.5..1.5
+ana: face angry, 1.5..2.5
+ana: face sad, 2.5..3.5
+ana: face surprised, 3.5..4.5
+
+clip blink
+ana: blink left, 0.2..0.6
+ana: smile, 0..0.8
+
+clip fingers
+duration 5
+right_wrist: hand fist, 0.5..1.4
+right_wrist: hand point, 1.4..2.3
+right_wrist: hand thumbs-up, 2.3..3.2
+right_wrist: hand grip, 3.2..4.1
+right_wrist: hand open, 4.1..5

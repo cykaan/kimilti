@@ -1837,6 +1837,13 @@ fn arms(
             let Some(p) = a.things.iter().find(|p| p.node == node) else {
                 continue;
             };
+            // Two places are mixed about where the hand has the thing, not about the origin of its
+            // node, which may be anywhere: so it stays in the hand on the way.
+            let side = match p.by {
+                By::Hand(side) => side,
+                _ => 1,
+            };
+            let grip = m_point(&m_inverse(&p.place).unwrap_or(M_ID), a.hands[side].at);
             let one = match p.by {
                 By::Body => p.place,
                 By::Gun(gun, meant) => {
@@ -1859,13 +1866,13 @@ fn arms(
                     let there = m_mul(&m_trs(lacks, QI, [1.0; 3]), &there);
                     match g.hand {
                         Some(_) => there,
-                        None => mix(&there, &p.place, whole[side]),
+                        None => super::hold::mix(&there, &p.place, whole[side], grip),
                     }
                 }
             };
             place = Some(match place {
                 None => (one, *w),
-                Some((m0, v)) => (mix(&m0, &one, w / (v + w)), v + w),
+                Some((m0, v)) => (super::hold::mix(&m0, &one, w / (v + w), grip), v + w),
             });
         }
         if let Some((place, _)) = place {
@@ -1874,11 +1881,6 @@ fn arms(
             done.push((node, place));
         }
     }
-}
-
-fn mix(a: &M4, b: &M4, x: f64) -> M4 {
-    let (p, q) = (m_decompose(a), m_decompose(b));
-    m_trs(lerp(p.0, q.0, x), q_lerp(p.1, q.1, x), lerp(p.2, q.2, x))
 }
 
 /// Has an arm reach for its goal, as much as `w`.

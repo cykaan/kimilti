@@ -1,0 +1,48 @@
+floor = box(9, 9, 0.1) | mat("floor", color=(0.78, 0.78, 0.74)) | move(1, 0, -0.05)
+ana = box(0.26, 0.42, 0.66) | mat("green", color=(0.2, 0.55, 0.35)) | move(0, 0, 1.2)
+ana_head = sphere(0.18) | mat("skin", color=(0.85, 0.68, 0.55)) | move(0, 0, 1.74)
+ana_left_thigh = box(0.17, 0.17, 0.45) | mat("dark", color=(0.2, 0.22, 0.26)) | move(0, 0.12, 0.645)
+ana_right_thigh = box(0.17, 0.17, 0.45) | mat("dark", color=(0.2, 0.22, 0.26)) | move(0, -0.12, 0.645)
+ana_left_shin = box(0.15, 0.15, 0.42) | mat("grey", color=(0.6, 0.62, 0.66)) | move(0, 0.12, 0.21)
+ana_right_shin = box(0.15, 0.15, 0.42) | mat("grey", color=(0.6, 0.62, 0.66)) | move(0, -0.12, 0.21)
+ana_left_arm = box(0.12, 0.12, 0.33) | mat("green", color=(0.2, 0.55, 0.35)) | move(0, 0.28, 1.365)
+ana_right_arm = box(0.12, 0.12, 0.33) | mat("green", color=(0.2, 0.55, 0.35)) | move(0, -0.28, 1.365)
+ana_left_forearm = box(0.1, 0.1, 0.32) | mat("skin", color=(0.85, 0.68, 0.55)) | move(0, 0.28, 1.04)
+ana_right_forearm = box(0.1, 0.1, 0.32) | mat("skin", color=(0.85, 0.68, 0.55)) | move(0, -0.28, 1.04)
+ben = box(0.26, 0.42, 0.66) | mat("green", color=(0.25, 0.35, 0.65)) | move(1.72, -0, 1.2)
+ben_head = sphere(0.18) | mat("skin", color=(0.85, 0.68, 0.55)) | move(1.72, -0, 1.74)
+ben_left_thigh = box(0.17, 0.17, 0.45) | mat("dark", color=(0.2, 0.22, 0.26)) | move(1.72, -0.12, 0.645)
+ben_right_thigh = box(0.17, 0.17, 0.45) | mat("dark", color=(0.2, 0.22, 0.26)) | move(1.72, 0.12, 0.645)
+ben_left_shin = box(0.15, 0.15, 0.42) | mat("grey", color=(0.6, 0.62, 0.66)) | move(1.72, -0.12, 0.21)
+ben_right_shin = box(0.15, 0.15, 0.42) | mat("grey", color=(0.6, 0.62, 0.66)) | move(1.72, 0.12, 0.21)
+ben_left_arm = box(0.12, 0.12, 0.33) | mat("green", color=(0.25, 0.35, 0.65)) | move(1.72, -0.28, 1.365)
+ben_right_arm = box(0.12, 0.12, 0.33) | mat("green", color=(0.25, 0.35, 0.65)) | move(1.72, 0.28, 1.365)
+ben_left_forearm = box(0.1, 0.1, 0.32) | mat("skin", color=(0.85, 0.68, 0.55)) | move(1.72, -0.28, 1.04)
+ben_right_forearm = box(0.1, 0.1, 0.32) | mat("skin", color=(0.85, 0.68, 0.55)) | move(1.72, 0.28, 1.04)
+sword = box(0.04, 0.06, 0.8) | mat("steel", color=(0.8, 0.8, 0.85)) | move(0.05, -0.28, 0.5)
+shield = box(0.05, 0.5, 0.6) | mat("shield", color=(0.6, 0.3, 0.2)) | move(1.62, -0.28, 0.9)
+sword2 = box(0.04, 0.06, 0.8) | mat("steel", color=(0.8, 0.8, 0.85)) | move(1.62, 0.28, 0.5)
+--- motion ---
+figure ana: legs=ana_left_thigh ana_right_thigh, knees=ana_left_shin ana_right_shin, arms=ana_left_arm ana_right_arm, elbows=ana_left_forearm ana_right_forearm, head=ana_head
+figure ben: legs=ben_left_thigh ben_right_thigh, knees=ben_left_shin ben_right_shin, arms=ben_left_arm ben_right_arm, elbows=ben_left_forearm ben_right_forearm, head=ben_head
+
+clip shield
+ana: hold sword, in-hand
+ben: hold shield, shield, in-hand
+ben: hold sword2, in-hand
+ana: slash ben, block, 0.2..1.2
+ana: stab ben, block, 1.8..2.8
+
+clip sword_to_sword
+ana: hold sword, in-hand
+ben: hold shield, upright, left, one-hand, in-hand
+ben: hold sword2, in-hand
+ana: slash ben, block, 0.2..1.2
+ben: slash ana, block, 1.6..2.6
+
+clip dodge
+ana: hold sword, in-hand
+ben: hold shield, shield, in-hand
+ben: hold sword2, in-hand
+ana: slash ben, crouch, 0.2..1.1
+ana: stab ben, die, 1.5..2.4
