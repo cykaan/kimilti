@@ -25,7 +25,9 @@ CI runs all of these and scans every commit for secrets.
 
 ## Repo Layout
 
-- `src/lang.rs`: the script language (Turkish and English keywords); `kimilti spec` prints it
+- `src/lang.rs`: the script language (Turkish and English keywords); `kimilti spec` prints it. A new word goes into
+  `SPEC` in `src/lib.rs` and, in English, into `src/spec_en.txt`
+- `src/demo/`: the model and script of `kimilti demo`
 - `src/anim.rs`: motions, paths, walks and runs, chains, bones and skin
 - `src/act.rs`: game character moves, each a short table of key poses
 - `src/beast.rs`: four-legged figures: their gaits and moves

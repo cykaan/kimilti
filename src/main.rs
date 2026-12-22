@@ -7,6 +7,7 @@ const HELP: &str = "\
 kımıltı (kimilti) — add motion to .glb scenes from a short script (companion to Sculta-TR)
 
 USAGE:
+  kimilti demo [folder]                  start here: a model, a script and what comes out of them
   kimilti anim <scene.glb> <script.kpr|-> -o <out.glb> [-p preview.png] [--frames 8] [--cell 256]
              [--gif preview.gif] [--gif-fps 15] [--gif-size 320] [--camera <node>] [--clip <name>] [--muzik song.mp3|wav]
              [--zup|--yup] [--name kimilti] [--godot] [--json] [--quiet]
@@ -17,7 +18,7 @@ USAGE:
                                        the model as a .glb, with its own clips and nothing added
   kimilti nodes <scene.glb> [--json]     list the node names a script can move
   kimilti tempo <song.mp3|wav> [--json]  find a song's tempo, first beat and quiet/loud parts
-  kimilti spec                           print the script language
+  kimilti spec [--en]                    print the script language (--en: the English words only)
   kimilti --version
 
 --godot also writes <out.glb>.import, so that Godot takes the clips in at 120 moments a second and
@@ -45,6 +46,34 @@ fn godot_import(out: &str) -> Result<Option<String>, String> {
     std::fs::write(&path, kimilti::GODOT_IMPORT)
         .map_err(|e| format!("cannot write {path}: {e}"))?;
     Ok(None)
+}
+
+/// Writes the demo into `dir`. What is there already may have been worked on, so it is not touched.
+fn demo(dir: &str) -> Result<[&'static str; 4], String> {
+    let files = ["hero.glb", "hero.kpr", "hero_moving.glb", "hero.gif"];
+    let dir = std::path::Path::new(dir);
+    if let Some(f) = files.iter().map(|f| dir.join(f)).find(|p| p.exists()) {
+        return Err(format!(
+            "{} is there already; name another folder: kimilti demo other-folder",
+            f.display()
+        ));
+    }
+    let (model, script) = kimilti::DEMO;
+    let options = kimilti::Options {
+        frames: 0,
+        gif: Some((15.0, 320)),
+        ..Default::default()
+    };
+    let made = kimilti::animate(model, script, &options)?;
+    std::fs::create_dir_all(dir).map_err(|e| format!("cannot make {}: {e}", dir.display()))?;
+    let gif = made.gif.unwrap_or_default();
+    let contents = [model, script.as_bytes(), &made.glb, &gif];
+    for (file, bytes) in files.iter().zip(contents) {
+        let path = dir.join(file);
+        std::fs::write(&path, bytes)
+            .map_err(|e| format!("cannot write {}: {e}", path.display()))?;
+    }
+    Ok(files)
 }
 
 pub fn main() -> ExitCode {
@@ -151,8 +180,49 @@ fn run(args: &[String]) -> Result<(), Fail> {
             }
             Ok(())
         }
+        Some("demo") => {
+            if let Some(o) = args[1..]
+                .iter()
+                .find(|a| a.starts_with('-') && !["--json", "--quiet", "-q"].contains(&a.as_str()))
+            {
+                return Err(usage(format!("unknown option '{o}'")));
+            }
+            let mut folders = args[1..].iter().filter(|a| !a.starts_with('-'));
+            let dir = folders.next().map_or("kimilti-demo", String::as_str);
+            if let Some(more) = folders.next() {
+                return Err(usage(format!("demo takes one folder, not also '{more}'")));
+            }
+            let files = demo(dir).map_err(fail)?;
+            if json {
+                println!(
+                    "{}",
+                    serde_json::json!({"ok": true, "folder": dir, "files": files})
+                );
+            } else if !quiet {
+                println!(
+                    "OK {dir}
+  hero.glb         the model, standing still
+  hero.kpr         the script: open it in any text editor
+  hero_moving.glb  the model with the script's three clips: pass, run, fight
+  hero.gif         a look at the first clip
+
+Change a line in hero.kpr, then:
+  cd {dir}
+  kimilti anim hero.glb hero.kpr -o hero_moving.glb --gif hero.gif
+
+All the moves: kimilti spec --en   (kimilti spec: Türkçe ve İngilizce)"
+                );
+            }
+            Ok(())
+        }
         Some("spec") => {
-            println!("{}", kimilti::SPEC);
+            let english = args.iter().any(|a| a == "--en" || a == "--english");
+            let text = if english {
+                kimilti::SPEC_EN.trim_end()
+            } else {
+                kimilti::SPEC
+            };
+            println!("{text}");
             Ok(())
         }
         Some("nodes") => {

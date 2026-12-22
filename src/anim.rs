@@ -875,6 +875,17 @@ fn plan_all(glb: &Glb, script: &Script, zup: bool) -> Result<(Plan, Vec<String>)
         .filter(|m| matches!(&m.kind, Kind::Act(a) if a.over))
         .map(|m| m.line)
         .collect();
+    // Standing about, and its limbs: other moves are meant to come over it.
+    let idles: Vec<usize> = (motions.iter())
+        .filter(|m| match &m.kind {
+            Kind::Act(a) => ACTIONS[a.action].names[0] == "bekle",
+            Kind::Beast(b) => {
+                matches!(&b.doing, BeastDoing::Act(a) if beast::ACTIONS[a.action].names[0] == "bekle")
+            }
+            _ => false,
+        })
+        .map(|m| m.line)
+        .collect();
     let mut tracks: Vec<(usize, Track)> = Vec::new();
     for m in &motions {
         let at = |e: String| format!("line {}: {e}", m.line);
@@ -1193,7 +1204,7 @@ fn plan_all(glb: &Glb, script: &Script, zup: bool) -> Result<(Plan, Vec<String>)
         }
         for v in [&tr.moves, &tr.rots, &tr.scales, &tr.over] {
             for w in v.windows(2) {
-                if w[1].start < w[0].end - 1e-9 {
+                if w[1].start < w[0].end - 1e-9 && !idles.contains(&w[0].line) {
                     warnings.push(format!(
                         "overlapping motions of the same kind at {:.2}s: the later one takes over",
                         w[1].start

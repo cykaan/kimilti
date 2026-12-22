@@ -1,0 +1,90 @@
+# Builds kimilti for Windows, macOS and Linux. When a release is published on GitHub, the files are
+# added to it. Run by hand (Actions > release > Run workflow) with a tag, it does the same for a release
+# that is there already; without one it only builds. A pull request that changes this file builds too.
+name: release
+on:
+  release:
+    types: [published]
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: "Release to add the files to, like v1.0.1 (empty: only build)"
+        required: false
+  pull_request:
+    paths: [.github/workflows/release.yml]
+permissions:
+  contents: read
+env:
+  TAG: ${{ github.event.release.tag_name || inputs.tag }}
+jobs:
+  build:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { os: ubuntu-latest, target: x86_64-unknown-linux-musl, name: linux-x64 }
+          - { os: ubuntu-24.04-arm, target: aarch64-unknown-linux-musl, name: linux-arm64 }
+          - { os: windows-latest, target: x86_64-pc-windows-msvc, name: windows-x64 }
+          - { os: macos-latest, target: aarch64-apple-darwin, name: macos-apple-silicon }
+          - { os: macos-latest, target: x86_64-apple-darwin, name: macos-intel }
+    runs-on: ${{ matrix.os }}
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ env.TAG && format('refs/tags/{0}', env.TAG) || github.sha }}
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: ${{ matrix.target }}
+      - name: Build
+        env:
+          # Nothing to install on Windows either (no Visual C++ runtime).
+          RUSTFLAGS: ${{ runner.os == 'Windows' && '-C target-feature=+crt-static' || '' }}
+        run: cargo build --release --locked --target ${{ matrix.target }}
+      - name: Try it
+        # An Intel program runs on an Apple silicon Mac through Rosetta.
+        run: |
+          bin="$PWD/target/${{ matrix.target }}/release/kimilti"
+          "$bin" --version
+          cd "$RUNNER_TEMP"
+          "$bin" anim "$GITHUB_WORKSPACE/examples/pas.glb" - -o out.glb --gif out.gif <<< "top: jump 1, 0..1"
+          test -s out.glb && test -s out.gif
+      - name: Pack
+        run: |
+          mkdir -p pack/kimilti
+          cp README.md LICENSE-MIT LICENSE-APACHE COPYRIGHT pack/kimilti/
+          cd pack
+          if [ "$RUNNER_OS" = Windows ]; then
+            cp ../target/${{ matrix.target }}/release/kimilti.exe kimilti/
+            7z a -bso0 kimilti-${{ matrix.name }}.zip kimilti
+          else
+            cp ../target/${{ matrix.target }}/release/kimilti kimilti/
+            tar czf kimilti-${{ matrix.name }}.tar.gz kimilti
+          fi
+      - uses: actions/upload-artifact@v4
+        with:
+          name: kimilti-${{ matrix.name }}
+          path: pack/kimilti-*
+          if-no-files-found: error
+  attach:
+    if: github.event_name == 'release' || (github.event_name == 'workflow_dispatch' && inputs.tag != '')
+    needs: build
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          path: files
+          merge-multiple: true
+      - name: Add the files and their checksums to the release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          cd files
+          sha256sum kimilti-* > SHA256SUMS
+          cat SHA256SUMS
+          gh release upload "$TAG" kimilti-* SHA256SUMS --clobber

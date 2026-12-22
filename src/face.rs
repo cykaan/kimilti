@@ -146,7 +146,7 @@ pub const LOOSE: Shape = Shape {
     thumb: THUMB_OUT,
 };
 pub const FIST: Shape = Shape {
-    names: &["yumruk", "fist"],
+    names: &["yumruk", "fist", "fists"],
     curl: [[78.0, 100.0, 62.0]; 4],
     thumb: THUMB_OVER,
 };

@@ -18,6 +18,17 @@ Made for AI agents and for people who'd rather write one line than learn a timel
   <a href="#made-in-türkiye"><img alt="Made in Türkiye" src="https://img.shields.io/badge/made%20in-T%C3%BCrkiye-e30a17"></a>
 </p>
 
+**Try it:** [download kımıltı](https://github.com/cykaan/kimilti/releases/latest) for Windows, macOS or Linux
+(one file, nothing else to install) and run
+
+```sh
+kimilti demo
+```
+
+It writes a folder with two figures and a ball (`hero.glb`), a short script (`hero.kpr`) and what comes
+out: a moving `.glb` and a GIF. Change a line of the script, run it again, and go on from there with your
+own model:
+
 ```sh
 kimilti anim room.glb room.kpr -o room_moving.glb --gif room.gif
 ```
@@ -48,7 +59,7 @@ Measured on 14 December 2026, release build, one 2.3 GHz cloud CPU core:
 | --- | --- |
 | The room above: door, fan, ball, table ([`oda.kpr`](examples/oda.kpr)) | animated in **4 ms**, a 51 KB `.glb` |
 | Same, with the looping GIF preview | **450 ms**, an 84 KB GIF in true colours that opens on any phone |
-| The whole program | **3.7 MB** (1.0.1), one file, nothing else to install |
+| The whole program | **3.8 MB** (1.1.0), one file, nothing else to install |
 | Same input twice | the same bytes, every time |
 
 ## What it moves
@@ -321,12 +332,15 @@ kimilti build both.kimilti -o out.glb             model and motion in one file
 kimilti convert hero.fbx -o hero.glb              the model as a .glb, nothing added
 kimilti nodes scene.glb                           the parts a script can move
 kimilti tempo song.mp3                            a song's tempo, first beat, quiet and loud parts
-kimilti spec                                      the whole script language
+kimilti spec                                      the whole script language, Turkish and English
+kimilti spec --en                                 the same, English words only
+kimilti demo                                      a model and a script to start from
 ```
 
 Previews: `-p frames.png`, `--gif preview.gif`, `--camera <node>`, `--clip <name>`, with the
 model's own textures (PNG and JPEG) and colours. Every motion,
-example and option: [the full guide](docs/REHBER.md) (Turkish and English).
+example and option: [the script language in English](src/spec_en.txt), and
+[the full guide](docs/REHBER.md) (mostly Turkish, with English notes).
 
 ## What it won't do
 
@@ -340,6 +354,21 @@ the script line. New ready-made moves are the most welcome contribution of all
 ([CONTRIBUTING.md](CONTRIBUTING.md)).
 
 ## Install
+
+Download the file for your computer from the [latest release](https://github.com/cykaan/kimilti/releases/latest),
+unpack it and run `kimilti` in a terminal:
+
+| Computer | File |
+| --- | --- |
+| Windows | `kimilti-windows-x64.zip` |
+| Mac with Apple silicon (M1 and later) | `kimilti-macos-apple-silicon.tar.gz` |
+| Mac with an Intel processor | `kimilti-macos-intel.tar.gz` |
+| Linux | `kimilti-linux-x64.tar.gz` or `kimilti-linux-arm64.tar.gz` |
+
+The programs are built on GitHub from the source here, with checksums in `SHA256SUMS`. They are not signed, so
+Windows and macOS may ask before running one the first time.
+
+Or build it yourself with [Rust](https://rustup.rs):
 
 ```sh
 cargo install --git https://github.com/cykaan/kimilti

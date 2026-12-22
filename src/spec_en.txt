@@ -1,0 +1,270 @@
+kımıltı (kimilti) script: one motion per line. `kimilti spec` has the Turkish words too. Coordinates are Sculta's (Z-up, metres)
+for Sculta (and older Forma) files, else the file's own. Every motion is relative to the node's rest pose.
+  duration <s>                 length of the animation (default: end of the last motion)
+  clip <name> [, loop]         start a separate animation (walk, run, idle...); duration, fps and
+                               motions below it belong to it. Preview one with --clip <name>. loop: it goes
+                               round and round; written as <name>_loop, which Godot loops
+  transition a -> b [-> c] [, seconds]   a clip that leads from clip a to clip b, named a_b: steps go on,
+                               standing feet do not slide, speed changes evenly (extras.kimilti.speeds;
+                               ways if one of them does not go ahead).
+                               Both must stay in place (gaits without a distance, or in-place)
+  <figure>: stance pistol, rifle, sword, sword-shield or fists [THING [SHIELD]]
+                               [, ready] [, left] [, grip=(x,y,z)] [, 0..1]   the arms keep the weapon aimed (or
+                               lowered) over whatever else the clip does: idle, walk, run, play. THING is in hand all
+                               through the clip. shoot kicks it back; slash, punch... borrow the arms for their time.
+                               direction, turn and transition of such a clip keep it. A gun is drawn in to the chest before it
+                               would go into a wall or a crate; with , fixed it stays aimed
+                               open with a weapon in hand takes the free hand; on stairs it aims along them
+  <figure>: draw <as stance>, 0.2..0.8   takes it from the body (pistol: hip, rifle: back, sword: other side,
+                               shield: back) into that stance, where it stays; on the body until then. holster
+                               the other way round; wear: on the body all the time. One may follow the other
+  <figure>: reload [MAGAZINE] [, 1..3]   changes the magazine of the gun in hand. MAGAZINE may also follow the
+                               gun's name in stance, draw...: stance rifle gun clip1; it goes with the gun
+  direction <clip> [clip...], left right back front-left front-right
+                               back-left back-right, or all   the steps of a looping walk or run
+                               (in place, going ahead) the other way, chest and head still facing ahead: clip_side_left,
+                               clip_back, clip_front_left... (_loop). extras.kimilti: way and speed
+  turn <clip> [clip...], left right [, degrees] [, in-place]   clips that go round, named
+                               clip_left, clip_right_180. One that stands steps about by 90 (or so many) degrees,
+                               head first: extras.kimilti.turn; with in-place the engine turns it, at turn_speed.
+                               One that walks or runs in place leans into a curve: degrees is how much it turns
+                               in a second (turn_speed, left is +), on a circle of radius metres; it goes round and
+                               round (clip_left_loop). Feet do not slide
+  attach <child> -> <parent>   bone chain: the child moves and turns with the parent
+  hitch <cart> -> <animal> [<animal2> ...]   the cart's front stays behind the animal (between
+       them, for two or more side by side); it trails after it
+       and turns as a trailer. Its wheels roll: parts named wheel or wheels,
+       maybe with a number or _ after. Got into over either side, the driver holding the reins
+  bone <name> (head) (tail) [-> <parent bone>]   a bone; it turns about its head
+  skin <part>: <bone> <bone> ...  bend one-piece <part> with these bones (weights automatic)
+  fps <n>                      keyframes per second when baking (default 30)
+  tempo <bpm> [first-beat-s]   count time in beats: 4beat (or 4v) = the 4th beat
+                               after the first; works in a..b, lengths, duration and stride=.
+                               With --music song.mp3 (or .wav) the tempo and first beat are found
+                               in the song (a tempo line overrides the tempo; tempo x2 or
+                               tempo half doubles or halves the song's), and clips with no
+                               duration last as long as the song
+  <node>: move [(from)] (to)          offset, default from (0,0,0)
+  <node>: path (p1) (p2) (p3) ...      smooth curve through the points, constant speed
+  <node>: rotate <x|y|z|(ax)> [from] <deg>
+  <node>: look (x,y,z) | <other node>      keep facing a point or a (moving) node; cameras
+          use their -Z front, other nodes +X, override with face=axis
+  <node>: scale [from] <k|(kx,ky,kz)>
+ready-made (one word, own shape; time range and repeat still apply):
+  jump [h=1]   wobble [axis=z] [deg=15]   shake [amp=0.05]   pulse [k=0.15]
+  walk [(dx,dy,dz) | path (p1) (p2) ... [, closed]], legs=LEFT RIGHT [, arms=L R] [, stride=1s] [, angle=25] [, arm-angle=..]
+       [, bob=auto] [, front=x] [, knees=L R] [, elbows=L R] [, knee-angle=45]
+       [, elbow-angle=25]   body travels and dips each step; legs alternate, arms swing
+       against them; knees bend in the forward swing, elbows stay a little bent; loose parts
+       are attached automatically (legs/arms to the body, lower legs/forearms to them).
+       The body turns to face where it goes (along a straight line or, with path, along
+       the curve; points are offsets, like path). front= is the figure's own front (default +X);
+       walking on the spot steps that way.
+       Heights in the path are the ground: on a slope the body stays upright and every foot
+       is planted where it lands. stairs=0.18 turns the climbing parts into steps
+       about that high (the path runs along their front edges, up or down) and the feet land
+       on the treads. Give knees= for this; without stride= the stride fits the steps.
+  run ...  same options as walk: quicker, longer strides (stride=0.7, angle=40), deep knees
+       (90), bent arms (80), and a moment in the air (body lifts a tenth of the leg)
+game character (one word each; each has its own length, a..b or a length changes it):
+  figure <body>: legs=LEFT RIGHT, knees=.. .., arms=.. .., elbows=.. .., head=PART
+       names a figure's parts once; every walk, run and move below on that body then knows them
+       front=-x in it: which way the figure is made to face, when that is not +x
+  idle (breathes, loops)   punch   slash (a weapon attached to the forearm)
+  kick   block   hit (is hit)   die (falls and stays down)
+       hit, die: where the blow comes from  , from-front (as usual)  , from-behind  , from-left
+       , from-right   and what it strikes  , head  , belly   hit also  , leg  , shoulder
+       and  , light  , hard   die also  , on-knees (leg does the same)  , blown (by a blast)
+       With a stance the weapon drops. get-up gets up from the way it fell; in a clip of its own say it:
+       , face-down  , from-left  , from-right (as it was struck)
+       The same after a blow at someone: punch ben, head   punch ben, die, from-behind
+  crouch   wave   pickup (from the ground)
+  leap [(dx,dy,dz)] [, height=..]   roll [(dx,dy,dz)]   turn to where they go
+  take-aim (both hands out in front)   shoot [shots] (aims, shoots)
+       given more time (a..b) these two, block, crouch, sit, carry and drink hold the pose for longer
+  yes (nods)   no   shrug   explain [times] (hands of one who talks)
+  use (a door, a switch)   throw   drink   cheer   carry
+  limp [metres] [, left] [, belly] [, arm]   wounded [, leg] [, arm] (stands, holds it)
+  bandage [, leg] [, belly] (its own wound: the arm)   bandage OTHER (kneels beside it where it lies)
+  drag OTHER [metres]   behind the head of OTHER, who lies on its back (die), facing its feet
+  throw THING (dx,dy,dz), from-belt   the hand without the weapon gets it from the belt and
+       throws it, over a walk or from behind cover; extras.kimilti.throws says when it leaves the hand
+  butt [OTHER]   with the stock of the rifle (or the pistol) in hand by a stance line
+  knife KNIFE [OTHER]   from the belt, a stab, and back. hold THING, from-belt   put-down THING, to-belt
+  sit [, height=0.45] (down onto a seat that high behind it, and stays; 0: cross-legged
+       on the ground)   sit, loop (sits and breathes)   stand-up [, height=0.45]
+       sit ends as the seated loop and stand-up begin, stand-up ends as idle begins
+  get-up (from where die ends)
+  hold THING (bends, takes it, comes up with it)   put-down THING [, height=..]
+       (in front of it, on something that high)   throw THING [(dx,dy,dz)] (lands there,
+       from where the figure stands). The figure stands right in front of THING. In between it
+       walks, sits, swings... and keeps it. A big thing takes both hands and goes with the body;
+       a small or long one goes with one hand: one-hand, two-hands, left,
+       grip=(x,y,z) (a point of it, where it lies). hold THING, in-hand: has it from
+       the beginning, for a clip of its own (clip carry, loop)
+  open THING [degrees]   close THING   a hand takes the handle and THING turns on its
+       hinge: a thin upright one is a door (opens away from the figure, hinge on its left;
+       hinge=right or left turns that round), a rod is a lever (comes towards
+       the figure), anything else a lid (the near edge comes up). grip=(x,y,z): the handle
+       pull: the door comes towards the figure, hinge on the side it does not stand at;
+       it steps out of its way and back
+       (push: closes one that came that way, or pushes a lever away)
+       drawer, or a name with that in it: slides out towards the figure, by metres
+  vault THING   over a wall right in front of it, hands on top, and stands behind it;
+       after run (then), from a run-up of about a metre, without stopping (running)
+  climb-onto THING   up onto it, and stands there; go on with ..., then. One higher than
+       its chest it jumps for, hangs from and pulls itself up (give it 2.6 s)
+  hang THING   jumps for the edge of a high wall and hangs there; , loop: just hangs
+  strafe THING [2] [, left]   along the edge, hand over hand, from hanging
+  let-go THING   lets go and lands; down a pole: slides. climb-onto THING goes up from hanging too
+       (by itself in a clip: climb-onto THING, hanging)
+  climb THING [2]   up a pole or a rope right in front of it, and stays on it
+  shake-hands OTHER   high-five OTHER   help-up OTHER   with another figure
+       facing it, about a leg's length away; one line moves both. OTHER lies (die) or sits before
+       help-up. Two skeletons in a file: a figure NAME: auto line for each, in their order
+  punch OTHER   kick OTHER   slash OTHER   shove OTHER   takedown OTHER
+       strikes another figure facing it, 0.9-1 leg lengths away; OTHER reacts as it lands. What it
+       does can be said: , hit (as usual)   , stagger (shove)   , fall (takedown)   , block   , dodge
+       , duck   , miss (nothing). extras.kimilti.hits tells the engine when each one lands
+  stab [OTHER]   a thrust with the blade in its hand, level and straight ahead
+       A blade (hold sword, in-hand) reaches OTHER itself: 1.3-1.7 m for a person and a 0.8 m sword.
+       It stops at block: against a shield, another blade, or bare arms
+  shoot-arrow ARROW [OTHER | (dx,dy,dz)] [, block...]   from the quiver onto the string, drawn and
+       shot; ARROW is made on its back, tail up by the shoulder; one for each shot. It needs a bow:
+       hold BOW, bow[, string=UPPER LOWER], in-hand   on the left arm, with its string in two halves
+  hold SHIELD, shield[, in-hand]   on the left arm; block goes behind it
+  hold THING, upright   stays as it stands whatever the arm does (a torch, a flag)
+  mount-up HORSE   up onto a four-legged figure, from right beside the middle of its back
+       , mounted: sits there from the beginning. It goes where HORSE goes; write that one's
+       moves on its own lines. From the saddle: slash, stab, shoot-arrow, punch, block, upper body moves;
+       die falls off. let-go HORSE   gets off; go on with , then
+  get-on CAR [, seat=driver passenger back-left back-right
+       standing (upright on the back of a sled, hands on its handlebar)]
+       in by the door on its own side, CAR's front along +x, the driver on the left; , inside
+       sits there from the beginning, till its next move. A part named steering (or
+       , wheel=PART) turns with the car, the driver's hands on it.
+       shoot ..., out-window   out of the window on its side; at the wheel with the outer
+       hand, the other steering. get-off CAR gets out.
+       die slumps in its seat (, from-left or from-right: against its door) and goes where CAR goes;
+       die, fall-out drops out of its door onto the ground. cover CAR hides behind it
+       Seated: hold THING turns round to it; put-down THING leaves it on the seat beside;
+       shove OTHER, out-of-car pushes the one beside it out of its door
+       grab-wheel: from beside the driver, over to the wheel, steering till its next move
+       pull-in OTHER, seat=SEAT: reaches out to OTHER by that seat's door, who gets in
+       get-on CAR2, leap: from the seat it is in, across into CAR2 or onto a motorbike alongside
+       chop [AXE] [times]   dig [SPADE] [times]   rake [RAKE] [times]: the tool
+       in both hands, head the wider end; it never goes into the ground (a spade's blade a little)
+       hold THING, by-handle: in one hand by its top, hanging upright (a bucket, a lantern)
+       hold THING, on-shoulder: up on the shoulder, one hand on it (a sack, a log)
+       pour THING: tips out what it has by the handle, the other hand under it
+       put-down THING, onto=OTHER: right on top of OTHER, wherever it is by then
+       hold BARROW, by-handles: up by the two handles at its back, the wheel on the ground;
+       it goes on in front as the figure walks, its `wheel` parts rolling, till put-down BARROW
+       hold THING, together (said by two): up between them, level, as long as both carry it
+       turn-round [left|right] [DEGREES|back]: steps round where it stands (90, left);
+       two legs or four; with a barrow in hand it pushes it round a tight bend instead,
+       and two carrying together who both turn take it round a bend, the one behind following
+       go-after LEADER: walks in the steps of LEADER's walk that starts at the same time, behind it
+       give THING OTHER: holds it out half way; OTHER takes it out of its hands (face each other)
+       throw THING OTHER: throws it to OTHER, who catches it in front of its chest
+       kick BALL OTHER: kicks it along the ground; it stops at OTHER's right foot, under it
+       groom ANIMAL (brushes its flank)   feed ANIMAL (a palm under its muzzle)
+       lead ANIMAL (by the halter, also as both walk): with a four-legged figure in the clip
+       shake-reins   pull-reins (held for longer when given longer): from
+       the driving seat of a cart, to go and to stop
+       a BOAT (named boat or canoe, maybe with a number or _ after):
+       no doors, stepped into from a jetty; in BOAT steps
+       back out. paddle [PADDLE] [times]: from the seat, the paddle (attach PADDLE -> BOAT) in both
+       hands, dipped right then left
+       Narrower than a leg is long: a motorbike, got on astride, hands on the bars
+  stagger [0.8]   a few steps back, off balance   evade   leans back out of the way
+  slide [(dx,dy,dz)]   down on one hip, feet first, and up again; best after run
+  cover THING   down behind it, out of sight, and stays (, loop: waits there)
+  peek THING   out for a look and back   cover-fire THING [times]   the same, shooting
+       over it, or past its edge with , left  , right (or where it is too high to see over);
+       both begin and end hidden   leave-cover THING, or stand-up in the same clip: up again
+       stand about 0.6 from it, facing it; how deep it goes is measured
+  prone   flat on its belly, and stays (, loop)   crawl [distance]   get-up gets up from
+       it (in a clip of its own: get-up, from-prone)   crouch, loop   waits crouched
+  push [distance]   pull [distance]   sneak [distance] (, low: crouched deep)
+       sneak and crawl also take a place to go to, and turn to it: sneak (-3,0,0), low
+       from cover, prone and sit the next line may be walk, run, die... at once: no stand-up needed
+  back-up [distance]   strafe [distance] (to its right; , left: to its left)
+  climb [distance] (up a ladder)   swim [distance] (breaststroke)
+  freestyle [distance]   tread (afloat, upright)   dive (x,0,-drop): in from the
+       edge, ending flat in the water; then swim, freestyle or tread with then; climb-onto THING, then gets out
+  underwater [distance]   hold-edge   drown   rescue FIGURE [distance]
+       tows one that is drowning on its back; stand it right behind the other's head
+       go without turning, as the figure faces; with no distance they step on the spot, for a
+       game that moves the character itself. These loop; climb ends standing at that height.
+       options: left (other hand or foot), front=x (the figure's front), repeat, then,
+       in-place (roll stays where it is, for a game that moves the figure), and
+       the parts as in walk. Feet on the ground stay put. All but die and sit end standing, so the
+       clips join up; write each in its own clip for a game engine.
+       punch, slash, block, hit, wave, use, throw, drink, cheer, carry, take-aim and
+       shoot started during any other move (walk, run, leap, idle, sit, sneak...) of the same body are played over it: arms, head and body do the move, the legs carry on.
+ready-made characters (one piece with a skeleton, Mixamo and the like):
+  figure man: auto   finds the bones by their names; then  man: walk  and all
+       moves above work (and those below, if it stands on four legs). It faces the way it is
+       modelled, its arms come down from any pose, its feet stay level and still.
+       If the names do not tell: figure <body bone>: legs=.. .., knees=.. .. as for parts.
+       `kimilti nodes x.glb` says whether a skeleton is recognised. Names with a colon go in
+       quotes: "mixamorig:Head": rotate y 20
+things that hang and swing by themselves (a cape, hair, a tail, ears, a flag), in every clip:
+  dangle PART PART ... -> PARENT [, stiff=0..1] [, wind=(x,y,z)]
+       from the top down, each from the one before. They trail behind a run, swing on after a stop
+       and stay out of the figure's body; as made is how they hang at rest. 0 is loose cloth, 1 a
+       rod; by default it goes by the name (cape, hair, tail, ear). wind: metres a second, in gusts
+  dangle auto   finds a skeleton's bones named for hair, cape, skirt, tail, ears
+faces and hands (beside whatever else the figure does; each on its own line, a..b says when):
+  blink [left|right]   every few seconds; over a short a..b once, with one eye a wink
+  talk "Hello, how are you?"   the mouth says it, vowel by vowel, and shuts at commas and
+       stops; as long as it takes, or fitted into a..b. Without words it goes on until the end
+       , with-hands: the arms go along (explain does that by itself)
+  face happy, angry, sad, surprised, pain, asleep
+       smile. A face also goes along by itself: pain when struck, effort in a blow, eyes shut after die
+  watch THING | FIGURE | (x,y,z)   eyes first, then the head, turn to it and follow it, as far as a
+       neck goes; not to what is behind. Over a walk or any other move.
+       watch left, right, up, down; around looks one way and the other
+  hand fist, open, point, grip, thumbs-up, relaxed
+       [, left|right]   for skeletons with finger bones. Fingers close by themselves round what a hand
+       holds, into fists to punch, and hang loose the rest of the time
+       A face is made of parts named in the figure line: eyes=L R, brows=L R,
+       mouth=PART (a thin line when shut), jaw=PART; or of the model's own shapes
+       (blend shapes: ARKit, VRM, Oculus visemes, or plain names like blink, smile); or has a jaw bone
+four-legged figures (horses, wolves...): fore and hind legs in the figure line make one
+  figure <body>: front-legs=L R, front-knees=.. ..,
+       hind-legs=.. .., hind-knees=.. .., neck=.., head=..,
+       tail=..
+  walk, trot, run (a gallop): as above, with (dx,dy,dz), path, stairs=, stride=;
+       every foot is planted on the ground under it and the back follows slopes and stairs.
+       With no distance: one stride in place that loops, for a game engine.
+  idle  bite  rear  eat  howl  hit  die  leap [(dx,dy,dz)]
+options after commas:  a..b (seconds; or just b = 0..b; a.. = from a on, as long as it takes;
+                    default whole length)
+  ease: linear  smooth  ease-in  ease-out  bounce  step
+  repeat (until the end) or repeat=N    pingpong (there and back)
+  drums             with --music: play the motion once on every drum hit of the song (bass
+                    drum, set onto the beat grid), as big as the hit is loud
+  energy            with --music: bigger in the song's loud parts (the chorus), about a third
+                    of the size in its quiet ones; for jump, pulse, wobble, shake or pingpong
+  then              start from where the node's previous movement ended (move, path, walk,
+                    run, jump), instead of from its rest place; it keeps the facing the
+                    last movement turned it to, and walks/runs that follow on without a
+                    gap change speed smoothly (meeting at their average speed)
+  pivot=(x,y,z) | center | (default: the joint with the parent for attached
+  parts, else the centre) | bottom | top | origin
+  path only: closed (loop back to the first point)   face[=axis] (turn to face
+  the way it moves; the axis is the node's front, default x, e.g. face=y or face=-x)
+Points (pivots, look targets) and offsets are written in scene coordinates even for attached
+parts; kımıltı converts them into the parent's frame.
+Preview through a camera node of the file with --camera <name> (PNG and GIF).
+Later motions of the same kind on a node take over from earlier ones; # starts a comment.
+Example:
+  duration 3
+  door: rotate z 0 90, 0..1.5, smooth, pivot=(1,0,0)
+  fan: rotate y 360, 0..0.5, repeat
+  top: move (0,0,2), 0..0.6, ease-out, pingpong, repeat
+  car: path (0,0,0) (5,-4,0) (9,0,0) (5,4,0), 0..6, closed, face
+  cam: path (0,0,0) (6,-2,-2) (16,4,-3), 0..6, smooth
+  cam: look car, 0..6
