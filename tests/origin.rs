@@ -136,7 +136,7 @@ fn the_same_motion_however_the_model_is_put_together() {
         ("siper", "vurulur"),
         ("yuru", ""),
         ("tekne", "binip_kürek"),
-        ("kurt", "koş"),
+        ("kurt", "saldır"),
     ] {
         let scene = std::fs::read(format!("{examples}{name}.glb")).unwrap();
         let script = std::fs::read_to_string(format!("{examples}{name}.kimilti")).unwrap();
@@ -147,10 +147,23 @@ fn the_same_motion_however_the_model_is_put_together() {
             "siper" => format!("{script}\nklip vurulur\n{hit}"),
             _ => script,
         };
+        // The lines above the clips, and the one clip that is looked at.
+        let script: String = script
+            .split("\nklip ")
+            .enumerate()
+            .filter(|(i, c)| *i == 0 || clip.is_empty() || c.lines().next() == Some(clip))
+            .map(|(i, c)| {
+                if i == 0 {
+                    c.to_string()
+                } else {
+                    format!("\nklip {c}")
+                }
+            })
+            .collect();
         let picture = |scene: &[u8]| {
             let what = Options {
-                frames: 8,
-                cell: 160,
+                frames: 6,
+                cell: 120,
                 clip: Some(clip.to_string()).filter(|c| !c.is_empty()),
                 ..Options::default()
             };

@@ -93,6 +93,14 @@ pub fn settle(glb: &mut Glb, script: &str, whole: &[&str]) -> Result<(), String>
         if whole.contains(&n.name.as_str()) || shapes.into_iter().any(|p| p["targets"].is_array()) {
             continue;
         }
+        // What a clip of the model's own writes on a child counts on this node as it is.
+        if nodes
+            .iter()
+            .enumerate()
+            .any(|(c, n)| n.parent == Some(i) && fixed.contains(&c))
+        {
+            continue;
+        }
         // Which way round is it a box: along its node, or along what its node is in?
         let room = |m: &M4| {
             let (lo, hi) = glb.mesh_box(mesh, m)?;
@@ -132,5 +140,59 @@ impl Glb {
             }
         }
         self.place(i, (t, r, s))
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// A named, turned part whose child the model's own clip may move.
+    fn part(clip: bool) -> Glb {
+        let points: Vec<u8> = [[0.0f32, 0.0, 0.0], [4.0, 4.0, 0.1], [0.1, 0.0, 0.1]]
+            .iter()
+            .flatten()
+            .flat_map(|x| x.to_le_bytes())
+            .collect();
+        let mut json = json!({
+            "asset": {"version": "2.0"},
+            "buffers": [{"byteLength": 36}],
+            "bufferViews": [{"buffer": 0, "byteLength": 36}],
+            "accessors": [{"bufferView": 0, "componentType": 5126, "count": 3, "type": "VEC3"}],
+            "meshes": [{"primitives": [{"attributes": {"POSITION": 0}}]}],
+            "nodes": [
+                {"name": "lid", "mesh": 0, "children": [1],
+                 "rotation": [0.0, 0.0, -0.3826834323650898, 0.9238795325112867]},
+                {"name": "latch", "translation": [1.0, 0.0, 0.0]}
+            ],
+            "scenes": [{"nodes": [0]}]
+        });
+        if clip {
+            json["animations"] = json!([{"channels": [
+                {"sampler": 0, "target": {"node": 1, "path": "rotation"}}], "samplers": []}]);
+        }
+        Glb { json, bin: points }
+    }
+
+    #[test]
+    fn a_turn_comes_off_unless_a_clip_of_the_model_counts_on_it() {
+        for clip in [false, true] {
+            let mut glb = part(clip);
+            let was = world(&glb.nodes().unwrap(), 1);
+            settle(&mut glb, "lid: rotate x 90", &[]).unwrap();
+            let nodes = glb.nodes().unwrap();
+            assert_eq!(nodes[0].mesh.is_some(), clip);
+            let is = world(&nodes, 1);
+            assert!(was.iter().zip(is).all(|(a, b)| (a - b).abs() < 1e-9));
+            let t = nodes[1].t;
+            assert_eq!((t[0] - 1.0).abs() < 1e-9, clip, "{t:?}");
+        }
+    }
+
+    #[test]
+    fn a_name_inside_a_longer_one_is_not_said() {
+        assert!(says("door2: open door, 0..1", "door"));
+        assert!(!says("door2: rotate z 90", "door"));
+        assert!(!says("kapı_kolu: aç", "kapı"));
     }
 }
