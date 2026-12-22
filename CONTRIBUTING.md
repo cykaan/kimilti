@@ -35,6 +35,7 @@ CI runs all of these and scans every commit for secrets.
 - `src/climb.rs`: footsteps of walks over slopes and stairs
 - `src/beat.rs`: tempo, first beat and kick-drum detection for `--muzik`
 - `src/glb.rs`, `src/render.rs`, `src/gif.rs`: reading and writing `.glb`, the frame preview, the GIF
+- `src/page.rs`, `src/page.html`: `--html`, the scene as one web page, with its own small WebGL viewer
 - `src/build.rs`: `kimilti build`, which runs Sculta-TR and then adds the motion
 - `src/anim/borrow.rs`: a figure plays another model's clip (`oyna`)
 - `src/fbx.rs`: skeletons and clips out of `.fbx` files; `src/fbx/skin.rs`: meshes and materials

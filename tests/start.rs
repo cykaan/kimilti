@@ -26,7 +26,13 @@ fn the_demo_leaves_what_is_there_alone() {
         c.arg("demo").arg(&dir).output().unwrap()
     };
     assert!(demo().status.success());
-    for f in ["hero.glb", "hero.kpr", "hero_moving.glb", "hero.gif"] {
+    for f in [
+        "hero.glb",
+        "hero.kpr",
+        "hero_moving.glb",
+        "hero.gif",
+        "hero.html",
+    ] {
         assert!(dir.join(f).metadata().unwrap().len() > 0, "{f}");
     }
     std::fs::write(dir.join("hero.kpr"), "my own work").unwrap();
@@ -69,4 +75,16 @@ fn a_move_over_standing_about_is_no_mistake() {
     };
     assert!(!warned("ana: idle, 0..4\nana: kick, 1..1.8"));
     assert!(warned("ana: roll, 0..1\nana: kick, 0.5..1.3"));
+}
+
+#[test]
+fn the_page_holds_everything_itself() {
+    let made = animate(DEMO.0, DEMO.1, &Options::default()).unwrap();
+    let page = kimilti::page::page(&made.glb, Some(b"RIFF...."), "demo");
+    // Whoever opens it gets nothing from elsewhere, and nothing is left to fill in.
+    for not in ["http://", "https://", "{{"] {
+        assert!(!page.contains(not), "{not}");
+    }
+    assert!(page.contains("Z2xURg") && page.contains("audio/wav"));
+    assert_eq!(page.matches("</script>").count(), 3);
 }

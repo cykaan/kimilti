@@ -1,5 +1,5 @@
 # One motion per line: who, what, when (in seconds). Change something and run it again:
-#   kimilti anim hero.glb hero.kpr -o hero_moving.glb --gif hero.gif
+#   kimilti anim hero.glb hero.kpr -o hero_moving.glb --html hero.html
 # `kimilti nodes hero.glb` lists the names, `kimilti spec --en` all the moves.
 
 # Which part is what, said once.
@@ -15,7 +15,7 @@ ana: kick ball ben, 0.4..1.2
 ben: kick ball ana, 2.4..3.2
 ana: wave, 4.4..6
 
-# More clips go into the same file. Look at one with --clip run
+# More clips go into the same file. They are the buttons at the top of hero.html
 clip run, loop
 ana: run
 

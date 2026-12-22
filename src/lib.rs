@@ -19,6 +19,7 @@ pub mod image;
 pub mod lang;
 pub mod math;
 mod near;
+pub mod page;
 pub mod render;
 pub mod ride;
 mod rig;
